@@ -143,7 +143,8 @@ describe("acquisition report UI", () => {
     expect(within(journey).getAllByText("100% от созданных")).toHaveLength(2);
     expect(screen.queryByText(/от шага выше/)).not.toBeInTheDocument();
     const seo = screen.getByRole("table", { name: "Результаты страниц" });
-    expect(within(seo).getAllByRole("link")).toHaveLength(6);
+    expect(within(seo).getAllByRole("link")).toHaveLength(7);
+    expect(within(seo).getByRole("link", { name: "Пример" })).toHaveAttribute("href", "/example");
     expect(within(seo).getByRole("link", { name: "Главная" })).toHaveAttribute("href", "/");
     expect(within(seo).getByRole("link", { name: "День рождения" })).toHaveAttribute("href", "/gruppovaya-otkrytka/den-rozhdeniya");
     expect(within(seo).getByRole("link", { name: "Новый год" })).toHaveAttribute("href", "/gruppovaya-otkrytka/novyy-god");
@@ -171,7 +172,7 @@ describe("acquisition report UI", () => {
     const homeCard=screen.getAllByRole("link",{name:"Главная"}).map(link=>link.closest("article")).find(Boolean);
     expect(homeCard).toBeTruthy();
     expect(within(homeCard!).getByText("2")).toBeInTheDocument();
-    const inactive=screen.getByText("Остальные страницы (5)").closest("details");
+    const inactive=screen.getByText("Остальные страницы (6)").closest("details");
     expect(inactive).not.toHaveAttribute("open");
     expect(within(inactive!).queryByRole("link",{name:"Главная",hidden:true})).not.toBeInTheDocument();
   });

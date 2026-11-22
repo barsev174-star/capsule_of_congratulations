@@ -1,9 +1,12 @@
 import { getPostgresPool, isPostgresConfigured } from "@/lib/db/postgres";
 import { BIRTHDAY_LANDING_PATH, CAREGIVER_LANDING_PATH, COLLEAGUE_LANDING_PATH, HOME_LANDING_PATH, NEW_YEAR_LANDING_PATH, TEACHER_LANDING_PATH } from "@/lib/landing-attribution";
 import { homeActivityPlacements, type HomeActivityPlacement } from "@/lib/home-activity";
+import { EXAMPLE_LANDING_PATH } from "@/lib/advertising/attribution";
+import { provenLiveRobokassaSql } from "@/lib/payments/analytics";
 
 export const analyticsLandings = [
   { id: "home", path: HOME_LANDING_PATH, label: "Главная" },
+  { id: "example", path: EXAMPLE_LANDING_PATH, label: "Пример" },
   { id: "teacher", path: TEACHER_LANDING_PATH, label: "Учителю" },
   { id: "caregiver", path: CAREGIVER_LANDING_PATH, label: "Воспитателю" },
   { id: "colleague", path: COLLEAGUE_LANDING_PATH, label: "Коллеге" },
@@ -59,42 +62,37 @@ export const acquisitionAnalyticsSql = `
 WITH landing_catalog AS (
   SELECT * FROM unnest($2::text[], $3::text[]) AS l(landing, path)
 ), cohort AS MATERIALIZED (
-  SELECT id, created_at, delivered_at, recipient_first_opened_at
+  SELECT id, created_at, delivered_at, recipient_first_opened_at, advertising_attribution, purged_participation_counts
   FROM cards WHERE is_test = false AND ($1::int IS NULL OR created_at >= now() - ($1 * interval '1 day')) AND created_at <= now()
 ), card_facts AS (
   SELECT c.id, l.landing,
-    CASE WHEN l.landing IS NOT NULL THEN COALESCE(NULLIF(left(btrim(t.context->>'utm_source'), 100), ''),
-      NULLIF(left(btrim(t.context->>'referrer_host'), 100), '')) END AS source,
-    CASE WHEN l.landing IS NOT NULL THEN NULLIF(left(btrim(t.context->>'utm_medium'), 100), '') END AS medium,
-    CASE WHEN l.landing IS NOT NULL THEN NULLIF(left(btrim(t.context->>'utm_campaign'), 100), '') END AS campaign,
-    EXISTS (SELECT 1 FROM contributions g WHERE g.card_id = c.id AND g.created_at <= now()) AS with_greeting,
+    CASE WHEN l.landing IS NOT NULL THEN COALESCE(NULLIF(left(btrim(touch.context->>'utm_source'), 100), ''),
+      NULLIF(left(btrim(touch.context->>'referrer_host'), 100), '')) END AS source,
+    CASE WHEN l.landing IS NOT NULL THEN NULLIF(left(btrim(touch.context->>'utm_medium'), 100), '') END AS medium,
+    CASE WHEN l.landing IS NOT NULL THEN NULLIF(left(btrim(touch.context->>'utm_campaign'), 100), '') END AS campaign,
+    (COALESCE((c.purged_participation_counts->>'submissions')::bigint, 0) > 0
+      OR EXISTS (SELECT 1 FROM contributions g WHERE g.card_id = c.id AND g.created_at <= now())) AS with_greeting,
     c.delivered_at IS NOT NULL AND c.delivered_at <= now() AS delivered,
     c.recipient_first_opened_at IS NOT NULL AND c.recipient_first_opened_at <= now() AS opened,
     p.orders, p.gross, p.refunded
   FROM cohort c
   LEFT JOIN LATERAL (
     SELECT context FROM telemetry_events
-    WHERE card_id = c.id::text AND kind = 'funnel' AND event = 'funnel.card_created'
+    WHERE c.advertising_attribution IS NULL AND card_id = c.id::text AND kind = 'funnel' AND event = 'funnel.card_created'
       AND created_at <= now()
     ORDER BY created_at, id LIMIT 1
   ) t ON true
-  LEFT JOIN landing_catalog l ON l.landing = t.context->>'landing_type' AND l.path = t.context->>'landing_path'
+  CROSS JOIN LATERAL (
+    SELECT CASE WHEN c.advertising_attribution IS NULL THEN t.context
+                ELSE c.advertising_attribution->'firstTouch' END AS context
+  ) touch
+  LEFT JOIN landing_catalog l ON l.landing = touch.context->>'landing_type' AND l.path = touch.context->>'landing_path'
   CROSS JOIN LATERAL (
     SELECT count(*) AS orders, COALESCE(sum(o.payable_amount), 0) AS gross,
       COALESCE(sum(o.total_refunded_amount), 0) AS refunded
     FROM payment_orders o
     WHERE o.card_id = c.id AND o.currency = 'RUB' AND o.paid_at <= now()
-      AND EXISTS (
-        SELECT 1 FROM payment_events e
-        JOIN payment_attempts a ON a.id = e.attempt_id AND a.order_id = o.id
-        WHERE e.order_id = o.id AND e.provider = 'robokassa' AND e.event_type = 'payment_succeeded'
-          AND e.processed_at <= now() AND a.provider = 'robokassa' AND a.status = 'SUCCEEDED'
-          -- The saved checkout URL preserves test mode even if a merchant account changes later.
-          AND a.confirmation_url LIKE 'https://auth.robokassa.ru/Merchant/Index.aspx?%'
-          AND a.confirmation_url !~* '[?&]IsTest=1(&|$)'
-          AND COALESCE(a.provider_payload->'result'->>'IsTest', '0') <> '1'
-          AND COALESCE(e.payload->>'IsTest', '0') <> '1'
-      )
+      AND ${provenLiveRobokassaSql}
   ) p
 ), source_groups AS (
   SELECT landing, source, medium, campaign,
@@ -105,14 +103,17 @@ WITH landing_catalog AS (
   FROM card_facts GROUP BY landing, source, medium, campaign
 ), landing_activity AS (
   SELECT l.landing,
-    count(*) FILTER (WHERE t.event IN ('seo_landing_view', 'home_page_view')) AS views,
+    count(*) FILTER (WHERE t.event IN ('seo_landing_view', 'home_page_view', 'demo_page_view')) AS views,
     count(*) FILTER (WHERE t.event IN ('seo_example_click', 'home_example_click')) AS "exampleClicks",
-    count(*) FILTER (WHERE t.event IN ('seo_create_click', 'home_create_click')) AS "createClicks"
+    count(*) FILTER (WHERE t.event IN ('seo_create_click', 'home_create_click', 'demo_create_clicked')) AS "createClicks"
   FROM landing_catalog l LEFT JOIN telemetry_events t
-    ON t.context->>'landing_type' = l.landing AND t.context->>'landing_path' = l.path
-    AND t.kind = 'funnel' AND (
-      (l.landing = 'home' AND t.event IN ('home_page_view', 'home_example_click', 'home_create_click'))
-      OR (l.landing <> 'home' AND t.event IN ('seo_landing_view', 'seo_example_click', 'seo_create_click'))
+    ON t.kind = 'funnel' AND (
+      (l.landing = 'example' AND t.context->>'route' = l.path AND t.event IN ('demo_page_view', 'demo_create_clicked'))
+      OR (t.context->>'landing_type' = l.landing AND t.context->>'landing_path' = l.path
+        AND (
+          (l.landing = 'home' AND t.event IN ('home_page_view', 'home_example_click', 'home_create_click'))
+          OR (l.landing NOT IN ('home', 'example') AND t.event IN ('seo_landing_view', 'seo_example_click', 'seo_create_click'))
+        ))
     )
     AND ($1::int IS NULL OR t.created_at >= now() - ($1 * interval '1 day')) AND t.created_at <= now()
     AND NOT EXISTS (SELECT 1 FROM cards test WHERE test.id::text = t.card_id AND test.is_test)
@@ -132,7 +133,7 @@ WITH landing_catalog AS (
   SELECT count(*) AS submissions,
     count(DISTINCT (card_id, participant_token_hash)) FILTER (WHERE NULLIF(participant_token_hash, '') IS NOT NULL) AS identities,
     count(*) FILTER (WHERE NULLIF(participant_token_hash, '') IS NULL) AS "unidentifiedSubmissions"
-  FROM contributions WHERE source = 'participant'
+  FROM contributions WHERE source = 'participant' AND join_origin_verified IS DISTINCT FROM false
     AND ($1::int IS NULL OR created_at >= now() - ($1 * interval '1 day')) AND created_at <= now()
     AND NOT EXISTS (SELECT 1 FROM cards test WHERE test.id = contributions.card_id AND test.is_test)
 )

@@ -27,7 +27,7 @@ export function NewYearCreateForm({ placement, theme = "red", buttonClassName, c
 }) {
   return (
     <form action={startNewYearCardFromShowcaseAction} onSubmit={() => sendClientTelemetry("seo_create_click", {
-      ...getNewYearTelemetryContext(), placement, template: "new-year"
+      ...getNewYearTelemetryContext(), placement, template: "new-year", templateTheme: theme
     })}>
       <input type="hidden" name="templateTheme" value={theme} />
       <button type="submit" className={buttonClassName}>{children}</button>

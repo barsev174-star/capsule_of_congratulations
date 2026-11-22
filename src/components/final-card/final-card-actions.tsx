@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { startBirthdayCardFromShowcaseAction, startCardFromShowcaseAction } from "@/app/home-actions";
-import { getBirthdayTelemetryContext } from "@/lib/client-landing-attribution";
+import { captureAdvertisingTouch } from "@/lib/client-landing-attribution";
 import { sendClientTelemetry } from "@/lib/client-telemetry";
 import styles from "./final-card.module.css";
 
@@ -45,8 +45,12 @@ export const FinalCardActions = ({ publicShare, creationScenario }: { publicShar
           </Link>
         ) : null}
         <form action={creationScenario === "birthday" ? startBirthdayCardFromShowcaseAction : startCardFromShowcaseAction} onSubmit={() => {
-          if (creationScenario === "birthday") {
-            sendClientTelemetry("seo_create_click", { ...getBirthdayTelemetryContext(), template: "paper-birthday", placement: "example" });
+          if (window.location.pathname === "/example") {
+            captureAdvertisingTouch();
+            sendClientTelemetry("demo_create_clicked", {
+              route: "/example", placement: "example",
+              ...(creationScenario === "birthday" ? { template: "paper-birthday" } : {})
+            });
           }
         }}>
           <button type="submit" className={`${styles.button} ${styles.secondaryButton} ${styles.routeFooterCreateButton}`}>

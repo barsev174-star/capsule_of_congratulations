@@ -110,6 +110,7 @@ export type Contribution = {
   status: ContributionStatus;
   source: ContributionSource;
   participantTokenHash?: string | null;
+  joinOriginVerified?: boolean;
   consentVersion?: string | null;
   consentAcceptedAt?: string | null;
   createdAt: string;
@@ -124,6 +125,7 @@ export type CreateContributionInput = {
   message: string;
   source?: ContributionSource;
   participantTokenHash?: string;
+  joinOriginVerified?: boolean;
   consentVersion?: string;
   consentAcceptedAt?: string;
 };

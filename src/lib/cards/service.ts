@@ -13,6 +13,7 @@ import type {
   CreateContributionInput
 } from "@/lib/cards/types";
 import { storeCardRecoveryToken } from "@/lib/manage/recovery-tokens";
+import type { AdvertisingSnapshot } from "@/lib/advertising/attribution";
 
 const slug = (size = 8) => randomBytes(size).toString("hex");
 
@@ -33,7 +34,7 @@ const buildDraftLinks = (card: CardDraft): CreateCardResult => {
   };
 };
 
-export const createCardDraft = async (input: CreateCardInput): Promise<CreateCardResult> => {
+export const createCardDraft = async (input: CreateCardInput, attribution?: AdvertisingSnapshot): Promise<CreateCardResult> => {
   const now = new Date().toISOString();
 
   const card: CardDraft = {
@@ -83,7 +84,7 @@ export const createCardDraft = async (input: CreateCardInput): Promise<CreateCar
     updatedAt: now
   };
 
-  await saveCardDraft(card);
+  await saveCardDraft(card, attribution);
   await storeCardRecoveryToken(card.id, card.manageToken);
 
   await trackFunnel("funnel.card_created", {
@@ -104,7 +105,8 @@ type CreateEmptyCardDraftOptions = {
 
 export const createEmptyCardDraft = async (
   funnelContext: LogContext = {},
-  options: CreateEmptyCardDraftOptions = {}
+  options: CreateEmptyCardDraftOptions = {},
+  attribution?: AdvertisingSnapshot
 ): Promise<CreateCardResult> => {
   const now = new Date().toISOString();
   const occasion = "personal";
@@ -157,7 +159,7 @@ export const createEmptyCardDraft = async (
     updatedAt: now
   };
 
-  await saveCardDraft(card);
+  await saveCardDraft(card, attribution);
   await storeCardRecoveryToken(card.id, card.manageToken);
 
   await trackFunnel("funnel.card_created", {
@@ -184,6 +186,7 @@ export const createContribution = async (input: CreateContributionInput) => {
     status: "visible",
     source: input.source ?? "manual",
     participantTokenHash: input.participantTokenHash?.trim() || null,
+    ...(input.joinOriginVerified === undefined ? {} : { joinOriginVerified: input.joinOriginVerified }),
     consentVersion: input.consentVersion ?? null,
     consentAcceptedAt: input.consentAcceptedAt ?? null,
     createdAt: now,

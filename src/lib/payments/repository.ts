@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { CardLifecycleConflictError } from "@/lib/cards/lifecycle";
-import { createRobokassaRefund, getRobokassaConfig, getRobokassaOperationKey, getRobokassaRefundState } from "@/lib/payments/robokassa";
+import { createRobokassaRefund, getRobokassaConfig, getRobokassaMode, getRobokassaOperationKey, getRobokassaRefundState } from "@/lib/payments/robokassa";
 import { getActiveRobokassaMerchantAccount, getMerchantAccountById } from "@/lib/payments/merchant-accounts";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
 
@@ -16,12 +16,13 @@ export const createRobokassaCheckout = async (input: {
   receiptEmail: string;
   offerAccepted: boolean;
   privacyAccepted: boolean;
-  buildUrl: (invoiceId: string, orderId: string, merchantAccountId: string, receipt: string) => string | Promise<string>;
+  buildUrl: (invoiceId: string, orderId: string, merchantAccountId: string, receipt: string, amount: number) => string | Promise<string>;
 }): Promise<Checkout> => {
   if (!input.offerAccepted || !input.privacyAccepted) {
     throw new CardLifecycleConflictError("Подтвердите принятие оферты, правил возврата и политики обработки персональных данных.");
   }
-  const merchantAccount = await getActiveRobokassaMerchantAccount(process.env.ROBOKASSA_MODE === "live" ? "live" : "test");
+  const mode = getRobokassaMode();
+  const merchantAccount = await getActiveRobokassaMerchantAccount(mode);
   if (!merchantAccount) throw new CardLifecycleConflictError("Платёжный аккаунт пока не настроен.");
   const amount = priceInKopecks();
   if (!Number.isInteger(amount) || amount < 1) throw new Error("CARD_FINAL_PRICE_KOPECKS is invalid.");
@@ -59,7 +60,7 @@ export const createRobokassaCheckout = async (input: {
     const orderId = randomUUID();
     const attemptId = randomUUID();
     const invoiceId = nextInvoiceId();
-    const confirmationUrl = await input.buildUrl(invoiceId, orderId, merchantAccount.id, receipt);
+    const confirmationUrl = await input.buildUrl(invoiceId, orderId, merchantAccount.id, receipt, amount);
     await client.query(`INSERT INTO payment_orders (
       id, card_id, amount, currency, status, provider, provider_order_id, paid_at, created_at, updated_at,
       product_code, list_amount, discount_amount, payable_amount, price_version, merchant_account_id, seller_snapshot, provider_invoice_id, receipt_email, receipt,
@@ -67,9 +68,9 @@ export const createRobokassaCheckout = async (input: {
     ) VALUES ($1, $2, $3, 'RUB', 'CREATED', 'robokassa', $4, NULL, now(), now(), 'final-card-v1', $3, 0, $3, 'final-card-v1', $5, $6::jsonb, $12::bigint, $7, $8::jsonb, $9, $10, $11, now(), now())`,
       [orderId, card.id, amount, invoiceId, merchantAccount.id, JSON.stringify({ fullName: merchantAccount.sellerFullName, inn: merchantAccount.sellerInn, taxStatus: merchantAccount.sellerTaxStatus }), input.receiptEmail, receipt, LEGAL_VERSIONS.offer, LEGAL_VERSIONS.refunds, LEGAL_VERSIONS.privacy, invoiceId]);
     await client.query(`INSERT INTO payment_attempts (
-      id, order_id, provider, provider_payment_id, status, amount, currency, confirmation_url, idempotency_key, provider_payload
-    ) VALUES ($1, $2, 'robokassa', $3, 'PENDING', $4, 'RUB', $5, $6, $7::jsonb)`,
-      [attemptId, orderId, invoiceId, amount, confirmationUrl, randomUUID(), JSON.stringify({ invoiceId, Shp_order: orderId, Shp_account: merchantAccount.id })]);
+      id, order_id, provider, provider_payment_id, status, amount, currency, confirmation_url, idempotency_key, provider_payload, checkout_mode
+    ) VALUES ($1, $2, 'robokassa', $3, 'PENDING', $4, 'RUB', $5, $6, $7::jsonb, $8)`,
+      [attemptId, orderId, invoiceId, amount, confirmationUrl, randomUUID(), JSON.stringify({ invoiceId, Shp_order: orderId, Shp_account: merchantAccount.id }), mode]);
     if (canRepurchase) await client.query("UPDATE cards SET repurchase_used_at = now(), updated_at = now() WHERE id = $1", [card.id]);
     await client.query("COMMIT");
     return { confirmationUrl, invoiceId, orderId, reused: false };
@@ -103,7 +104,17 @@ export const confirmRobokassaPayment = async (input: { invoiceId: string; mercha
     if (payment.status !== "CREATED") throw new CardLifecycleConflictError("Счёт уже не может быть оплачен.");
 
     await client.query("UPDATE payment_attempts SET status = 'SUCCEEDED', provider_payload = provider_payload || $2::jsonb, updated_at = now() WHERE id = $1", [payment.attempt_id, JSON.stringify({ result: input.payload })]);
-    await client.query("UPDATE payment_orders SET status = 'PAID', paid_at = now(), updated_at = now() WHERE id = $1", [payment.order_id]);
+    await client.query(
+      `UPDATE payment_orders o SET status = 'PAID', paid_at = now(), updated_at = now(), provider_confirmed_at = now(),
+         confirmed_payment_mode = CASE
+           WHEN a.checkout_mode = 'test' THEN 'test'
+           WHEN a.checkout_mode = 'live' AND COALESCE($3, '0') = '0' THEN 'live'
+           WHEN a.checkout_mode = 'live' THEN 'unknown'
+           ELSE robokassa_legacy_payment_mode(a.confirmation_url, NULL, $3)
+         END
+       FROM payment_attempts a WHERE o.id = $1 AND a.id = $2 AND a.order_id = o.id`,
+      [payment.order_id, payment.attempt_id, input.payload.IsTest ?? null]
+    );
     const previousGrant = await client.query<{ active_access_grant_id: string | null }>("SELECT active_access_grant_id FROM cards WHERE id = $1 FOR UPDATE", [payment.card_id]);
     if (previousGrant.rows[0]?.active_access_grant_id) {
       await client.query("UPDATE card_access_grants SET status = 'SUPERSEDED', superseded_at = now(), superseded_by_order_id = $2, updated_at = now() WHERE id = $1 AND status = 'ACTIVE'", [previousGrant.rows[0].active_access_grant_id, payment.order_id]);

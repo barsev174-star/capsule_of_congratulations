@@ -383,7 +383,7 @@ export const CongratulationsPanel = ({
           <p>{mainGreeting ? "Добавьте ещё одно поздравление или пригласите участников." : "Пригласите участников или добавьте первое поздравление самостоятельно."}</p>
           <div>
             {lifecycle.collectionStatus === "OPEN" ? (
-              <ShareLinkButton value={participantLink} label="Поделиться ссылкой" className={styles.greetingEmptyPrimary} />
+              <ShareLinkButton value={participantLink} invitationCardId={cardId} label="Поделиться ссылкой" className={styles.greetingEmptyPrimary} />
             ) : null}
             <button type="button" onClick={() => openEditor()}>Добавить поздравление</button>
           </div>

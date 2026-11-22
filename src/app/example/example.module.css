@@ -30,6 +30,13 @@
   padding: 26px 0 72px;
 }
 
+.analyticsFooter {
+  display: flex;
+  justify-content: center;
+  padding: 12px 20px;
+  background: #fff;
+}
+
 /* Header */
 .header {
   display: flex;

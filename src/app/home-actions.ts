@@ -8,7 +8,7 @@ import { getOrganizerSession } from "@/lib/organizer/session";
 import { grantNewDraftAccess } from "@/lib/manage/draft-session";
 import { getManagePath } from "@/lib/routes/card-links";
 import { reportCriticalError, trackFunnel } from "@/lib/telemetry";
-import { FIRST_TOUCH_COOKIE_NAME, parseLandingAttribution } from "@/lib/landing-attribution";
+import { ADVERTISING_COOKIE, buildAdvertisingSnapshot, getCreationPath } from "@/lib/advertising/attribution";
 import { isProductTemplateId, type CardTemplateId } from "@/lib/cards/templates";
 import { resolveTemplateTheme, templateRegistry } from "@/lib/templates/registry";
 import { isGiftAnimationId, type GiftAnimationId } from "@/lib/gift-animations";
@@ -34,26 +34,31 @@ const startCardFromLanding = async (
   });
   if (!rateLimit.allowed) redirect("/manage/new?limited=1");
   const cookieStore = await cookies();
-  const attribution = parseLandingAttribution(cookieStore.get(FIRST_TOUCH_COOKIE_NAME)?.value);
-  const attributionContext = attribution ?? {};
+  const snapshot = buildAdvertisingSnapshot(cookieStore.get(ADVERTISING_COOKIE)?.value, "server_action", getCreationPath(requestHeaders));
+  const firstTouch = snapshot.firstTouch;
+  const attributionContext = firstTouch ? {
+    landing_type: firstTouch.landing_type,
+    landing_path: firstTouch.landing_path,
+    first_touch_at: firstTouch.at,
+    utm_source: firstTouch.utm_source,
+    utm_medium: firstTouch.utm_medium,
+    utm_campaign: firstTouch.utm_campaign
+  } : {};
   await trackFunnel("funnel.card_creation_started", {
     source,
     ...attributionContext,
+    ...(snapshot.creationPath ? { route: snapshot.creationPath } : {}),
     ...(templateId ? { templateId } : {}),
     ...(giftAnimationId ? { giftAnimationId } : {})
   });
   let result;
   try {
-    result = templateId
-      ? await createEmptyCardDraft(attributionContext, {
-          templateId,
-          ...(templateTheme ? { templateTheme } : {}),
-          ...(occasionText ? { occasionText } : {}),
-          ...(giftAnimationId ? { giftAnimationId } : {})
-        })
-      : giftAnimationId
-        ? await createEmptyCardDraft(attributionContext, { giftAnimationId })
-        : await createEmptyCardDraft(attributionContext);
+    result = await createEmptyCardDraft(attributionContext, {
+      ...(templateId ? { templateId } : {}),
+      ...(templateId && templateTheme ? { templateTheme } : {}),
+      ...(templateId && occasionText ? { occasionText } : {}),
+      ...(giftAnimationId ? { giftAnimationId } : {})
+    }, snapshot);
   } catch (error) {
     await reportCriticalError("database", error, {
       operation: "create_card",

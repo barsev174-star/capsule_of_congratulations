@@ -36,7 +36,7 @@ describe("empty card draft creation", () => {
       cardId: "spoofed"
     });
 
-    expect(mocks.saveCardDraft).toHaveBeenCalledWith(result.card);
+    expect(mocks.saveCardDraft).toHaveBeenCalledWith(result.card, undefined);
     expect(mocks.storeCardRecoveryToken).toHaveBeenCalledWith(result.card.id, result.card.manageToken);
     expect(mocks.trackFunnel).toHaveBeenCalledWith("funnel.card_created", {
       landing_type: "teacher",
@@ -62,7 +62,7 @@ describe("empty card draft creation", () => {
     expect(mocks.saveCardDraft).toHaveBeenCalledWith(expect.objectContaining({
       id: result.card.id,
       templateId: "school-classic"
-    }));
+    }), undefined);
     expect(mocks.trackFunnel).toHaveBeenCalledWith("funnel.card_created", {
       landing_type: "teacher",
       landing_path: "/gruppovaya-otkrytka/uchitelyu",
@@ -78,7 +78,7 @@ describe("empty card draft creation", () => {
     const result = await createEmptyCardDraft({}, { templateId: "paper-birthday", occasionText: "С днём рождения!" });
     expect(mocks.saveCardDraft).toHaveBeenCalledWith(expect.objectContaining({
       templateId: "paper-birthday", occasionText: "С днём рождения!", recipientName: "", fromLabel: ""
-    }));
+    }), undefined);
     expect(result.chatMessage).toContain("С днём рождения!");
     expect(result.participantLink).toMatch(/\/join\/[^?]+\?preview=join-v2$/);
     expect(result.chatMessage).toContain(result.participantLink);
@@ -95,7 +95,7 @@ describe("empty card draft creation", () => {
     expect(mocks.saveCardDraft).toHaveBeenCalledWith(expect.objectContaining({
       templateId: "team-editorial",
       giftAnimationId: "collect-messages"
-    }));
+    }), undefined);
   });
 
   it("uses delivery by default for a new New Year draft", async () => {
@@ -106,6 +106,6 @@ describe("empty card draft creation", () => {
       templateId: "new-year",
       templateTheme: "green",
       giftAnimationId: "winter-wonder"
-    }));
+    }), undefined);
   });
 });

@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { sendClientTelemetry } from "@/lib/client-telemetry";
 import { versionInvitationUrl } from "@/lib/routes/card-links";
 import styles from "./manage-page.module.css";
 
@@ -17,10 +16,20 @@ type Props = {
   value: string;
   label?: string;
   copiedLabel?: string;
-  cardId?: string;
-  telemetrySource?: "participant" | "manage" | "gift";
+  invitationCardId?: string;
   className?: string;
 };
+
+function recordInvitation(cardId: string | undefined, method: "copy_link" | "copy_invitation" | "native_share") {
+  if (!cardId) return;
+  void fetch(`/api/cards/${encodeURIComponent(cardId)}/invitation`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ method }),
+    keepalive: true,
+    referrerPolicy: "no-referrer"
+  }).catch(() => undefined);
+}
 
 export const copyWithFallback = async (text: string): Promise<boolean> => {
   try {
@@ -65,8 +74,7 @@ export const CopyLinkButton = ({
   value,
   label = "Копировать ссылку",
   copiedLabel = "Скопировано",
-  cardId,
-  telemetrySource,
+  invitationCardId,
   className
 }: Props) => {
   const [copied, setCopied] = useState(false);
@@ -80,9 +88,7 @@ export const CopyLinkButton = ({
       return;
     }
 
-    if (cardId && telemetrySource === "participant") {
-      sendClientTelemetry("funnel.participant_link_copied", { cardId, source: "manager" });
-    }
+    recordInvitation(invitationCardId, "copy_link");
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1800);
   };
@@ -102,8 +108,9 @@ export const CopyLinkButton = ({
 export const ShareLinkButton = ({
   value,
   label = "Поделиться ссылкой",
+  invitationCardId,
   className
-}: Pick<Props, "value" | "label" | "className">) => {
+}: Pick<Props, "value" | "label" | "className" | "invitationCardId">) => {
   const [isFallbackOpen, setIsFallbackOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -162,6 +169,7 @@ export const ShareLinkButton = ({
           text: INVITATION_SHARE_TEXT,
           url: absoluteUrl
         });
+        recordInvitation(invitationCardId, "native_share");
         return;
       } catch (error) {
         if (
@@ -181,12 +189,14 @@ export const ShareLinkButton = ({
   const copyInvitation = async () => {
     const absoluteUrl = versionInvitationUrl(new URL(value, window.location.origin).toString());
     const copied = await copyWithFallback(buildInvitationCopyText(absoluteUrl));
+    if (copied) recordInvitation(invitationCardId, "copy_invitation");
     setCopyStatus(copied ? "Приглашение скопировано" : "Скопируйте приглашение вручную");
   };
 
   const copyOnlyLink = async () => {
     const absoluteUrl = versionInvitationUrl(new URL(value, window.location.origin).toString());
     const copied = await copyWithFallback(absoluteUrl);
+    if (copied) recordInvitation(invitationCardId, "copy_link");
     setCopyStatus(copied ? "Ссылка скопирована" : "Скопируйте ссылку вручную");
   };
 

@@ -116,6 +116,19 @@ export function HomeHeader({ variant = "home" }: { variant?: HeaderVariant }) {
     };
   }, [menuOpen]);
 
+  const trackExampleLink = (href: string) => {
+    if (!href.startsWith("/example?")) return;
+    const context = variant === "teacher" ? getTeacherTelemetryContext()
+      : variant === "caregiver" ? getCaregiverTelemetryContext()
+        : variant === "colleague" ? getColleagueTelemetryContext()
+          : variant === "birthday" ? getBirthdayTelemetryContext() : null;
+    if (context) {
+      sendClientTelemetry("seo_example_click", {
+        ...context, placement: "header", template: new URLSearchParams(href.split("?")[1]).get("template") ?? ""
+      });
+    }
+  };
+
   useEffect(() => {
     if (!menuOpen) return;
 
@@ -168,11 +181,7 @@ export function HomeHeader({ variant = "home" }: { variant?: HeaderVariant }) {
 
         <nav className={styles.nav} aria-label="Главная навигация">
           {navItems.map((item) => (
-            <a key={item.href} href={item.href} className={styles.navLink} data-home-action={!isSeoLanding && item.href === "/example" ? "example" : undefined} data-home-placement="header" onClick={() => {
-              if (variant === "birthday" && item.href === BIRTHDAY_EXAMPLE_PATH) {
-                sendClientTelemetry("seo_example_click", { ...getBirthdayTelemetryContext(), template: "paper-birthday", placement: "header" });
-              }
-            }}>
+            <a key={item.href} href={item.href} className={styles.navLink} data-home-action={!isSeoLanding && item.href === "/example" ? "example" : undefined} data-home-placement="header" onClick={() => trackExampleLink(item.href)}>
               {item.label}
             </a>
           ))}
@@ -197,9 +206,7 @@ export function HomeHeader({ variant = "home" }: { variant?: HeaderVariant }) {
             {navItems.map((item) => (
               <a key={item.href} href={item.href} data-home-action={!isSeoLanding && item.href === "/example" ? "example" : undefined} data-home-placement="header" onClick={() => {
                 setMenuOpen(false);
-                if (variant === "birthday" && item.href === BIRTHDAY_EXAMPLE_PATH) {
-                  sendClientTelemetry("seo_example_click", { ...getBirthdayTelemetryContext(), template: "paper-birthday", placement: "header" });
-                }
+                trackExampleLink(item.href);
               }}>
                 {item.label}
               </a>
@@ -216,7 +223,7 @@ export function HomeHeader({ variant = "home" }: { variant?: HeaderVariant }) {
             if (variant === "teacher") {
               sendClientTelemetry("seo_create_click", {
                 ...getTeacherTelemetryContext(),
-                placement: "hero",
+                placement: "header",
                 template: "school-classic"
               });
             } else if (variant === "caregiver") {

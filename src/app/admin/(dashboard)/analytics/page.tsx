@@ -5,6 +5,7 @@ import { getAcquisitionAnalytics } from "@/lib/admin/acquisition-analytics";
 import { getAdminReminderAnalytics } from "@/lib/admin/reminders";
 import { parsePeriod, formatAdminDate } from "@/lib/admin/format";
 import { AcquisitionReport } from "./acquisition-report";
+import { AdvertisingExportForm } from "./advertising-export-form";
 import { AiReport } from "./ai-report";
 import { AdminPeriodSwitch } from "../../components/admin-period-switch";
 import { AdminDataTable, AdminDetailPanel, AdminEmptyState, AdminPageHeader, AdminStatCard, AdminStatusBadge } from "../../components/admin-ui";
@@ -23,6 +24,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   return <>
     <AdminPageHeader title="Аналитика" description="Бизнес-показатели и работа сервиса по темам."><AdminPeriodSwitch pathname="/admin/analytics" days={days} params={{tab}} /></AdminPageHeader>
     <AdminAnalyticsTabs tab={tab} days={days} />
+    {tab === "sources" && acquisition && <AdvertisingExportForm key={days ?? "all"} days={days} />}
     {(tab==="funnel" || tab==="sources") && <AcquisitionReport report={acquisition} days={days} mode={tab} />}
     {tab==="reminders" && <AdminDetailPanel title="Статистика напоминаний">{reminders ? <>
       <div className={`${styles.statsGrid} ${styles.compactKpis}`}><AdminStatCard label="Заявки за период" value={reminders.requests} /><AdminStatCard label="Предусмотрена отправка" value={reminders.scheduled} /><AdminStatCard label="Передано почтовому сервису" value={reminders.sent} tone="success" /><AdminStatCard label="Ожидают отправки" value={reminders.pending} tone="warning" /><AdminStatCard label="Ошибки" value={reminders.failed} tone="error" /></div>

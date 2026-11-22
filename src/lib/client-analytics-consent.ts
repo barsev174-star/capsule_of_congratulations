@@ -21,10 +21,10 @@ type StoredAnalyticsConsent = {
 const isDecision = (value: unknown): value is AnalyticsConsentDecision =>
   value === "accepted" || value === "declined";
 
-export const readAnalyticsConsent = (now = new Date()): AnalyticsConsent => {
+const readConsentRecord = (now: Date): StoredAnalyticsConsent | null => {
   try {
     const raw = window.localStorage.getItem(ANALYTICS_CONSENT_STORAGE_KEY);
-    if (!raw) return "unset";
+    if (!raw) return null;
 
     const stored = JSON.parse(raw) as Partial<StoredAnalyticsConsent>;
     const decidedAt = typeof stored.decidedAt === "string" ? Date.parse(stored.decidedAt) : Number.NaN;
@@ -37,13 +37,21 @@ export const readAnalyticsConsent = (now = new Date()): AnalyticsConsent => {
       !Number.isFinite(expiresAt) ||
       expiresAt <= now.getTime()
     ) {
-      return "unset";
+      return null;
     }
 
-    return stored.decision;
+    return stored as StoredAnalyticsConsent;
   } catch {
-    return "unset";
+    return null;
   }
+};
+
+export const readAnalyticsConsent = (now = new Date()): AnalyticsConsent =>
+  readConsentRecord(now)?.decision ?? "unset";
+
+export const acceptedAnalyticsConsentExpiresAt = (now: Date) => {
+  const consent = readConsentRecord(now);
+  return consent?.decision === "accepted" ? consent.expiresAt : undefined;
 };
 
 export const saveAnalyticsConsent = (decision: AnalyticsConsentDecision, now = new Date()) => {

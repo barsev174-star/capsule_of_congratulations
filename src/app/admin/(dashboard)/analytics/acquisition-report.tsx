@@ -41,7 +41,7 @@ export function AcquisitionReport({report,days,mode="all"}:{report:AcquisitionAn
       </section>
     </>}
     {mode!=="funnel"&&<>
-      <section className={`${styles.panel} ${styles.analyticsPanel}`} aria-labelledby="seo-report-title"><h2 id="seo-report-title" className={styles.panelTitle}>Главная и тематические страницы</h2>
+      <section className={`${styles.panel} ${styles.analyticsPanel}`} aria-labelledby="seo-report-title"><h2 id="seo-report-title" className={styles.panelTitle}>Главная, пример и тематические страницы</h2>
         <p className={styles.analyticsNote}>Просмотры за период; создания и оплаты — результат выбранной когорты открыток.</p><SourcePages report={report}/>
         <AdminDisclosure><p>Просмотры и нажатия — события {period}, не уникальные посетители и не только первые входы. Создания и оплаты относятся к выбранным открыткам и их первой сохранённой странице входа после согласия. Делить эти события друг на друга для расчёта конверсии нельзя.</p><p>Счётчики главной учитывают просмотры и нажатия без идентификатора посетителя. Посещения до включения учёта не восстанавливаются; блокировщики и отключённый JavaScript могут уменьшать числа.</p></AdminDisclosure>
       </section>

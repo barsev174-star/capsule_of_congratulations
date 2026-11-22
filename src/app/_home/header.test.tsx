@@ -60,7 +60,7 @@ describe("HomeHeader teacher variant", () => {
     expect(mocks.sendClientTelemetry).toHaveBeenCalledWith("seo_create_click", {
       landing_type: "teacher",
       landing_path: "/gruppovaya-otkrytka/uchitelyu",
-      placement: "hero",
+      placement: "header",
       template: "school-classic"
     });
   });

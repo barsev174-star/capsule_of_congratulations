@@ -619,7 +619,7 @@ export default async function ManagePage({ params, searchParams }: Props) {
                       </> : null}
                     </div>
                     {giftAccessible ? <div className={styles.statusActions}>
-                      <CopyLinkButton value={getGiftPath(card.finalSlug)} label="Скопировать приватную ссылку получателя" cardId={card.id} telemetrySource="gift" className={`${styles.statusSecondaryAction} ${styles.recipientLinkAction}`} />
+                      <CopyLinkButton value={getGiftPath(card.finalSlug)} label="Скопировать приватную ссылку получателя" className={`${styles.statusSecondaryAction} ${styles.recipientLinkAction}`} />
                     </div> : null}
                   </EditorSidebarCard>
                 ) : lifecycle.collectionStatus === "DRAFT" ? (

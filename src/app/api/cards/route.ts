@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { createCardDraft } from "@/lib/cards/service";
 import { validateCreateCardFormData } from "@/lib/cards/validation";
 import { logger } from "@/lib/logger";
 import { requestOrganizerAccess } from "@/lib/organizer/service";
+import { ADVERTISING_COOKIE, buildAdvertisingSnapshot, getCreationPath } from "@/lib/advertising/attribution";
 import {
   consumePublicRateLimit,
   getConfiguredRateLimit,
@@ -10,7 +11,7 @@ import {
   rateLimitHeaders
 } from "@/lib/security/public-rate-limit";
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const rateLimit = consumePublicRateLimit({
     scope: "card-create-api",
     clientKey: getPublicClientKey(request.headers),
@@ -41,7 +42,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await createCardDraft(validation.data);
+    const attribution = buildAdvertisingSnapshot(
+      request.cookies.get(ADVERTISING_COOKIE)?.value, "api", getCreationPath(request.headers)
+    );
+    const result = await createCardDraft(validation.data, attribution);
     try {
       await requestOrganizerAccess(result.card.organizerEmail, { returnPath: `/manage/${result.card.id}` });
     } catch (error) {

@@ -112,9 +112,30 @@ export const ParticipantForm = ({
     }
   };
 
+  const inMemoryToken = useRef<{ key: string; value: string } | null>(null);
+  const reserveParticipantToken = async (tokenKey: string, submittedKey: string) => {
+    const reserve = () => {
+      const cached = inMemoryToken.current?.key === tokenKey ? inMemoryToken.current.value : undefined;
+      const fallback = cached ?? window.crypto.randomUUID();
+      let value = fallback;
+      try {
+        value = window.localStorage.getItem(submittedKey) || window.localStorage.getItem(tokenKey) || fallback;
+        window.localStorage.setItem(tokenKey, value);
+      } catch { /* Keep the in-memory identity when local storage is blocked. */ }
+      inMemoryToken.current = { key: tokenKey, value };
+      return value;
+    };
+    // Lock only the local reservation, including when two tabs submit before either response.
+    return navigator.locks ? navigator.locks.request(tokenKey, reserve).catch(reserve) : reserve();
+  };
+
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      setHasSubmitted(Boolean(window.localStorage.getItem(`participant-submission-${publicSlug}`)));
+      try {
+        setHasSubmitted(Boolean(window.localStorage.getItem(`participant-submission-${publicSlug}`)));
+      } catch {
+        setHasSubmitted(false);
+      }
     });
     return () => window.cancelAnimationFrame(frame);
   }, [publicSlug]);
@@ -142,7 +163,8 @@ export const ParticipantForm = ({
     setSuccessMessage("");
 
     const storageKey = `participant-submission-${publicSlug}`;
-    const participantToken = window.localStorage.getItem(storageKey) || window.crypto.randomUUID();
+    const tokenKey = `participant-token-${publicSlug}`;
+    const participantToken = await reserveParticipantToken(tokenKey, storageKey);
     formData.set("participantToken", participantToken);
     const response = await fetch("/api/contributions", {
       method: "POST",
@@ -159,7 +181,7 @@ export const ParticipantForm = ({
       return;
     }
 
-    window.localStorage.setItem(storageKey, participantToken);
+    try { window.localStorage.setItem(storageKey, participantToken); } catch { /* Local storage can be blocked. */ }
     setHasSubmitted(true);
 
     setSuccessMessage("Поздравление отправлено. Спасибо, ваши слова уже в открытке.");

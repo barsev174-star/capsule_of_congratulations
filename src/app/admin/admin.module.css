@@ -731,6 +731,32 @@
 .shell :is(h1, h2, h3) { text-wrap: balance; }
 .pageHeader { display: flex; align-items: start; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
 .pageHeader .pageSubtitle { margin-bottom: 0; }
+
+.advertisingExport {
+  display: grid;
+  gap: 12px;
+  margin-block: 16px;
+}
+.advertisingExportAction, .advertisingExportFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.advertisingExport .analyticsNote { margin: 0; }
+.advertisingExport details { max-width: 660px; margin: 0; }
+.advertisingExportFields { margin-bottom: 10px; align-items: end; }
+.advertisingExportFields :is(input, select) {
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--a-border);
+  border-radius: var(--a-radius-xs);
+  background: var(--a-surface);
+  color: var(--a-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.advertisingExportError { margin: 0; color: #b91c1c; }
 .navGroup { display: block; margin: 18px 14px 8px; color: var(--a-muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 .nav > div:first-child .navGroup { margin-top: 0; }
 .mobileNavToggle { display: none; }

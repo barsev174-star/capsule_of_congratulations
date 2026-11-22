@@ -12,6 +12,7 @@ export const funnelEvents = [
   "funnel.card_creation_started",
   "funnel.card_created",
   "funnel.participant_link_copied",
+  "funnel.participant_link_shared",
   "funnel.participant_form_opened",
   "funnel.contribution_submitted",
   "gift_first_opened"
@@ -78,6 +79,7 @@ const allowedClientContextKeys = new Set([
   "template",
   "animation",
   "templateId",
+  "templateTheme",
   "revealType",
   "previewedRevealType",
   "savedRevealType",

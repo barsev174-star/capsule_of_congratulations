@@ -117,7 +117,7 @@ const ContentStickyAction = ({ manageToken, contributionCount, lifecycle, partic
   } else if (lifecycle.collectionStatus === "DRAFT" && collectionReady) {
     action = <form action={openCollectionAction}><input type="hidden" name="manageToken" value={manageToken} /><button type="submit" className={styles.contentStickyPrimary}>Открыть сбор</button></form>;
   } else if (lifecycle.collectionStatus === "OPEN" && contributionCount === 0) {
-    action = <ShareLinkButton value={participantLink} label="Поделиться ссылкой" className={styles.contentStickyPrimary} />;
+    action = <ShareLinkButton value={participantLink} invitationCardId={manageToken} label="Поделиться ссылкой" className={styles.contentStickyPrimary} />;
   } else if (lifecycle.collectionStatus === "CLOSED") {
     action = <form action={openCollectionAction}><input type="hidden" name="manageToken" value={manageToken} /><button type="submit" className={styles.contentStickyPrimary}>Открыть сбор снова</button></form>;
   } else {

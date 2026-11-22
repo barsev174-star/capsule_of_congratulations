@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ADVERTISING_COOKIE } from "@/lib/advertising/attribution";
+import { FIRST_TOUCH_COOKIE_NAME } from "@/lib/landing-attribution";
+import { LEGAL_VERSIONS } from "@/lib/legal/versions";
 
 const mocks = vi.hoisted(() => ({
   cookies: vi.fn(),
@@ -8,7 +11,6 @@ const mocks = vi.hoisted(() => ({
   getManagePath: vi.fn(),
   reportCriticalError: vi.fn(),
   trackFunnel: vi.fn(),
-  parseLandingAttribution: vi.fn(),
   getOrganizerSession: vi.fn(),
   grantNewDraftAccess: vi.fn(),
   claimCardOrganizerEmail: vi.fn()
@@ -24,10 +26,6 @@ vi.mock("@/lib/routes/card-links", () => ({ getManagePath: mocks.getManagePath }
 vi.mock("@/lib/telemetry", () => ({
   reportCriticalError: mocks.reportCriticalError,
   trackFunnel: mocks.trackFunnel
-}));
-vi.mock("@/lib/landing-attribution", () => ({
-  FIRST_TOUCH_COOKIE_NAME: "slv_first_touch",
-  parseLandingAttribution: mocks.parseLandingAttribution
 }));
 
 import {
@@ -45,18 +43,32 @@ describe("landing card creation actions", () => {
   const attribution = {
     landing_type: "teacher",
     landing_path: "/gruppovaya-otkrytka/uchitelyu",
+    first_touch_at: new Date(Date.now() - 60_000).toISOString(),
     utm_source: "yandex"
+  };
+
+  const observedSnapshot = expect.objectContaining({
+    quality: "first_touch_only", entryPoint: "server_action", consentVersion: LEGAL_VERSIONS.analyticsConsent
+  });
+
+  const setFirstTouch = ({ first_touch_at, ...firstTouch }: typeof attribution & { utm_campaign?: string }) => {
+    const value = encodeURIComponent(JSON.stringify({
+      firstTouch: { ...firstTouch, at: first_touch_at, kind: "tagged" },
+      privacyVersion: LEGAL_VERSIONS.privacy,
+      consentVersion: LEGAL_VERSIONS.analyticsConsent,
+      consentExpiresAt: new Date(Date.now() + 60_000).toISOString()
+    }));
+    mocks.cookies.mockResolvedValue({
+      get: (name: string) => name === ADVERTISING_COOKIE ? { value } : undefined
+    });
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getOrganizerSession.mockResolvedValue(null);
     mocks.claimCardOrganizerEmail.mockResolvedValue({ id: "created-card-id" });
-    mocks.cookies.mockResolvedValue({
-      get: vi.fn(() => ({ value: "encoded-first-touch" }))
-    });
+    setFirstTouch(attribution);
     mocks.headers.mockResolvedValue(new Headers({ "x-forwarded-for": `203.0.113.${Math.floor(Math.random() * 200) + 1}` }));
-    mocks.parseLandingAttribution.mockReturnValue(attribution);
     mocks.createEmptyCardDraft.mockResolvedValue({
       card: { id: "created-card-id", manageToken: "manage-token" }
     });
@@ -70,11 +82,23 @@ describe("landing card creation actions", () => {
       source: "landing",
       ...attribution
     });
-    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution);
+    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, {}, observedSnapshot);
     expect(mocks.redirect).toHaveBeenCalledWith("/manage/manage-token");
     expect(mocks.grantNewDraftAccess).toHaveBeenCalledWith("created-card-id");
     expect(mocks.getManagePath).toHaveBeenCalledWith("created-card-id");
     expect(mocks.claimCardOrganizerEmail).not.toHaveBeenCalled();
+  });
+
+  it("omits a legacy cookie from both the saved snapshot and telemetry before renewed consent", async () => {
+    mocks.cookies.mockResolvedValue({
+      get: (name: string) => name === FIRST_TOUCH_COOKIE_NAME
+        ? { value: encodeURIComponent(JSON.stringify(attribution)) } : undefined
+    });
+    await startCardFromShowcaseAction();
+    expect(mocks.trackFunnel).toHaveBeenCalledWith("funnel.card_creation_started", { source: "landing" });
+    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith({}, {}, expect.objectContaining({
+      quality: "unknown", firstTouch: undefined, consentObserved: undefined
+    }));
   });
 
   it("assigns a new card to an already verified organizer without granting guest access", async () => {
@@ -85,27 +109,27 @@ describe("landing card creation actions", () => {
   });
 
   it("keeps a homepage campaign when creating from the example or a thematic page", async () => {
-    const homeAttribution = { landing_type: "home", landing_path: "/", utm_source: "telegram", utm_campaign: "launch" };
-    mocks.parseLandingAttribution.mockReturnValue(homeAttribution);
+    const homeAttribution = { ...attribution, landing_type: "home", landing_path: "/", utm_source: "telegram", utm_campaign: "launch" };
+    setFirstTouch(homeAttribution);
     await startCardFromExampleSelectionAction(new FormData());
-    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(homeAttribution);
+    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(homeAttribution, {}, observedSnapshot);
     await startTeacherCardFromShowcaseAction();
-    expect(mocks.createEmptyCardDraft).toHaveBeenLastCalledWith(homeAttribution, { templateId: "school-classic" });
+    expect(mocks.createEmptyCardDraft).toHaveBeenLastCalledWith(homeAttribution, { templateId: "school-classic" }, observedSnapshot);
   });
 
   it("starts a birthday draft with the fixed template, occasion and first touch", async () => {
     const birthdayAttribution = { ...attribution, landing_type: "birthday", landing_path: "/gruppovaya-otkrytka/den-rozhdeniya" };
-    mocks.parseLandingAttribution.mockReturnValue(birthdayAttribution);
+    setFirstTouch(birthdayAttribution);
     await startBirthdayCardFromShowcaseAction();
     expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(birthdayAttribution, {
       templateId: "paper-birthday", occasionText: "С днём рождения!"
-    });
+    }, observedSnapshot);
     expect(mocks.redirect).toHaveBeenCalledWith("/manage/manage-token");
   });
 
   it("preserves a published template from the opened card", async () => {
     await startCardFromTemplateAction("team-editorial");
-    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, { templateId: "team-editorial" });
+    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, { templateId: "team-editorial" }, observedSnapshot);
     expect(mocks.redirect).toHaveBeenCalledWith("/manage/manage-token");
   });
 
@@ -125,7 +149,7 @@ describe("landing card creation actions", () => {
     expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, {
       templateId: "school-classic",
       giftAnimationId: "collect-messages"
-    });
+    }, observedSnapshot);
   });
 
   it("falls back to an ordinary draft for an invalid demo combination", async () => {
@@ -135,7 +159,7 @@ describe("landing card creation actions", () => {
 
     await startCardFromExampleSelectionAction(formData);
 
-    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution);
+    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, {}, observedSnapshot);
   });
 
   it.each(["red", "green"])("creates a New Year draft in the %s theme", async (theme) => {
@@ -149,7 +173,7 @@ describe("landing card creation actions", () => {
       templateId: "new-year",
       templateTheme: theme,
       giftAnimationId: "winter-wonder"
-    });
+    }, observedSnapshot);
   });
 
   it("persists the winter opening on a non-seasonal draft", async () => {
@@ -161,7 +185,7 @@ describe("landing card creation actions", () => {
     expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, {
       templateId: "paper-birthday",
       giftAnimationId: "winter-wonder"
-    });
+    }, observedSnapshot);
   });
 
   it("preserves the theme when creating from the footer of an opened New Year card", async () => {
@@ -172,7 +196,7 @@ describe("landing card creation actions", () => {
     expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, {
       templateId: "new-year",
       templateTheme: "green"
-    });
+    }, observedSnapshot);
   });
 
   it.each([[undefined, "red"], ["red", "red"], ["green", "green"]])("creates a draft from the New Year landing with theme %s", async (selection, theme) => {
@@ -181,7 +205,7 @@ describe("landing card creation actions", () => {
 
     await startNewYearCardFromShowcaseAction(formData);
 
-    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, { templateId: "new-year", templateTheme: theme });
+    expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, { templateId: "new-year", templateTheme: theme }, observedSnapshot);
     expect(mocks.redirect).toHaveBeenCalledWith("/manage/manage-token");
   });
 
@@ -203,7 +227,7 @@ describe("landing card creation actions", () => {
     });
     expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, {
       templateId: "school-classic"
-    });
+    }, observedSnapshot);
     expect(mocks.redirect).toHaveBeenCalledWith("/manage/manage-token");
   });
 
@@ -220,7 +244,7 @@ describe("landing card creation actions", () => {
     });
     expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, {
       templateId: "kindergarten-doodles"
-    });
+    }, observedSnapshot);
     expect(mocks.redirect).toHaveBeenCalledWith("/manage/manage-token");
   });
 
@@ -237,7 +261,7 @@ describe("landing card creation actions", () => {
     });
     expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(attribution, {
       templateId: "team-editorial"
-    });
+    }, observedSnapshot);
     expect(mocks.redirect).toHaveBeenCalledWith("/manage/manage-token");
   });
 });

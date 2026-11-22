@@ -51,11 +51,11 @@ databaseTests("acquisition SQL against PostgreSQL", () => {
     await db.connect();
     await db.query("BEGIN");
     const tables: Record<string, string> = {
-      cards: "id, created_at, delivered_at, recipient_first_opened_at, paid_at, is_test",
-      contributions: "id, card_id, source, participant_token_hash, created_at",
+      cards: "id, created_at, delivered_at, recipient_first_opened_at, paid_at, is_test, advertising_attribution, purged_participation_counts",
+      contributions: "id, card_id, source, participant_token_hash, created_at, join_origin_verified",
       telemetry_events: "id, kind, event, card_id, context, error_id, created_at",
       ai_usage_events: "id, card_id, generation_type, status, created_at, is_reserved_free",
-      payment_orders: "id, card_id, currency, paid_at, payable_amount, total_refunded_amount",
+      payment_orders: "id, card_id, currency, paid_at, payable_amount, total_refunded_amount, provider, confirmed_payment_mode, provider_confirmed_at",
       payment_attempts: "id, order_id, provider, status, confirmation_url, provider_payload",
       payment_events: "id, order_id, attempt_id, provider, event_type, processed_at, payload"
     };
@@ -74,7 +74,7 @@ databaseTests("acquisition SQL against PostgreSQL", () => {
 
   const card = async (days = 1, delivered = false, opened = false) => {
     const id = randomUUID();
-    await db.query(`INSERT INTO cards VALUES ($1, now() - ($2 * interval '1 day'),
+    await db.query(`INSERT INTO cards (id, created_at, delivered_at, recipient_first_opened_at, paid_at, is_test) VALUES ($1, now() - ($2 * interval '1 day'),
       CASE WHEN $3 THEN now() END, CASE WHEN $4 THEN now() END, NULL, false)`, [id, days, delivered, opened]);
     return id;
   };
@@ -90,7 +90,7 @@ databaseTests("acquisition SQL against PostgreSQL", () => {
   };
   const payment = async (cardId: string, options: { test?: boolean; confirmed?: boolean; refunded?: number; duplicate?: boolean } = {}) => {
     const order = randomUUID(), attempt = randomUUID();
-    await db.query("INSERT INTO payment_orders VALUES ($1, $2, 'RUB', now(), 39900, $3)", [order, cardId, options.refunded ?? 0]);
+    await db.query("INSERT INTO payment_orders (id, card_id, currency, paid_at, payable_amount, total_refunded_amount) VALUES ($1, $2, 'RUB', now(), 39900, $3)", [order, cardId, options.refunded ?? 0]);
     await db.query("INSERT INTO payment_attempts VALUES ($1, $2, 'robokassa', 'SUCCEEDED', $3, '{}'::jsonb)",
       [attempt, order, `https://auth.robokassa.ru/Merchant/Index.aspx?InvId=1${options.test ? "&IsTest=1" : ""}`]);
     if (options.confirmed !== false) {
@@ -111,7 +111,7 @@ databaseTests("acquisition SQL against PostgreSQL", () => {
     await event("funnel.card_created", first, attribution("colleague"), 1);
     await event("funnel.card_created", second, attribution(), 1);
     for (const [target, source, token] of [[first, "participant", "same"], [first, "participant", "same"], [first, "participant", null], [first, "manual", null], [second, "participant", "same"], [old, "participant", "old-card"]]) {
-      await db.query("INSERT INTO contributions VALUES ($1, $2, $3, $4, now())", [randomUUID(), target, source, token]);
+      await db.query("INSERT INTO contributions (id, card_id, source, participant_token_hash, created_at) VALUES ($1, $2, $3, $4, now())", [randomUUID(), target, source, token]);
     }
     await payment(first, { duplicate: true, refunded: 10000 });
     await payment(first);
@@ -157,6 +157,7 @@ databaseTests("acquisition SQL against PostgreSQL", () => {
       { landing: "birthday", views: 0, exampleClicks: 0, createClicks: 0 },
       { landing: "caregiver", views: 0, exampleClicks: 1, createClicks: 0 },
       { landing: "colleague", views: 0, exampleClicks: 0, createClicks: 1 },
+      { landing: "example", views: 0, exampleClicks: 0, createClicks: 0 },
       { landing: "home", views: 0, exampleClicks: 0, createClicks: 0 },
       { landing: "new-year", views: 0, exampleClicks: 0, createClicks: 0 },
       { landing: "teacher", views: 2, exampleClicks: 0, createClicks: 0 }

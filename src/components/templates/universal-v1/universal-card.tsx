@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { startCardFromTemplateAction } from "@/app/home-actions";
+import { captureAdvertisingTouch } from "@/lib/client-landing-attribution";
+import { sendClientTelemetry } from "@/lib/client-telemetry";
 import { useScrollReveal } from "@/components/scroll-reveal/scroll-reveal";
 import type { CardBlockReadinessView } from "@/lib/manage/card-design-readiness";
 import {
@@ -655,7 +657,14 @@ function ClosingActions({
   return (
     <div className={styles.closingActions} data-action-context={context}>
       {context === "studio" ? createButton : (
-        <form action={createAction}>
+        <form action={createAction} onSubmit={() => {
+          if (window.location.pathname !== "/example") return;
+          captureAdvertisingTouch();
+          sendClientTelemetry("demo_create_clicked", {
+            route: "/example", placement: "example", template: templateId,
+            ...(templateTheme ? { templateTheme } : {})
+          });
+        }}>
           {templateTheme ? <input type="hidden" name="templateTheme" value={templateTheme} /> : null}
           {createButton}
         </form>

@@ -7,7 +7,7 @@ export const COLLEAGUE_LANDING_PATH = "/gruppovaya-otkrytka/kollege";
 export const BIRTHDAY_LANDING_PATH = "/gruppovaya-otkrytka/den-rozhdeniya";
 export const NEW_YEAR_LANDING_PATH = "/gruppovaya-otkrytka/novyy-god";
 
-const landingPaths = {
+export const landingPaths = {
   home: HOME_LANDING_PATH,
   teacher: TEACHER_LANDING_PATH,
   caregiver: CAREGIVER_LANDING_PATH,

@@ -162,6 +162,7 @@ export const DesignStickyActions = ({
   ) : primaryAction.kind === "share" ? (
     <ShareLinkButton
       value={primaryAction.value}
+      invitationCardId={manageToken}
       label={primaryAction.label}
       className={styles.designStickyPrimary}
     />

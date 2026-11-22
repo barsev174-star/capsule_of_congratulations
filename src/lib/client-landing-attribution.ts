@@ -23,13 +23,47 @@ import {
   type NewYearLandingAttribution,
   type TeacherLandingAttribution
 } from "@/lib/landing-attribution";
-import { hasAcceptedAnalyticsConsent } from "@/lib/client-analytics-consent";
+import { acceptedAnalyticsConsentExpiresAt, hasAcceptedAnalyticsConsent } from "@/lib/client-analytics-consent";
+import {
+  ADVERTISING_COOKIE, advertisingWindowSeconds, isAdvertisingLanding,
+  parseBrowserAttribution, readLandingTouch, readLegacyFirstTouch, updateBrowserAttribution
+} from "@/lib/advertising/attribution";
+import { LEGAL_VERSIONS } from "@/lib/legal/versions";
 
 const readCookie = (name: string) => {
   const prefix = `${name}=`;
   const item = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
   return item?.slice(prefix.length);
 };
+
+let capturedUrl: string | undefined;
+
+export function captureAdvertisingTouch() {
+  const now = new Date();
+  const consentExpiresAt = acceptedAnalyticsConsentExpiresAt(now);
+  if (!consentExpiresAt) return;
+  const { origin, pathname, search, protocol } = window.location;
+  const currentUrl = pathname + search;
+  if (capturedUrl === currentUrl || !isAdvertisingLanding(pathname)) return;
+
+  // document.referrer describes the initial document, including after soft navigation.
+  const navigation = performance.getEntriesByType?.("navigation")[0];
+  const referrer = !capturedUrl && (!navigation || navigation.name === origin + currentUrl)
+    ? document.referrer : "";
+  const touch = readLandingTouch(pathname, search, referrer, origin, now);
+  if (!touch) return;
+  const existing = parseBrowserAttribution(readCookie(ADVERTISING_COOKIE), now);
+  const legacyFirstTouch = existing ? undefined : readLegacyFirstTouch(readCookie(FIRST_TOUCH_COOKIE_NAME), now);
+  const updated = updateBrowserAttribution(existing, touch, consentExpiresAt, legacyFirstTouch);
+  const encoded = encodeURIComponent(JSON.stringify({ ...updated, privacyVersion: LEGAL_VERSIONS.privacy }));
+  const secure = protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${ADVERTISING_COOKIE}=${encoded}; Max-Age=${advertisingWindowSeconds()}; Path=/; SameSite=Lax${secure}`;
+  capturedUrl = currentUrl;
+}
+
+export function resetAdvertisingPage() {
+  capturedUrl = undefined;
+}
 
 const ensureFirstTouch = <T extends LandingAttribution>(
   landingPath: string,
@@ -42,6 +76,7 @@ const ensureFirstTouch = <T extends LandingAttribution>(
 ): T | null => {
   if (typeof window === "undefined" || typeof document === "undefined") return null;
   if (!hasAcceptedAnalyticsConsent()) return null;
+  captureAdvertisingTouch();
 
   const existing = parseLandingAttribution(readCookie(FIRST_TOUCH_COOKIE_NAME));
   if (existing) return existing.landing_path === landingPath ? existing as T : null;
@@ -59,10 +94,20 @@ const ensureFirstTouch = <T extends LandingAttribution>(
   return attribution;
 };
 
-export const removeFirstTouchCookie = () => {
+const expireCookie = (name: string) => {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const secure = window.location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `${FIRST_TOUCH_COOKIE_NAME}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
+  document.cookie = `${name}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
+};
+
+export const removeAdvertisingTouchCookie = () => {
+  expireCookie(ADVERTISING_COOKIE);
+  resetAdvertisingPage();
+};
+
+export const removeFirstTouchCookie = () => {
+  expireCookie(FIRST_TOUCH_COOKIE_NAME);
+  removeAdvertisingTouchCookie();
 };
 
 export const ensureTeacherFirstTouch = (): TeacherLandingAttribution | null =>

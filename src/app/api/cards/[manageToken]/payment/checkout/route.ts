@@ -24,12 +24,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ man
       receiptEmail,
       offerAccepted: body.offerAccepted,
       privacyAccepted: body.privacyAccepted,
-      buildUrl: async (invoiceId, orderId, merchantAccountId, receipt) => {
+      buildUrl: async (invoiceId, orderId, merchantAccountId, receipt, amount) => {
         const account = await (await import("@/lib/payments/merchant-accounts")).getMerchantAccountById(merchantAccountId);
         if (!account) throw new Error("Merchant account is unavailable.");
         return buildRobokassaCheckoutUrl({
         config: getRobokassaConfig(account),
-        amount: 39900,
+        amount,
         invoiceId,
         description: "Финальная открытка Slovesto",
         receipt,

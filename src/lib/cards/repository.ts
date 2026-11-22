@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isPostgresConfigured } from "@/lib/db/postgres";
+import type { AdvertisingSnapshot } from "@/lib/advertising/attribution";
 import * as postgresRepository from "@/lib/cards/repository-postgres";
 import type { CardDraft, CardMediaAsset, CardStatus, Contribution, ContributionDetailsUpdate } from "@/lib/cards/types";
 import type { CardTemplateId } from "@/lib/cards/templates";
@@ -155,9 +156,9 @@ const readMediaAssets = async (): Promise<CardMediaAsset[]> => {
   }
 };
 
-export const saveCardDraft = async (card: CardDraft) => {
+export const saveCardDraft = async (card: CardDraft, attribution?: AdvertisingSnapshot) => {
   if (isPostgresConfigured()) {
-    return postgresRepository.saveCardDraft(card);
+    return postgresRepository.saveCardDraft(card, attribution);
   }
 
   const existingCards = await readCards();

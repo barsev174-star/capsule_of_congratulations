@@ -8,7 +8,10 @@ import { reportCriticalError } from "@/lib/telemetry";
 import { ContributionLimitReachedError } from "@/lib/contributions/limits";
 import { hashParticipantToken, isParticipantToken } from "@/lib/participants/token";
 import { getCardLifecycleByPublicSlug } from "@/lib/cards/lifecycle-repository";
+import { CardLifecycleConflictError } from "@/lib/cards/lifecycle";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
+import { getOrganizerSession } from "@/lib/organizer/session";
+import { normalizeOrganizerEmail } from "@/lib/organizer/email-normalization";
 import {
   consumePublicRateLimit,
   getConfiguredRateLimit,
@@ -76,9 +79,12 @@ export async function POST(request: Request) {
   try {
     const participantToken = formData.get("participantToken");
     const participantTokenHash = isParticipantToken(participantToken) ? hashParticipantToken(participantToken) : undefined;
+    const organizer = card?.organizerEmail ? await getOrganizerSession() : null;
+    const isOrganizer = Boolean(organizer && normalizeOrganizerEmail(organizer.email) === normalizeOrganizerEmail(card?.organizerEmail));
     const contribution = await createContribution({
       ...validation.data,
-      source: participantTokenHash ? "participant" : "manual",
+      source: publicSlug || participantTokenHash ? "participant" : "manual",
+      joinOriginVerified: Boolean(publicSlug && card && lifecycle && !isOrganizer),
       participantTokenHash,
       consentVersion: LEGAL_VERSIONS.participantConsent,
       consentAcceptedAt: new Date().toISOString()
@@ -100,7 +106,7 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ ok: true, contribution }, { status: 201 });
   } catch (error) {
-    if (error instanceof ContributionLimitReachedError) {
+    if (error instanceof ContributionLimitReachedError || error instanceof CardLifecycleConflictError) {
       return NextResponse.json({ ok: false, message: error.message }, { status: 409 });
     }
     const errorId = await reportCriticalError("database", error, { operation: "create_contribution", cardId });

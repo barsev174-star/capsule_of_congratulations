@@ -10,7 +10,10 @@ import {
   type AnalyticsConsent,
   type AnalyticsConsentDecision
 } from "@/lib/client-analytics-consent";
-import { ensureCurrentLandingFirstTouch, removeFirstTouchCookie } from "@/lib/client-landing-attribution";
+import {
+  captureAdvertisingTouch, ensureCurrentLandingFirstTouch, removeAdvertisingTouchCookie, removeFirstTouchCookie, resetAdvertisingPage
+} from "@/lib/client-landing-attribution";
+import { isAdvertisingLanding } from "@/lib/advertising/attribution";
 import { NEW_YEAR_LANDING_PATH } from "@/lib/landing-attribution";
 import styles from "./yandex-metrika-consent.module.css";
 
@@ -40,9 +43,9 @@ const safeReferrer = () => {
   if (!document.referrer) return undefined;
   try {
     const referrer = new URL(document.referrer);
-    return referrer.origin === window.location.origin
-      ? `${referrer.origin}${referrer.pathname}`
-      : referrer.origin;
+    if (!["http:", "https:"].includes(referrer.protocol)) return undefined;
+    return referrer.origin === window.location.origin && PUBLIC_ANALYTICS_PATHS.has(referrer.pathname)
+      ? `${referrer.origin}${referrer.pathname}` : referrer.origin;
   } catch {
     return undefined;
   }
@@ -118,7 +121,7 @@ const clearMetrikaStorage = (storage: Storage) => {
   }
 };
 
-const revokeMetrika = () => {
+const revokeMetrika = (consent: "unset" | "declined") => {
   const target = window as MetrikaWindow;
   target.disableYaCounter111957811 = true;
   target.ym?.(YANDEX_METRIKA_ID, "destruct");
@@ -128,7 +131,9 @@ const revokeMetrika = () => {
   clearMetrikaCookies();
   try { clearMetrikaStorage(window.localStorage); } catch { /* Storage can be blocked. */ }
   try { clearMetrikaStorage(window.sessionStorage); } catch { /* Storage can be blocked. */ }
-  removeFirstTouchCookie();
+  // Keep the older cookie until the visitor decides whether to reuse the first touch.
+  if (consent === "declined") removeFirstTouchCookie();
+  else removeAdvertisingTouchCookie();
 };
 
 export function openAnalyticsPreferences() {
@@ -142,6 +147,7 @@ export function AnalyticsPreferencesButton({ className }: { className?: string }
 export function YandexMetrikaConsent() {
   const pathname = usePathname();
   const isPublicAnalyticsPage = PUBLIC_ANALYTICS_PATHS.has(pathname);
+  const canCaptureAdvertisingTouch = isAdvertisingLanding(pathname);
   const [consent, setConsent] = useState<AnalyticsConsent | null>(null);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const trackedPath = useRef<string | null>(null);
@@ -165,10 +171,12 @@ export function YandexMetrikaConsent() {
     // Initial hydration is not a refusal: keep an existing first touch intact.
     if (consent === null) return;
     if (consent !== "accepted") {
-      revokeMetrika();
+      revokeMetrika(consent);
       trackedPath.current = null;
       return;
     }
+    if (canCaptureAdvertisingTouch) captureAdvertisingTouch();
+    else resetAdvertisingPage();
     if (!isPublicAnalyticsPage) {
       suspendMetrika();
       trackedPath.current = null;
@@ -179,16 +187,19 @@ export function YandexMetrikaConsent() {
     loadMetrika();
     trackedPath.current = pathname;
     return suspendMetrika;
-  }, [consent, isPublicAnalyticsPage, pathname]);
+  }, [canCaptureAdvertisingTouch, consent, isPublicAnalyticsPage, pathname]);
 
-  if (!isPublicAnalyticsPage || consent === null || (consent !== "unset" && !preferencesOpen)) return null;
+  if (!canCaptureAdvertisingTouch || consent === null || (consent !== "unset" && !preferencesOpen)) return null;
 
   const choose = (value: AnalyticsConsentDecision) => {
     saveAnalyticsConsent(value);
     setConsent(value);
     setPreferencesOpen(false);
-    if (value === "accepted") ensureCurrentLandingFirstTouch();
-    else revokeMetrika();
+    if (value === "accepted") {
+      captureAdvertisingTouch();
+      ensureCurrentLandingFirstTouch();
+    }
+    else revokeMetrika(value);
   };
 
   return (
@@ -196,9 +207,10 @@ export function YandexMetrikaConsent() {
       <div className={styles.copy}>
         <h2 id="analytics-consent-title">Помочь нам улучшать Slovesto?</h2>
         <p>
-          С вашего разрешения Slovesto передаст Яндексу данные о посещении открытых страниц: IP-адрес,
-          путь без параметров, источник перехода и сведения о браузере и устройстве. Вебвизор и запись форм
-          отключены. Подробнее — в <Link href="/privacy">политике обработки данных</Link>.
+          С вашего разрешения Slovesto сохранит страницу и источник перехода, рекламные метки и ID кампании, группы и объявления.
+          {" "}Если первый вход уже сохранён, учтём его при создании открытки.
+          {isPublicAnalyticsPage ? " Метрика получает IP-адрес, путь без параметров, источник перехода и сведения о браузере и устройстве. Вебвизор и запись форм отключены." : null}
+          {" "}Подробнее — в <Link href="/privacy">политике обработки данных</Link>.
         </p>
       </div>
       <div className={styles.actions}>

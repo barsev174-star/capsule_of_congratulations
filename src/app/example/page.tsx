@@ -8,6 +8,9 @@ import { birthdayExampleCardModel } from "@/lib/birthday-example";
 import { isBirthdayExample } from "@/lib/birthday-scenario";
 import { resolveDemoAnimationId, resolveDemoOpenSource, resolveDemoTemplateId, type NewYearExampleId } from "./example-query";
 import { getNewYearExample } from "./new-year-example";
+import { AnalyticsPreferencesButton } from "@/components/analytics/yandex-metrika-consent";
+import footerStyles from "@/app/_home/footer.module.css";
+import styles from "./example.module.css";
 
 export const metadata: Metadata = {
   title: "Пример групповой онлайн-открытки",
@@ -57,7 +60,7 @@ export default async function ExamplePage({ searchParams }: ExamplePageProps) {
     return { model, introScene, card: <TemplateCardRenderer dispatch={dispatch} model={model} surface="private" actionContext="demo" /> };
   };
 
-  return (
+  return (<>
     <ExampleExperience
       key={`${initialTemplateId ?? "default"}:${initialDemoOpenSource ?? "catalog"}`}
       birthdayScenario={birthdayScenario}
@@ -79,5 +82,8 @@ export default async function ExamplePage({ searchParams }: ExamplePageProps) {
     >
       <FinalCard model={birthdayScenario ? birthdayExampleCardModel : exampleCardModel} creationScenario={birthdayScenario ? "birthday" : undefined} />
     </ExampleExperience>
-  );
+    <footer className={styles.analyticsFooter}>
+      <AnalyticsPreferencesButton className={footerStyles.analyticsButton} />
+    </footer>
+  </>);
 }

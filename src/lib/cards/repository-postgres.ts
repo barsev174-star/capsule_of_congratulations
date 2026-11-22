@@ -1,9 +1,12 @@
 import { getPostgresPool } from "@/lib/db/postgres";
+import { saveParticipationFacts } from "@/lib/advertising/participation";
+import type { AdvertisingSnapshot } from "@/lib/advertising/attribution";
 import type { CardTemplateId } from "@/lib/cards/templates";
 import { defaultGiftAnimationId, getDefaultGiftAnimationId, type GiftAnimationId } from "@/lib/gift-animations";
 import type { CardDraft, CardMediaAsset, CardStatus, Contribution, ContributionDetailsUpdate } from "@/lib/cards/types";
 import { deleteStoredCardMediaFile } from "@/lib/media/local-card-media-storage";
 import { CARD_CONTRIBUTION_LIMIT, ContributionLimitReachedError } from "@/lib/contributions/limits";
+import { CardLifecycleConflictError } from "@/lib/cards/lifecycle";
 import type {
   FinalCardBlockOrder,
   FinalCardBlockSettings,
@@ -221,7 +224,12 @@ const selectCardBy = async (column: "id" | "public_slug" | "manage_token", value
   return result.rows[0] ? mapCard(result.rows[0]) : null;
 };
 
-export const saveCardDraft = async (card: CardDraft) => {
+export const saveCardDraft = async (
+  card: CardDraft,
+  attribution: AdvertisingSnapshot = {
+    version: 1, model: "last_tagged_direct", quality: "unknown"
+  }
+) => {
   await getPostgresPool().query(
     `
       INSERT INTO cards (
@@ -232,7 +240,8 @@ export const saveCardDraft = async (card: CardDraft) => {
         paid_at, collection_opened_at, collection_closed_at, delivered_at, recipient_first_opened_at,
         refunded_at, revoked_at, is_hidden, hidden_at, purged_at, active_paid_order_id, active_access_grant_id,
         repurchase_allowed_at, repurchase_expires_at, repurchase_used_at, repurchase_allowed_by_admin_id,
-        deleted_at, purge_at, created_at, updated_at, template_theme
+        deleted_at, purge_at, created_at, updated_at, template_theme,
+        advertising_attribution, advertising_attribution_at
       )
       VALUES (
         $1, $2, $3, $4, $5, $6, $7,
@@ -242,7 +251,7 @@ export const saveCardDraft = async (card: CardDraft) => {
         $24, $25, $26, $27, $28,
         $29, $30, $31, $32, $33, $34, $35,
         $36, $37, $38, $39,
-        $40, $41, $42, $43, $44
+        $40, $41, $42, $43, $44, $45::jsonb, now()
       )
     `,
     [
@@ -289,7 +298,8 @@ export const saveCardDraft = async (card: CardDraft) => {
       card.purgeAt,
       card.createdAt,
       card.updatedAt,
-      card.templateTheme ?? null
+      card.templateTheme ?? null,
+      JSON.stringify(attribution)
     ]
   );
 };
@@ -443,6 +453,7 @@ export const purgeCardToTombstone = async (cardId: string): Promise<PurgedCardMe
     );
     await client.query("DELETE FROM public_card_shares WHERE card_id = $1", [cardId]);
     await client.query("DELETE FROM public_card_share_phrase_candidates WHERE card_id = $1", [cardId]);
+    await saveParticipationFacts(client, cardId, true);
     await client.query("DELETE FROM contributions WHERE card_id = $1", [cardId]);
     await client.query("DELETE FROM card_media_assets WHERE card_id = $1", [cardId]);
     await client.query("DELETE FROM ai_generation_drafts WHERE card_id = $1", [cardId]);
@@ -855,7 +866,10 @@ export const saveContribution = async (contribution: Contribution) => {
 
   try {
     await client.query("BEGIN");
-    await client.query("SELECT id FROM cards WHERE id = $1 FOR UPDATE", [contribution.cardId]);
+    const card = await client.query<{ purged_at: Date | null }>(
+      "SELECT purged_at FROM cards WHERE id = $1 FOR UPDATE", [contribution.cardId]
+    );
+    if (card.rows[0]?.purged_at) throw new CardLifecycleConflictError("Открытка больше недоступна.");
     const countResult = await client.query<{ count: string }>(
       "SELECT count(*)::text AS count FROM contributions WHERE card_id = $1 AND status <> 'deleted'",
       [contribution.cardId]
@@ -876,9 +890,10 @@ export const saveContribution = async (contribution: Contribution) => {
       `
         INSERT INTO contributions (
           id, card_id, author_name, author_role, author_avatar_url, message,
-          sort_order, status, source, participant_token_hash, consent_version, consent_accepted_at, created_at, updated_at
+          sort_order, status, source, participant_token_hash, consent_version, consent_accepted_at, created_at, updated_at,
+          join_origin_verified
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
       `,
       [
         contribution.id,
@@ -894,9 +909,13 @@ export const saveContribution = async (contribution: Contribution) => {
         contribution.consentVersion ?? null,
         contribution.consentAcceptedAt ?? null,
         contribution.createdAt,
-        contribution.updatedAt
+        contribution.updatedAt,
+        contribution.joinOriginVerified ?? null
       ]
     );
+    if (contribution.source === "participant" && contribution.participantTokenHash && contribution.joinOriginVerified !== false) {
+      await saveParticipationFacts(client, contribution.cardId);
+    }
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

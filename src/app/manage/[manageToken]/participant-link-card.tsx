@@ -96,11 +96,13 @@ export const ParticipantLinkCard = ({
       <div className={styles.participantLinkActions}>
         <ShareLinkButton
           value={participantLink}
+          invitationCardId={manageToken}
           label="Поделиться ссылкой для участников"
           className={styles.participantLinkPrimary}
         />
         <CopyLinkButton
           value={participantLink}
+          invitationCardId={manageToken}
           label="Скопировать ссылку для участников"
           copiedLabel="Ссылка скопирована"
           className={styles.participantLinkSecondary}

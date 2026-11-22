@@ -10,6 +10,7 @@ import { WinterGiftPreview } from "@/components/gift-intro/winter-gift-scene";
 import { ScrollReveal, useScrollReveal } from "@/components/scroll-reveal/scroll-reveal";
 import { exampleCardModel, kindergartenDoodlesDemoCardModel, routeAdventureDemoCardModel, schoolClassicDemoCardModel, schoolScrapbookDemoCardModel, teamEditorialDemoCardModel } from "@/lib/example-card";
 import { sendClientTelemetry } from "@/lib/client-telemetry";
+import { captureAdvertisingTouch } from "@/lib/client-landing-attribution";
 import { birthdayExampleCardModel } from "@/lib/birthday-example";
 import {
   getGiftAnimationNeighbor,
@@ -218,6 +219,7 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
     isMain: index === 0
   }));
   const viewedStepsRef = useRef<Set<DemoStepId>>(new Set());
+  const viewedPage = useRef(false);
 
   const trackStepViewed = (step: DemoStepId) => {
     if (viewedStepsRef.current.has(step)) return;
@@ -242,6 +244,8 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
   const previewFeaturesList = useScrollReveal<HTMLUListElement>({ variant: "stagger", duration: 480, delay: 280, step: 70 });
 
   useEffect(() => {
+    if (viewedPage.current) return;
+    viewedPage.current = true;
     sendClientTelemetry("demo_page_view", { route: "/example" });
   }, []);
 
@@ -305,6 +309,7 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
   };
 
   const trackCreateClicked = (placement: "hero" | "bottom_cta") => {
+    captureAdvertisingTouch();
     sendClientTelemetry("demo_create_clicked", {
       route: "/example",
       source: "demo_page",
