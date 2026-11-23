@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ADVERTISING_COOKIE } from "@/lib/advertising/attribution";
+import { METRIKA_VISIT_COOKIE } from "@/lib/advertising/metrika-visit";
 import { FIRST_TOUCH_COOKIE_NAME } from "@/lib/landing-attribution";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
 
@@ -51,7 +52,7 @@ describe("landing card creation actions", () => {
     quality: "first_touch_only", entryPoint: "server_action", consentVersion: LEGAL_VERSIONS.analyticsConsent
   });
 
-  const setFirstTouch = ({ first_touch_at, ...firstTouch }: typeof attribution & { utm_campaign?: string }) => {
+  const setFirstTouch = ({ first_touch_at, ...firstTouch }: typeof attribution & { utm_campaign?: string }, metrika?: string) => {
     const value = encodeURIComponent(JSON.stringify({
       firstTouch: { ...firstTouch, at: first_touch_at, kind: "tagged" },
       privacyVersion: LEGAL_VERSIONS.privacy,
@@ -59,7 +60,10 @@ describe("landing card creation actions", () => {
       consentExpiresAt: new Date(Date.now() + 60_000).toISOString()
     }));
     mocks.cookies.mockResolvedValue({
-      get: (name: string) => name === ADVERTISING_COOKIE ? { value } : undefined
+      get: (name: string) => {
+        if (name === ADVERTISING_COOKIE) return { value };
+        if (name === METRIKA_VISIT_COOKIE && metrika) return { value: metrika };
+      }
     });
   };
 
@@ -92,13 +96,15 @@ describe("landing card creation actions", () => {
   it("omits a legacy cookie from both the saved snapshot and telemetry before renewed consent", async () => {
     mocks.cookies.mockResolvedValue({
       get: (name: string) => name === FIRST_TOUCH_COOKIE_NAME
-        ? { value: encodeURIComponent(JSON.stringify(attribution)) } : undefined
+        ? { value: encodeURIComponent(JSON.stringify(attribution)) }
+        : name === METRIKA_VISIT_COOKIE ? { value: "a".repeat(32) + "." + "b".repeat(32) } : undefined
     });
     await startCardFromShowcaseAction();
     expect(mocks.trackFunnel).toHaveBeenCalledWith("funnel.card_creation_started", { source: "landing" });
     expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith({}, {}, expect.objectContaining({
       quality: "unknown", firstTouch: undefined, consentObserved: undefined
     }));
+    expect(mocks.createEmptyCardDraft.mock.calls[0][2]).not.toHaveProperty("metrikaVisitKey");
   });
 
   it("assigns a new card to an already verified organizer without granting guest access", async () => {
@@ -115,6 +121,16 @@ describe("landing card creation actions", () => {
     expect(mocks.createEmptyCardDraft).toHaveBeenCalledWith(homeAttribution, {}, observedSnapshot);
     await startTeacherCardFromShowcaseAction();
     expect(mocks.createEmptyCardDraft).toHaveBeenLastCalledWith(homeAttribution, { templateId: "school-classic" }, observedSnapshot);
+  });
+
+  it("binds a consented visit when an authenticated organizer creates from the example", async () => {
+    mocks.getOrganizerSession.mockResolvedValue({ email: "verified@example.com" });
+    setFirstTouch(attribution, "a".repeat(32) + "." + "b".repeat(32));
+    await startCardFromExampleSelectionAction(new FormData());
+    const [funnelContext, , snapshot] = mocks.createEmptyCardDraft.mock.calls[0];
+    expect(snapshot.metrikaVisitKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(funnelContext).toEqual(attribution);
+    expect(mocks.claimCardOrganizerEmail).toHaveBeenCalledWith("created-card-id", "verified@example.com");
   });
 
   it("starts a birthday draft with the fixed template, occasion and first touch", async () => {

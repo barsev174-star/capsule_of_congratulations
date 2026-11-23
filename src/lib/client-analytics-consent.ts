@@ -1,11 +1,11 @@
 "use client";
 
-import { LEGAL_VERSIONS } from "@/lib/legal/versions";
+import { ANALYTICS_CONSENT_TTL_MS, LEGAL_VERSIONS } from "@/lib/legal/versions";
 
 export const ANALYTICS_CONSENT_STORAGE_KEY = "slovesto_analytics_consent_v2";
 export const LEGACY_ANALYTICS_CONSENT_STORAGE_KEY = "slovesto_analytics_consent_v1";
 export const ANALYTICS_CONSENT_VERSION = LEGAL_VERSIONS.analyticsConsent;
-export const ANALYTICS_CONSENT_TTL_MS = 365 * 24 * 60 * 60 * 1_000;
+export { ANALYTICS_CONSENT_TTL_MS };
 
 export type AnalyticsConsentDecision = "accepted" | "declined";
 export type AnalyticsConsent = AnalyticsConsentDecision | "unset";

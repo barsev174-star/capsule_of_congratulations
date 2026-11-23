@@ -13,7 +13,7 @@ import type {
   CreateContributionInput
 } from "@/lib/cards/types";
 import { storeCardRecoveryToken } from "@/lib/manage/recovery-tokens";
-import type { AdvertisingSnapshot } from "@/lib/advertising/attribution";
+import type { CardAttribution } from "@/lib/advertising/metrika-identifiers";
 
 const slug = (size = 8) => randomBytes(size).toString("hex");
 
@@ -34,7 +34,7 @@ const buildDraftLinks = (card: CardDraft): CreateCardResult => {
   };
 };
 
-export const createCardDraft = async (input: CreateCardInput, attribution?: AdvertisingSnapshot): Promise<CreateCardResult> => {
+export const createCardDraft = async (input: CreateCardInput, attribution?: CardAttribution): Promise<CreateCardResult> => {
   const now = new Date().toISOString();
 
   const card: CardDraft = {
@@ -106,7 +106,7 @@ type CreateEmptyCardDraftOptions = {
 export const createEmptyCardDraft = async (
   funnelContext: LogContext = {},
   options: CreateEmptyCardDraftOptions = {},
-  attribution?: AdvertisingSnapshot
+  attribution?: CardAttribution
 ): Promise<CreateCardResult> => {
   const now = new Date().toISOString();
   const occasion = "personal";

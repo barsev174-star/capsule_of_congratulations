@@ -14,15 +14,19 @@ import {
   captureAdvertisingTouch, ensureCurrentLandingFirstTouch, removeAdvertisingTouchCookie, removeFirstTouchCookie, resetAdvertisingPage
 } from "@/lib/client-landing-attribution";
 import { isAdvertisingLanding } from "@/lib/advertising/attribution";
+import { captureMetrikaVisit, flushMetrikaWithdrawals, withdrawMetrikaVisit } from "@/lib/advertising/client-metrika-visit";
+import { getMetrikaCounterId } from "@/lib/advertising/metrika-visit";
 import { NEW_YEAR_LANDING_PATH } from "@/lib/landing-attribution";
 import styles from "./yandex-metrika-consent.module.css";
 
-export const YANDEX_METRIKA_ID = 111957811;
+export const YANDEX_METRIKA_ID = Number(getMetrikaCounterId());
+const counterDisableKey = `disableYaCounter${YANDEX_METRIKA_ID}` as const;
 export { ANALYTICS_CONSENT_STORAGE_KEY };
 export const ANALYTICS_PREFERENCES_EVENT = "slovesto:analytics-preferences";
 
 const PUBLIC_ANALYTICS_PATHS = new Set([
   "/",
+  "/example",
   "/gruppovaya-otkrytka/uchitelyu",
   "/gruppovaya-otkrytka/vospitatelyu",
   "/gruppovaya-otkrytka/kollege",
@@ -34,7 +38,6 @@ type MetrikaFunction = ((...args: unknown[]) => void) & { a?: unknown[][]; l?: n
 type MetrikaWindow = Window & {
   ym?: MetrikaFunction;
   __slovestoMetrikaInitialized?: boolean;
-  disableYaCounter111957811?: boolean;
 };
 
 const safePageUrl = () => `${window.location.origin}${window.location.pathname}`;
@@ -63,7 +66,7 @@ const queueMetrika = (target: MetrikaWindow) => {
 
 const loadMetrika = () => {
   const target = window as MetrikaWindow;
-  target.disableYaCounter111957811 = false;
+  Reflect.set(target, counterDisableKey, false);
   const ym = queueMetrika(target);
 
   if (!document.querySelector(`script[data-yandex-metrika="${YANDEX_METRIKA_ID}"]`)) {
@@ -88,10 +91,11 @@ const loadMetrika = () => {
   }
 
   ym(YANDEX_METRIKA_ID, "hit", safePageUrl(), { referer: safeReferrer() });
+  captureMetrikaVisit((receive) => ym(YANDEX_METRIKA_ID, "getClientID", receive));
 };
 
 const suspendMetrika = () => {
-  (window as MetrikaWindow).disableYaCounter111957811 = true;
+  Reflect.set(window, counterDisableKey, true);
 };
 
 const clearMetrikaCookies = () => {
@@ -123,7 +127,8 @@ const clearMetrikaStorage = (storage: Storage) => {
 
 const revokeMetrika = (consent: "unset" | "declined") => {
   const target = window as MetrikaWindow;
-  target.disableYaCounter111957811 = true;
+  suspendMetrika();
+  withdrawMetrikaVisit();
   target.ym?.(YANDEX_METRIKA_ID, "destruct");
   document.querySelectorAll(`script[data-yandex-metrika="${YANDEX_METRIKA_ID}"]`).forEach((script) => script.remove());
   delete target.__slovestoMetrikaInitialized;
@@ -160,10 +165,15 @@ export function YandexMetrikaConsent() {
     const openPreferences = () => setPreferencesOpen(true);
     window.addEventListener("storage", syncConsent);
     window.addEventListener(ANALYTICS_PREFERENCES_EVENT, openPreferences);
+    window.addEventListener("online", flushMetrikaWithdrawals);
+    window.addEventListener("focus", flushMetrikaWithdrawals);
+    flushMetrikaWithdrawals();
     return () => {
       window.cancelAnimationFrame(consentFrame);
       window.removeEventListener("storage", syncConsent);
       window.removeEventListener(ANALYTICS_PREFERENCES_EVENT, openPreferences);
+      window.removeEventListener("online", flushMetrikaWithdrawals);
+      window.removeEventListener("focus", flushMetrikaWithdrawals);
     };
   }, []);
 
@@ -209,6 +219,7 @@ export function YandexMetrikaConsent() {
         <p>
           С вашего разрешения Slovesto сохранит страницу и источник перехода, рекламные метки и ID кампании, группы и объявления.
           {" "}Если первый вход уже сохранён, учтём его при создании открытки.
+          {" "}Идентификаторы визита и рекламного клика помогают связать с этим визитом создание открытки, первое и третье поздравления от разных участников и первую оплату.
           {isPublicAnalyticsPage ? " Метрика получает IP-адрес, путь без параметров, источник перехода и сведения о браузере и устройстве. Вебвизор и запись форм отключены." : null}
           {" "}Подробнее — в <Link href="/privacy">политике обработки данных</Link>.
         </p>

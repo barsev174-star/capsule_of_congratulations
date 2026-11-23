@@ -4,6 +4,8 @@ import { validateCreateCardFormData } from "@/lib/cards/validation";
 import { logger } from "@/lib/logger";
 import { requestOrganizerAccess } from "@/lib/organizer/service";
 import { ADVERTISING_COOKIE, buildAdvertisingSnapshot, getCreationPath } from "@/lib/advertising/attribution";
+import { bindMetrikaVisit } from "@/lib/advertising/metrika-identifiers";
+import { METRIKA_VISIT_COOKIE } from "@/lib/advertising/metrika-visit";
 import {
   consumePublicRateLimit,
   getConfiguredRateLimit,
@@ -45,7 +47,7 @@ export async function POST(request: NextRequest) {
     const attribution = buildAdvertisingSnapshot(
       request.cookies.get(ADVERTISING_COOKIE)?.value, "api", getCreationPath(request.headers)
     );
-    const result = await createCardDraft(validation.data, attribution);
+    const result = await createCardDraft(validation.data, bindMetrikaVisit(attribution, request.cookies.get(METRIKA_VISIT_COOKIE)?.value));
     try {
       await requestOrganizerAccess(result.card.organizerEmail, { returnPath: `/manage/${result.card.id}` });
     } catch (error) {

@@ -16,6 +16,7 @@ import { ensureCurrentLandingFirstTouch, removeFirstTouchCookie } from "@/lib/cl
 import { ADVERTISING_COOKIE, parseBrowserAttribution } from "@/lib/advertising/attribution";
 import { FIRST_TOUCH_COOKIE_NAME } from "@/lib/landing-attribution";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
+import { METRIKA_VISIT_COOKIE, METRIKA_VISIT_PATH } from "@/lib/advertising/metrika-visit";
 
 type TestWindow = Window & {
   ym?: ((...args: unknown[]) => void) & { a?: unknown[][] };
@@ -42,6 +43,7 @@ const storePreviousConsent = () => {
 
 describe("YandexMetrikaConsent", () => {
   beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(() => Promise.resolve(new Response(null, { status: 204 }))));
     navigation.pathname = "/";
     window.history.replaceState({}, "", "/");
     window.localStorage.clear();
@@ -51,15 +53,20 @@ describe("YandexMetrikaConsent", () => {
     delete testWindow().disableYaCounter111957811;
     removeFirstTouchCookie();
     document.cookie = "_ym_uid=; Max-Age=0; Path=/";
+    document.cookie = `${METRIKA_VISIT_COOKIE}=; Max-Age=0; Path=/`;
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it("does not load the counter before explicit consent", async () => {
     render(<YandexMetrikaConsent />);
     expect(await screen.findByRole("heading", { name: "Помочь нам улучшать Slovesto?" })).toBeInTheDocument();
     await waitFor(() => expect(testWindow().disableYaCounter111957811).toBe(true));
     expect(document.querySelector("script[data-yandex-metrika]")).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("asks again and reuses the previous first touch only after the new choice", async () => {
@@ -105,10 +112,60 @@ describe("YandexMetrikaConsent", () => {
       firstTouch: { landing_path: "/example" }, advertisingTouch: { direct_ad_id: "42" }
     });
     expect(getCookie(ADVERTISING_COOKIE)).not.toContain("yclid");
-    expect(document.querySelector("script[data-yandex-metrika]")).toBeNull();
+    expect(document.querySelector("script[data-yandex-metrika]")).not.toBeNull();
     act(() => window.dispatchEvent(new Event(ANALYTICS_PREFERENCES_EVENT)));
     await userEvent.click(await screen.findByRole("button", { name: "Не использовать" }));
     expect(getCookie(ADVERTISING_COOKIE)).toBeUndefined();
+  });
+
+  it("captures the original click and ClientID and keeps its binding through a direct example visit", async () => {
+    window.history.replaceState({}, "", "/?yclid=123456789&ClientID=111111");
+    const { rerender } = render(<YandexMetrikaConsent />);
+    await userEvent.click(await screen.findByRole("button", { name: "Разрешить" }));
+    const binding = getCookie(METRIKA_VISIT_COOKIE)!;
+    const [grant, visit] = binding.split(".");
+    const calls = () => vi.mocked(fetch).mock.calls.map(([url, options]) => ({
+      url, body: JSON.parse(String(options?.body)), referrerPolicy: options?.referrerPolicy
+    }));
+    expect(calls()).toEqual([{
+      url: METRIKA_VISIT_PATH, body: expect.objectContaining({ grant, visit, direct: true, yclid: "123456789" }),
+      referrerPolicy: "no-referrer"
+    }]);
+    const commands = testWindow().ym!.a!;
+    const getClientId = commands.findIndex((args) => args[1] === "getClientID");
+    expect(getClientId).toBeGreaterThan(commands.findIndex((args) => args[1] === "init"));
+    expect(getClientId).toBeGreaterThan(commands.findIndex((args) => args[1] === "hit"));
+    const receive = commands[getClientId][2] as (value: string) => void;
+    receive("222222222");
+    expect(calls()[1].body).toMatchObject({ grant, visit, yclid: "123456789", clientId: "222222222" });
+    expect(document.cookie).not.toMatch(/123456789|222222222|111111/);
+
+    navigation.pathname = "/example";
+    window.history.replaceState({}, "", "/example");
+    rerender(<YandexMetrikaConsent />);
+    expect(getCookie(METRIKA_VISIT_COOKIE)).toBe(binding);
+    expect(calls()).toHaveLength(2);
+
+    act(() => window.dispatchEvent(new Event(ANALYTICS_PREFERENCES_EVENT)));
+    await userEvent.click(await screen.findByRole("button", { name: "Не использовать" }));
+    expect(getCookie(METRIKA_VISIT_COOKIE)).toBeUndefined();
+    expect(calls()[2].body).toEqual({ withdraw: grant });
+    receive("333333333");
+    expect(calls()).toHaveLength(3);
+  });
+
+  it("retries server withdrawal when connectivity is restored", async () => {
+    saveAnalyticsConsent("accepted");
+    render(<YandexMetrikaConsent />);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    const token = getCookie(METRIKA_VISIT_COOKIE)!.split(".")[0];
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    act(() => window.dispatchEvent(new Event(ANALYTICS_PREFERENCES_EVENT)));
+    await userEvent.click(await screen.findByRole("button", { name: "Не использовать" }));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    act(() => window.dispatchEvent(new Event("online")));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(fetch).mock.lastCall?.[1]?.body).toBe(JSON.stringify({ withdraw: token }));
   });
 
   it("sends a public hit without its query or a private same-origin referring path", async () => {

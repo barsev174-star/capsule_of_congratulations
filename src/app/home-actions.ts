@@ -9,6 +9,8 @@ import { grantNewDraftAccess } from "@/lib/manage/draft-session";
 import { getManagePath } from "@/lib/routes/card-links";
 import { reportCriticalError, trackFunnel } from "@/lib/telemetry";
 import { ADVERTISING_COOKIE, buildAdvertisingSnapshot, getCreationPath } from "@/lib/advertising/attribution";
+import { bindMetrikaVisit } from "@/lib/advertising/metrika-identifiers";
+import { METRIKA_VISIT_COOKIE } from "@/lib/advertising/metrika-visit";
 import { isProductTemplateId, type CardTemplateId } from "@/lib/cards/templates";
 import { resolveTemplateTheme, templateRegistry } from "@/lib/templates/registry";
 import { isGiftAnimationId, type GiftAnimationId } from "@/lib/gift-animations";
@@ -34,7 +36,10 @@ const startCardFromLanding = async (
   });
   if (!rateLimit.allowed) redirect("/manage/new?limited=1");
   const cookieStore = await cookies();
-  const snapshot = buildAdvertisingSnapshot(cookieStore.get(ADVERTISING_COOKIE)?.value, "server_action", getCreationPath(requestHeaders));
+  const snapshot = bindMetrikaVisit(
+    buildAdvertisingSnapshot(cookieStore.get(ADVERTISING_COOKIE)?.value, "server_action", getCreationPath(requestHeaders)),
+    cookieStore.get(METRIKA_VISIT_COOKIE)?.value
+  );
   const firstTouch = snapshot.firstTouch;
   const attributionContext = firstTouch ? {
     landing_type: firstTouch.landing_type,

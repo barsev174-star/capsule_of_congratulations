@@ -1,6 +1,6 @@
 import { getPostgresPool } from "@/lib/db/postgres";
 import { saveParticipationFacts } from "@/lib/advertising/participation";
-import type { AdvertisingSnapshot } from "@/lib/advertising/attribution";
+import type { CardAttribution } from "@/lib/advertising/metrika-identifiers";
 import type { CardTemplateId } from "@/lib/cards/templates";
 import { defaultGiftAnimationId, getDefaultGiftAnimationId, type GiftAnimationId } from "@/lib/gift-animations";
 import type { CardDraft, CardMediaAsset, CardStatus, Contribution, ContributionDetailsUpdate } from "@/lib/cards/types";
@@ -226,10 +226,11 @@ const selectCardBy = async (column: "id" | "public_slug" | "manage_token", value
 
 export const saveCardDraft = async (
   card: CardDraft,
-  attribution: AdvertisingSnapshot = {
+  attribution: CardAttribution = {
     version: 1, model: "last_tagged_direct", quality: "unknown"
   }
 ) => {
+  const { metrikaVisitKey, ...advertisingSnapshot } = attribution;
   await getPostgresPool().query(
     `
       INSERT INTO cards (
@@ -241,7 +242,7 @@ export const saveCardDraft = async (
         refunded_at, revoked_at, is_hidden, hidden_at, purged_at, active_paid_order_id, active_access_grant_id,
         repurchase_allowed_at, repurchase_expires_at, repurchase_used_at, repurchase_allowed_by_admin_id,
         deleted_at, purge_at, created_at, updated_at, template_theme,
-        advertising_attribution, advertising_attribution_at
+        advertising_attribution, advertising_attribution_at, metrika_visit_key, is_test
       )
       VALUES (
         $1, $2, $3, $4, $5, $6, $7,
@@ -251,7 +252,7 @@ export const saveCardDraft = async (
         $24, $25, $26, $27, $28,
         $29, $30, $31, $32, $33, $34, $35,
         $36, $37, $38, $39,
-        $40, $41, $42, $43, $44, $45::jsonb, now()
+        $40, $41, $42, $43, $44, $45::jsonb, now(), $46, $47
       )
     `,
     [
@@ -299,7 +300,9 @@ export const saveCardDraft = async (
       card.createdAt,
       card.updatedAt,
       card.templateTheme ?? null,
-      JSON.stringify(attribution)
+      JSON.stringify(advertisingSnapshot),
+      metrikaVisitKey ?? null,
+      card.isTest ?? false
     ]
   );
 };
