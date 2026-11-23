@@ -102,7 +102,8 @@ databaseTests("acquisition SQL against PostgreSQL", () => {
   };
   const attribution = (id = "teacher") => ({
     landing_type: id, landing_path: analyticsLandings.find((l) => l.id === id)?.path,
-    utm_source: "yandex", utm_medium: "organic", utm_campaign: "school"
+    utm_source: "yandex", utm_medium: "organic", utm_campaign: "school",
+    first_touch_at: "2026-01-01T00:00:00.000Z"
   });
 
   it("counts cards once, keeps first touch and separates participants from manual greetings", async () => {

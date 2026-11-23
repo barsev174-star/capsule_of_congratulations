@@ -2,9 +2,11 @@ import Link from "next/link";
 import { requireAdminRole } from "@/lib/admin/session";
 import { getTelemetrySummary } from "@/lib/telemetry-repository";
 import { getAcquisitionAnalytics } from "@/lib/admin/acquisition-analytics";
+import { getCardAttribution, getCardJourney } from "@/lib/admin/card-journey";
 import { getAdminReminderAnalytics } from "@/lib/admin/reminders";
 import { parsePeriod, formatAdminDate } from "@/lib/admin/format";
 import { AcquisitionReport } from "./acquisition-report";
+import { CardAttributionReport, CardJourneyReport } from "./card-journey-report";
 import { AdvertisingExportForm } from "./advertising-export-form";
 import { AiReport } from "./ai-report";
 import { AdminPeriodSwitch } from "../../components/admin-period-switch";
@@ -18,14 +20,20 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   await requireAdminRole("admin");
   const params=await searchParams, days=parsePeriod(params.days);
   const tab=["funnel","sources","reminders","ai","technical"].includes(params.tab ?? "") ? params.tab! : "funnel";
-  const acquisition=tab==="funnel" || tab==="sources" ? await getAcquisitionAnalytics(days) : null;
+  const [acquisition, journey, attribution] = await Promise.all([
+    tab === "funnel" || tab === "sources" ? getAcquisitionAnalytics(days) : null,
+    tab === "funnel" ? getCardJourney(days) : null,
+    tab === "sources" ? getCardAttribution(days) : null
+  ]);
   const summary=tab==="ai" || tab==="technical" ? await getTelemetrySummary(days) : null;
   const reminders=tab==="reminders" ? await getAdminReminderAnalytics(days) : null;
   return <>
     <AdminPageHeader title="Аналитика" description="Бизнес-показатели и работа сервиса по темам."><AdminPeriodSwitch pathname="/admin/analytics" days={days} params={{tab}} /></AdminPageHeader>
     <AdminAnalyticsTabs tab={tab} days={days} />
     {tab === "sources" && acquisition && <AdvertisingExportForm key={days ?? "all"} days={days} />}
-    {(tab==="funnel" || tab==="sources") && <AcquisitionReport report={acquisition} days={days} mode={tab} />}
+    {tab === "sources" && <CardAttributionReport groups={attribution} />}
+    {(tab==="funnel" || tab==="sources") && <AcquisitionReport report={acquisition} days={days} mode={tab}
+      journey={tab === "funnel" ? <CardJourneyReport counts={journey} days={days} /> : undefined} />}
     {tab==="reminders" && <AdminDetailPanel title="Статистика напоминаний">{reminders ? <>
       <div className={`${styles.statsGrid} ${styles.compactKpis}`}><AdminStatCard label="Заявки за период" value={reminders.requests} /><AdminStatCard label="Предусмотрена отправка" value={reminders.scheduled} /><AdminStatCard label="Передано почтовому сервису" value={reminders.sent} tone="success" /><AdminStatCard label="Ожидают отправки" value={reminders.pending} tone="warning" /><AdminStatCard label="Ошибки" value={reminders.failed} tone="error" /></div>
       <p className={styles.analyticsNote}>Создание открыток после отправки пока не отслеживается.</p><AdminDisclosure><p className={styles.analyticsNote}>Когорта: заявки, созданные за выбранный период, и их состояние сейчас. Письмо о сохранении заявки учитывается отдельно от запланированного напоминания.</p>
