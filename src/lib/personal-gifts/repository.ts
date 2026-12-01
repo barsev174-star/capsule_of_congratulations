@@ -2,7 +2,8 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { getPostgresPool, isPostgresConfigured } from "@/lib/db/postgres";
 import type { AdvertisingSnapshot } from "@/lib/advertising/attribution";
-import type { PersonalGiftProduct } from "./registry";
+import { formatPersonalGiftPrice, getPersonalGiftTemplate, personalGiftCheckoutEnabled, personalGiftCommercialHandoffEnabled, type PersonalGiftProduct } from "./registry";
+import { getRobokassaMode } from "@/lib/payments/robokassa";
 import type { PreparedGiftPhoto, GiftCrop } from "./photo";
 
 type Purpose = "edit" | "manage" | "recipient";
@@ -19,6 +20,7 @@ type GiftRow = {
   draft: unknown;
   readiness: "INCOMPLETE" | "READY";
   payment_status: string;
+  publication_status: "DRAFT" | "PUBLISHED";
   photo_id: string | null;
   photo_crop: GiftCrop | null;
   updated_at: Date;
@@ -41,9 +43,9 @@ function capability(id: string, purpose: Purpose | "guest") {
 }
 
 export const personalGuestSecret = (creationKey: string) => capability(creationKey, "guest");
-const giftLinks = (id: string) => ({ edit: capability(id, "edit"), manage: capability(id, "manage") });
+export const giftLinks = (id: string) => ({ edit: capability(id, "edit"), manage: capability(id, "manage") });
 
-async function transaction<T>(work: (client: PoolClient) => Promise<T>) {
+export async function withPersonalGiftTransaction<T>(work: (client: PoolClient) => Promise<T>) {
   const client = await getPostgresPool().connect();
   try {
     await client.query("BEGIN");
@@ -58,18 +60,21 @@ async function transaction<T>(work: (client: PoolClient) => Promise<T>) {
 
 export function giftSnapshot(row: GiftRow, includeManagement = true) {
   const links = giftLinks(row.id);
+  const product = getPersonalGiftTemplate(row.product_type, row.template_version);
   return {
     id: row.id, revision: row.revision, draft: row.draft, ready: row.readiness === "READY",
     linked: Boolean(row.buyer_email), expiresAt: row.expires_at,
     photo: row.photo_id && row.photo_crop ? { id: row.photo_id, crop: row.photo_crop } : null,
     edit: links.edit,
-    manage: includeManagement ? links.manage : undefined
+    manage: includeManagement ? links.manage : undefined,
+    checkoutLabel: row.payment_status === "UNPAID" && product && personalGiftCheckoutEnabled(product)
+      ? `Оплатить и подготовить к вручению · ${formatPersonalGiftPrice(product)}` : null
   };
 }
 
 export async function createPersonalGift(product: PersonalGiftProduct, creationKey: string, guest: string,
   email: string | undefined, attribution: AdvertisingSnapshot) {
-  return transaction(async (client) => {
+  return withPersonalGiftTransaction(async (client) => {
     const id = randomUUID();
     const guestHash = hashGiftSecret(guest);
     const keyHash = hashGiftSecret(creationKey);
@@ -97,28 +102,29 @@ export async function createPersonalGift(product: PersonalGiftProduct, creationK
   });
 }
 
-async function authorizedGift(token: string, purpose: "edit" | "manage", email?: string, client?: PoolClient) {
+async function authorizedGift(token: string, purpose: "edit" | "manage", email?: string, guest?: string, client?: PoolClient) {
   if (!giftTokenPattern.test(token)) return null;
+  const guestHash = guest && giftTokenPattern.test(guest) ? hashGiftSecret(guest) : null;
   const result = await (client ?? getPostgresPool()).query<GiftRow>(
     `SELECT g.* FROM personal_gifts g JOIN personal_gift_tokens t ON t.gift_id = g.id
        WHERE t.token_hash = $1 AND t.purpose = $2 AND g.expires_at > now()
-         AND (g.buyer_email IS NULL OR g.buyer_email = $3)
+         AND (g.buyer_email = $3 OR (g.buyer_email IS NULL AND g.guest_hash = $4))
        ${client ? "FOR UPDATE OF g" : ""}`,
-    [hashGiftSecret(token), purpose, email ?? null]
+    [hashGiftSecret(token), purpose, email ?? null, guestHash]
   );
   return result.rows[0] ?? null;
 }
 
 export const findPersonalGift = authorizedGift;
 
-export const isGiftOwner = (row: GiftRow, email?: string, guest?: string) =>
-  row.buyer_email ? row.buyer_email === email : Boolean(guest && hashGiftSecret(guest) === row.guest_hash);
-
-export async function savePersonalGift(product: PersonalGiftProduct, token: string, email: string | undefined, revision: number,
+export async function savePersonalGift(product: PersonalGiftProduct, token: string, email: string | undefined, guest: string | undefined, revision: number,
   mutation: string, draft: unknown, photo: Photo, upload: PreparedGiftPhoto | null) {
-  return transaction(async (client) => {
-    const gift = await authorizedGift(token, "edit", email, client);
+  return withPersonalGiftTransaction(async (client) => {
+    const gift = await authorizedGift(token, "edit", email, guest, client);
     if (!gift || gift.product_type !== product.type || gift.template_version !== product.templateVersion) return null;
+    if (gift.publication_status === "PUBLISHED" || gift.payment_status === "REFUNDED" || gift.payment_status === "REVOKED") {
+      return { locked: true as const };
+    }
     if (gift.revision === revision + 1 && gift.last_mutation_id === mutation) return { snapshot: giftSnapshot(gift, false) };
     if (gift.revision !== revision) return { conflict: true as const, revision: gift.revision };
     let photoId = photo?.id ?? null;
@@ -147,9 +153,9 @@ export async function savePersonalGift(product: PersonalGiftProduct, token: stri
 
 export async function publishPersonalGiftTest(token: string, email?: string, guest?: string) {
   if (!testGiftHandoffEnabled()) return null;
-  return transaction(async (client) => {
-    const gift = await authorizedGift(token, "manage", email, client);
-    if (!gift || !isGiftOwner(gift, email, guest) || gift.readiness !== "READY") return null;
+  return withPersonalGiftTransaction(async (client) => {
+    const gift = await authorizedGift(token, "manage", email, guest, client);
+    if (!gift || gift.readiness !== "READY") return null;
     const existing = await client.query<{ id: string }>(
       "SELECT id FROM personal_gift_publications WHERE gift_id=$1 AND revision=$2 AND kind='TEST' AND expires_at>now()",
       [gift.id, gift.revision]
@@ -171,18 +177,61 @@ export async function publishPersonalGiftTest(token: string, email?: string, gue
   });
 }
 
+export async function publishPersonalGift(token: string, email: string) {
+  return withPersonalGiftTransaction(async (client) => {
+    const gift = await authorizedGift(token, "manage", email, undefined, client);
+    if (!gift || gift.payment_status !== "PAID") return null;
+    const product = getPersonalGiftTemplate(gift.product_type, gift.template_version);
+    if (!product || !personalGiftCommercialHandoffEnabled(product) || !product.isReady(gift.draft)) return null;
+    const order = await client.query(`SELECT o.id FROM personal_gifts g JOIN payment_orders o ON o.id=g.active_paid_order_id
+      WHERE g.id=$1 AND o.personal_gift_id=g.id AND o.status='PAID' AND o.confirmed_payment_mode=$2
+        AND o.provider_confirmed_at IS NOT NULL FOR UPDATE OF o`, [gift.id, getRobokassaMode()]);
+    if (!order.rowCount) return null;
+    const existing = await client.query<{ id: string }>(
+      "SELECT id FROM personal_gift_publications WHERE gift_id=$1 AND kind='PAID' AND expires_at>now()", [gift.id]
+    );
+    if (existing.rows[0]) return capability(existing.rows[0].id, "recipient");
+    const id = randomUUID();
+    const recipient = capability(id, "recipient");
+    await client.query(`INSERT INTO personal_gift_publications
+      (id,gift_id,template_version,schema_version,revision,draft,kind,photo_id,photo_crop,expires_at)
+      VALUES($1,$2,$3,$4,$5,$6,'PAID',$7,$8,$9)`,
+    [id, gift.id, gift.template_version, gift.schema_version, gift.revision, gift.draft, gift.photo_id, gift.photo_crop, gift.expires_at]);
+    await client.query(`INSERT INTO personal_gift_tokens(token_hash,purpose,gift_id,publication_id)
+      VALUES($1,'recipient',$2,$3)`, [hashGiftSecret(recipient), gift.id, id]);
+    await client.query("UPDATE personal_gifts SET publication_status='PUBLISHED',published_at=now(),updated_at=now() WHERE id=$1", [gift.id]);
+    return recipient;
+  });
+}
+
+export async function getPersonalGiftHandoff(giftId: string, email: string) {
+  const { rows: [publication] } = await getPostgresPool().query<{ id: string }>(`
+    SELECT p.id FROM personal_gift_publications p JOIN personal_gifts g ON g.id=p.gift_id
+    WHERE g.id=$1 AND g.buyer_email=$2 AND p.kind='PAID' AND p.expires_at>now()`, [giftId, email]);
+  if (!publication) return null;
+  const token = capability(publication.id, "recipient");
+  return await findPersonalGiftRecipient(token) ? { path: `/p/${token}`, canGenerateQr: true } : null;
+}
+
 type Publication = { id: string; product_type: string; template_version: string; draft: unknown; photo_id: string | null; photo_crop: GiftCrop | null };
 
 export async function findPersonalGiftRecipient(token: string) {
-  if (!testGiftHandoffEnabled() || !giftTokenPattern.test(token)) return null;
-  const result = await getPostgresPool().query<Publication>(
-    `SELECT p.id,g.product_type,p.template_version,p.draft,p.photo_id,p.photo_crop FROM personal_gift_tokens t
+  if (!personalGiftServerEnabled() || !giftTokenPattern.test(token)) return null;
+  const result = await getPostgresPool().query<Publication & { kind: "TEST" | "PAID" }>(
+    `SELECT p.id,p.kind,g.product_type,p.template_version,p.draft,p.photo_id,p.photo_crop FROM personal_gift_tokens t
       JOIN personal_gift_publications p ON p.id=t.publication_id AND p.gift_id=t.gift_id
       JOIN personal_gifts g ON g.id=t.gift_id
-      WHERE t.token_hash=$1 AND t.purpose='recipient' AND p.kind='TEST' AND p.expires_at>now() AND g.expires_at>now()`,
-    [hashGiftSecret(token)]
+      LEFT JOIN payment_orders o ON o.id=g.active_paid_order_id AND o.personal_gift_id=g.id
+      WHERE t.token_hash=$1 AND t.purpose='recipient' AND p.expires_at>now() AND g.expires_at>now()
+        AND ((p.kind='TEST' AND $2::boolean)
+          OR (p.kind='PAID' AND g.publication_status='PUBLISHED' AND g.payment_status='PAID'
+            AND o.status='PAID' AND o.confirmed_payment_mode=$3 AND o.provider_confirmed_at IS NOT NULL))`,
+    [hashGiftSecret(token), testGiftHandoffEnabled(), getRobokassaMode()]
   );
-  return result.rows[0] ?? null;
+  const gift = result.rows[0];
+  if (!gift) return null;
+  const product = getPersonalGiftTemplate(gift.product_type, gift.template_version);
+  return product && (gift.kind === "TEST" || personalGiftCommercialHandoffEnabled(product)) ? gift : null;
 }
 
 export async function getPersonalGiftPhoto(photoId: string) {
@@ -202,7 +251,7 @@ export async function listPersonalGiftDrafts(email: string) {
 
 export async function purgeExpiredPersonalGifts() {
   if (!isPostgresConfigured()) return 0;
-  return transaction(async (client) => {
+  return withPersonalGiftTransaction(async (client) => {
     await client.query("DELETE FROM personal_gift_publications WHERE expires_at<=now()");
     const expired = await client.query("DELETE FROM personal_gifts WHERE expires_at<=now()");
     await client.query(`DELETE FROM personal_gift_media m

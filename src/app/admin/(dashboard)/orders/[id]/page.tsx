@@ -34,7 +34,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
       <section className={styles.panel} style={{ marginBottom: 24 }}>
         <div className={styles.detailGrid}>
           <div className={styles.detailField}>
-            <span>Получатель</span>
+            <span>{order.cardId ? "Получатель" : "Личный подарок"}</span>
             <strong>{order.recipientName}</strong>
           </div>
           <div className={styles.detailField}>
@@ -74,7 +74,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
             <input name="comment" required placeholder="Причина отзыва" className={styles.searchInput} />
             <AdminConfirmDialog message="Отозвать оплаченный доступ? Это действие не возвращает деньги.">Отозвать доступ</AdminConfirmDialog>
           </form>}
-          {["REFUNDED","REVOKED"].includes(order.status) && <form action={grantRepurchaseAction} className={styles.filters}>
+          {order.cardId && ["REFUNDED","REVOKED"].includes(order.status) && <form action={grantRepurchaseAction} className={styles.filters}>
             <input type="hidden" name="cardId" value={order.cardId} />
             <AdminConfirmDialog danger={false} message="Разрешить повторную покупку этой открытки на 30 дней?">Разрешить повторную покупку на 30 дней</AdminConfirmDialog>
           </form>}
@@ -87,9 +87,9 @@ export default async function AdminOrderDetailPage({ params }: Props) {
         </div>
 
         <div className={styles.detailLinks}>
-          <Link href={`/admin/cards/${order.cardId}`} className={styles.detailLink}>
+          {order.cardId && <Link href={`/admin/cards/${order.cardId}`} className={styles.detailLink}>
             Открытка
-          </Link>
+          </Link>}
           <Link href="/admin/orders" className={styles.detailLink}>
             К списку заказов
           </Link>

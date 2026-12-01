@@ -21,7 +21,10 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
       <label className={styles.filterField}>Требуют внимания<select className={styles.statusSelect} name="problem" defaultValue={params.problem ?? ""}><option value="">Все</option><option value="refund">Неуспешные возвраты</option></select></label>
     </AdminFilterBar>
     <section className={styles.panel}><AdminDataTable rows={rows.slice(0,20)} label="Заказы" columns={[
-      { key:"card", label:"Открытка", render:(o) => <><Link href={`/admin/cards/${o.cardId}`}>{o.recipientName?.trim() || "Получатель не указан"}</Link><span className={`${styles.cellSecondary} ${styles.emailValue}`} title={o.organizerEmail}>{o.organizerEmail}</span></> },
+      { key:"card", label:"Подарок", render:(o) => <>{o.cardId
+        ? <Link href={`/admin/cards/${o.cardId}`}>{o.recipientName?.trim() || "Получатель не указан"}</Link>
+        : <span>Личный подарок · {o.recipientName}</span>}
+        <span className={`${styles.cellSecondary} ${styles.emailValue}`} title={o.organizerEmail}>{o.organizerEmail}</span></> },
       { key:"amount", label:"Сумма", render:(o) => formatMoney(o.amount,o.currency) },
       { key:"status", label:"Статус", render:(o) => <AdminStatus domain="order" value={o.status} /> },
       { key:"date", label:"Создан", render:(o) => formatAdminDate(o.createdAt,true) },

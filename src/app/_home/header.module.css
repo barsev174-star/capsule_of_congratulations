@@ -84,7 +84,7 @@
 .nav {
   display: none;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 
 /* Кнопка-бургер */
@@ -165,7 +165,8 @@
 }
 
 .navLink {
-  padding: 8px 14px;
+  padding: 10px clamp(7px, 1vw, 14px);
+  white-space: nowrap;
   border-radius: 999px;
   color: var(--muted);
   font-size: 0.94rem;

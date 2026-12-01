@@ -35,10 +35,14 @@ export const formatRobokassaAmount = (kopecks: number) => {
   return (kopecks / 100).toFixed(2);
 };
 
+export function robokassaAmountMatches(outSum: string, kopecks: number) {
+  const parts = /^(\d{1,12})(?:\.(\d{1,2})0*)?$/.exec(outSum);
+  return Boolean(parts && Number(parts[1]) * 100 + Number((parts[2] ?? "").padEnd(2, "0")) === kopecks);
+}
+
 export const getRobokassaMode = (): "test" | "live" => process.env.ROBOKASSA_MODE === "live" ? "live" : "test";
 
-export const getRobokassaConfig = (account: Pick<MerchantAccount, "merchantLogin">): RobokassaConfig => {
-  const mode = getRobokassaMode();
+export const getRobokassaConfig = (account: Pick<MerchantAccount, "merchantLogin">, mode = getRobokassaMode()): RobokassaConfig => {
   const password1 = mode === "test" ? process.env.ROBOKASSA_TEST_PASSWORD_1 : process.env.ROBOKASSA_LIVE_PASSWORD_1;
   const password2 = mode === "test" ? process.env.ROBOKASSA_TEST_PASSWORD_2 : process.env.ROBOKASSA_LIVE_PASSWORD_2;
   const hashAlgorithm = process.env.ROBOKASSA_HASH_ALGORITHM === "MD5" ? "md5" : "sha256";
@@ -58,9 +62,14 @@ export const getRobokassaConfig = (account: Pick<MerchantAccount, "merchantLogin
 
 const base64Url = (value: string | Buffer) => Buffer.from(value).toString("base64url");
 
-export const createRobokassaRefundJwt = (opKey: string, password3: string, refundSum?: number) => {
-  const payload: Record<string, string | number> = { OpKey: opKey };
+export type RobokassaRefundItem = {
+  Name: string; Quantity: number; Cost: number; Tax: string; PaymentMethod: string; PaymentObject: string;
+};
+
+export const createRobokassaRefundJwt = (opKey: string, password3: string, refundSum?: number, items?: RobokassaRefundItem[]) => {
+  const payload: Record<string, string | number | RobokassaRefundItem[]> = { OpKey: opKey };
   if (refundSum !== undefined) payload.RefundSum = refundSum;
+  if (items) payload.InvoiceItems = items;
   const encodedHeader = base64Url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const encodedPayload = base64Url(JSON.stringify(payload));
   const signingInput = `${encodedHeader}.${encodedPayload}`;
@@ -83,13 +92,13 @@ export const getRobokassaOperationKey = async (input: { config: RobokassaConfig;
   return opKey;
 };
 
-export const createRobokassaRefund = async (input: { opKey: string; refundSum?: number }) => {
+export const createRobokassaRefund = async (input: { opKey: string; refundSum?: number; items?: RobokassaRefundItem[] }) => {
   const password3 = getRobokassaMode() === "test" ? process.env.ROBOKASSA_TEST_PASSWORD_3 : process.env.ROBOKASSA_LIVE_PASSWORD_3;
   if (!password3) throw new Error("Robokassa refunds are not configured.");
   const response = await fetch("https://services.robokassa.ru/RefundService/Refund/Create", {
     method: "POST",
     headers: { "content-type": "text/plain; charset=utf-8" },
-    body: createRobokassaRefundJwt(input.opKey, password3, input.refundSum)
+    body: createRobokassaRefundJwt(input.opKey, password3, input.refundSum, input.items)
   });
   const body = await response.json() as { success?: boolean; requestId?: string | null; message?: string | null };
   if (!response.ok || !body.success || !body.requestId) throw new Error(body.message ?? "Robokassa refund request failed.");
@@ -112,6 +121,7 @@ export const buildRobokassaCheckoutUrl = (input: {
   customParameters: Record<string, string>;
   successUrl: string;
   failUrl: string;
+  email?: string;
 }) => {
   const outSum = formatRobokassaAmount(input.amount);
   const receipt = encodeURIComponent(input.receipt);
@@ -145,6 +155,7 @@ export const buildRobokassaCheckoutUrl = (input: {
   });
 
   if (input.config.isTest) params.set("IsTest", "1");
+  if (input.email) params.set("Email", input.email);
   for (const [key, value] of Object.entries(input.customParameters)) {
     if (key.startsWith("Shp_")) params.set(key, value);
   }

@@ -1,10 +1,9 @@
 import { notFound } from "next/navigation";
-import { findPersonalGiftRecipient, testGiftHandoffEnabled } from "@/lib/personal-gifts/repository";
+import { findPersonalGiftRecipient } from "@/lib/personal-gifts/repository";
 import { getPersonalGiftTemplate, personalGiftPaths } from "@/lib/personal-gifts/registry";
 import styles from "../../podarki/gift-site.module.css";
 
 export default async function GiftRecipient({ params }: { params: Promise<{ token: string }> }) {
-  if (!testGiftHandoffEnabled()) notFound();
   const { token } = await params;
   const gift = await findPersonalGiftRecipient(token);
   const product = gift && getPersonalGiftTemplate(gift.product_type, gift.template_version);

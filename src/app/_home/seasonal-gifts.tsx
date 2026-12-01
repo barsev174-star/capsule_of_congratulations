@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { GiftProductImage } from "../podarki/gift-site";
-import { personalGiftMarketingMediaEnabled, personalGiftPaths, type PersonalGiftProduct } from "@/lib/personal-gifts/registry";
+import { formatPersonalGiftPrice, personalGiftMarketingMediaEnabled, personalGiftPaths, type PersonalGiftProduct } from "@/lib/personal-gifts/registry";
 import styles from "./seasonal-gifts.module.css";
 
 export function SeasonalGifts({ products }: { products: readonly PersonalGiftProduct[] }) {
@@ -16,6 +16,9 @@ export function SeasonalGifts({ products }: { products: readonly PersonalGiftPro
               <div className={styles.content}>
                 <h3 className="slv-heading-3">{product.marketing.name}</h3>
                 <p>{product.marketing.description}</p>
+                <p className={styles.terms}><strong className="slv-price">{formatPersonalGiftPrice(product)}</strong>
+                  <span>Создание и предпросмотр бесплатны</span>
+                </p>
                 <div className={styles.actions}>
                   <Link className="slv-button slv-button--primary" href={personalGiftPaths.product(product.slug)}>О подарке</Link>
                   <Link className="slv-button slv-button--secondary" href={personalGiftPaths.catalog}>Все личные подарки</Link>

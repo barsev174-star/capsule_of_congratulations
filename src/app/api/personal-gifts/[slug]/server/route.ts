@@ -4,9 +4,10 @@ import { ADVERTISING_COOKIE, buildAdvertisingSnapshot } from "@/lib/advertising/
 import { getOrganizerSession } from "@/lib/organizer/session";
 import { getPersonalGiftProduct, personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
 import { maxPhotoBytes, parseGiftCrop, prepareGiftPhoto } from "@/lib/personal-gifts/photo";
+import { consumePublicRateLimit, getPublicClientKey, rateLimitHeaders } from "@/lib/security/public-rate-limit";
 import {
   createPersonalGift, findPersonalGift, findPersonalGiftRecipient, getPersonalGiftPhoto, giftGuestCookie,
-  giftSnapshot, giftTokenPattern, giftUuidPattern, isGiftOwner, personalGiftServerEnabled, personalGuestSecret, savePersonalGift
+  giftSnapshot, giftTokenPattern, giftUuidPattern, personalGiftServerEnabled, personalGuestSecret, savePersonalGift
 } from "@/lib/personal-gifts/repository";
 
 type Context = { params: Promise<{ slug: string }> };
@@ -19,6 +20,21 @@ const reply = (data: unknown, status = 200) => NextResponse.json(data, { status,
 const missing = () => reply({ error: "Подарок не найден." }, 404);
 const invalid = (error = "Проверьте данные подарка.") => reply({ error }, 400);
 const bearer = (request: Request) => request.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1] ?? "";
+
+function mutationLimit(request: Request, scope: string, limit: number, windowMs: number, giftId?: string) {
+  const key = getPublicClientKey(request.headers);
+  const result = consumePublicRateLimit({ scope, clientKey: giftId ? `${key}:${giftId}` : key, limit, windowMs });
+  return result.allowed ? null : NextResponse.json({ error: "Слишком много запросов. Попробуйте позже." }, {
+    status: 429, headers: { ...privateHeaders, ...rateLimitHeaders(result) }
+  });
+}
+
+function refreshGuestCookie(response: NextResponse, guest: string) {
+  response.cookies.set(giftGuestCookie, guest, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 90 * 86400
+  });
+  return response;
+}
 
 function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
@@ -53,12 +69,11 @@ export async function GET(request: Request, { params }: Context) {
     return reply({ id: gift.id, draft: gift.draft, photo: gift.photo_id ? { crop: gift.photo_crop } : null });
   }
   if (!personalGiftCreateEnabled(product)) return missing();
-  const session = await getOrganizerSession();
-  const gift = await findPersonalGift(token, "edit", session?.email);
+  const [session, jar] = await Promise.all([getOrganizerSession(), cookies()]);
+  const gift = await findPersonalGift(token, "edit", session?.email, jar.get(giftGuestCookie)?.value);
   if (!gift || gift.product_type !== product.type || gift.template_version !== product.templateVersion) return missing();
   if (query.has("photo")) return sendPhoto(gift.photo_id);
-  const guest = (await cookies()).get(giftGuestCookie)?.value;
-  return reply(giftSnapshot(gift, isGiftOwner(gift, session?.email, guest)));
+  return reply(giftSnapshot(gift));
 }
 
 async function sendPhoto(id: string | null) {
@@ -73,6 +88,8 @@ async function sendPhoto(id: string | null) {
 export async function POST(request: Request, { params }: Context) {
   const product = getPersonalGiftProduct((await params).slug);
   if (!product || !personalGiftCreateEnabled(product) || !personalGiftServerEnabled() || !sameOrigin(request)) return missing();
+  const limited = mutationLimit(request, "personal-gift-create", 12, 3_600_000);
+  if (limited) return limited;
   const body = await boundedBody(request, 2048);
   if (!body) return invalid();
   let creationKey: string;
@@ -85,21 +102,24 @@ export async function POST(request: Request, { params }: Context) {
   const attribution = buildAdvertisingSnapshot(jar.get(ADVERTISING_COOKIE)?.value, "api", personalGiftPaths.product(product.slug));
   const created = await createPersonalGift(product, creationKey, guest, session?.email, attribution);
   if (!created) return missing();
-  const response = reply(created, 201);
-  response.cookies.set(giftGuestCookie, guest, {
-    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 90 * 86400
-  });
-  return response;
+  return refreshGuestCookie(reply(created, 201), guest);
 }
 
 export async function PUT(request: Request, { params }: Context) {
   const product = getPersonalGiftProduct((await params).slug);
   if (!product || !personalGiftCreateEnabled(product) || !personalGiftServerEnabled() || !sameOrigin(request)) return missing();
   const token = bearer(request);
-  const session = await getOrganizerSession();
-  const gift = await findPersonalGift(token, "edit", session?.email);
+  const [session, jar] = await Promise.all([getOrganizerSession(), cookies()]);
+  const guest = jar.get(giftGuestCookie)?.value;
+  const gift = await findPersonalGift(token, "edit", session?.email, guest);
   if (!gift || gift.product_type !== product.type) return missing();
+  if (gift.publication_status === "PUBLISHED" || !["UNPAID", "PAID"].includes(gift.payment_status)) {
+    return reply({ error: "Содержимое подарка зафиксировано." }, 409);
+  }
   const multipart = request.headers.get("content-type")?.startsWith("multipart/form-data;");
+  const limited = multipart ? mutationLimit(request, "personal-gift-photo", 24, 3_600_000, gift.id)
+    : mutationLimit(request, "personal-gift-save", 180, 60_000, gift.id);
+  if (limited) return limited;
   const body = await boundedBody(request, multipart ? maxPhotoBytes + 65536 : 65536);
   if (!body) return reply({ error: "Файл фотографии слишком большой." }, 413);
   let payload: { revision: number; mutation: string; draft: unknown; photo: {id?: string; crop?: unknown; consent?: string} | null };
@@ -128,10 +148,12 @@ export async function PUT(request: Request, { params }: Context) {
     try { upload = await prepareGiftPhoto(file, payload.photo?.consent); }
     catch { return invalid("Проверьте формат и размер фото и подтвердите права на него."); }
   }
-  const saved = await savePersonalGift(product, token, session?.email, payload.revision, payload.mutation, payload.draft,
+  const saved = await savePersonalGift(product, token, session?.email, guest, payload.revision, payload.mutation, payload.draft,
     crop ? { id: photoId ?? "", crop } : null, upload);
   if (!saved) return missing();
+  if ("locked" in saved) return reply({ error: "Содержимое подарка зафиксировано." }, 409);
   if ("conflict" in saved) return reply(saved, 409);
   if ("invalid" in saved) return invalid();
-  return reply(saved.snapshot);
+  const response = reply(saved.snapshot);
+  return !gift.buyer_email && guest ? refreshGuestCookie(response, guest) : response;
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { CardLifecycleConflictError } from "@/lib/cards/lifecycle";
-import { createRobokassaRefund, getRobokassaConfig, getRobokassaMode, getRobokassaOperationKey, getRobokassaRefundState } from "@/lib/payments/robokassa";
+import { createRobokassaRefund, getRobokassaConfig, getRobokassaMode, getRobokassaOperationKey, getRobokassaRefundState, robokassaAmountMatches } from "@/lib/payments/robokassa";
 import { getActiveRobokassaMerchantAccount, getMerchantAccountById } from "@/lib/payments/merchant-accounts";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
 
@@ -89,7 +89,7 @@ export const confirmRobokassaPayment = async (input: { invoiceId: string; mercha
     const found = await client.query<{ attempt_id: string; order_id: string; card_id: string; payable_amount: number; status: string; provider_payload: { Shp_order?: string; Shp_account?: string } | null }>(
       `SELECT pa.id AS attempt_id, po.id AS order_id, po.card_id, po.payable_amount, po.status, pa.provider_payload
        FROM payment_attempts pa JOIN payment_orders po ON po.id = pa.order_id
-       WHERE pa.provider = 'robokassa' AND po.merchant_account_id = $1 AND po.provider_invoice_id = $2 FOR UPDATE`, [input.merchantAccountId, input.invoiceId]);
+       WHERE po.card_id IS NOT NULL AND pa.provider = 'robokassa' AND po.merchant_account_id = $1 AND po.provider_invoice_id = $2 FOR UPDATE`, [input.merchantAccountId, input.invoiceId]);
     const payment = found.rows[0];
     if (!payment) throw new CardLifecycleConflictError("Счёт Robokassa не найден.");
     if (payment.provider_payload?.Shp_order !== payment.order_id || payment.provider_payload?.Shp_account !== input.merchantAccountId || input.payload.Shp_order !== payment.order_id || input.payload.Shp_account !== input.merchantAccountId) {
@@ -135,17 +135,28 @@ export const confirmRobokassaPayment = async (input: { invoiceId: string; mercha
 
 export const requestRobokassaFullRefund = async (orderId: string, reason: string) => {
   const pool = getPostgresPool();
-  const found = await pool.query<{ id: string; payable_amount: number; provider_order_id: string | null; status: string; total_refunded_amount: number }>(
-    "SELECT id, payable_amount, provider_order_id, status, total_refunded_amount FROM payment_orders WHERE id = $1 LIMIT 1", [orderId]);
+  const found = await pool.query<{
+    id: string; payable_amount: number; provider_order_id: string | null; status: string; total_refunded_amount: number;
+    personal_gift_reference: string | null; confirmed_payment_mode: string; merchant_account_id: string;
+    receipt: { items: { name: string; quantity: number; cost: number; tax: string; payment_method: string; payment_object: string }[] } | null;
+  }>(`SELECT id,payable_amount,provider_order_id,status,total_refunded_amount,personal_gift_reference,
+      confirmed_payment_mode,merchant_account_id,receipt FROM payment_orders WHERE id=$1 LIMIT 1`, [orderId]);
   const order = found.rows[0];
   if (!order || order.status !== "PAID" || order.total_refunded_amount > 0 || !order.provider_order_id) {
     throw new CardLifecycleConflictError("Для этого заказа полный возврат сейчас недоступен.");
   }
-  const account = await getMerchantAccountById((await pool.query<{ merchant_account_id: string }>("SELECT merchant_account_id FROM payment_orders WHERE id = $1", [orderId])).rows[0]?.merchant_account_id ?? "");
+  const account = await getMerchantAccountById(order.merchant_account_id ?? "");
   if (!account) throw new CardLifecycleConflictError("Платёжный аккаунт заказа не найден.");
   const config = getRobokassaConfig(account);
+  if (order.personal_gift_reference && (config.isTest || order.confirmed_payment_mode !== "live" || !order.receipt?.items?.length)) {
+    throw new CardLifecycleConflictError("Возврат по этому счёту недоступен.");
+  }
+  const items = order.personal_gift_reference ? order.receipt?.items.map((item) => ({
+    Name: item.name, Quantity: item.quantity, Cost: item.cost, Tax: item.tax,
+    PaymentMethod: item.payment_method, PaymentObject: item.payment_object
+  })) : undefined;
   const opKey = await getRobokassaOperationKey({ config, invoiceId: order.provider_order_id });
-  const requestId = await createRobokassaRefund({ opKey });
+  const requestId = await createRobokassaRefund({ opKey, items });
   await pool.query(`INSERT INTO payment_refunds (id, order_id, provider_refund_id, amount, status, reason, provider_payload)
     VALUES ($1, $2, $3, $4, 'PROCESSING', $5, $6::jsonb)`, [randomUUID(), orderId, requestId, order.payable_amount, reason, JSON.stringify({ opKey, requestId })]);
   return requestId;
@@ -156,11 +167,21 @@ export const syncRobokassaRefund = async (requestId: string) => {
   const client = await getPostgresPool().connect();
   try {
     await client.query("BEGIN");
-    const found = await client.query<{ refund_id: string; order_id: string; amount: number; card_id: string; payable_amount: number; total_refunded_amount: number }>(
-      `SELECT pr.id AS refund_id, pr.order_id, pr.amount, po.card_id, po.payable_amount, po.total_refunded_amount
+    await client.query(`SELECT g.id FROM payment_refunds r JOIN payment_orders o ON o.id=r.order_id
+      JOIN personal_gifts g ON g.id=o.personal_gift_id WHERE r.provider_refund_id=$1 FOR UPDATE OF g`, [requestId]);
+    const found = await client.query<{
+      refund_id: string; order_id: string; amount: number; card_id: string | null; payable_amount: number;
+      total_refunded_amount: number; refund_status: string; personal_gift_reference: string | null;
+    }>(
+      `SELECT pr.id AS refund_id, pr.order_id, pr.amount, po.card_id, po.payable_amount, po.total_refunded_amount,
+         pr.status AS refund_status, po.personal_gift_reference
        FROM payment_refunds pr JOIN payment_orders po ON po.id = pr.order_id WHERE pr.provider_refund_id = $1 FOR UPDATE`, [requestId]);
     const refund = found.rows[0];
     if (!refund) throw new CardLifecycleConflictError("Возврат не найден.");
+    if (refund.refund_status === "SUCCEEDED") {
+      await client.query("COMMIT");
+      return "finished";
+    }
     if (state.label === "processing") {
       await client.query("UPDATE payment_refunds SET provider_payload = provider_payload || $2::jsonb WHERE id = $1", [refund.refund_id, JSON.stringify(state)]);
       await client.query("COMMIT");
@@ -173,11 +194,22 @@ export const syncRobokassaRefund = async (requestId: string) => {
     }
     const total = refund.total_refunded_amount + refund.amount;
     const fullyRefunded = total >= refund.payable_amount;
+    if (refund.personal_gift_reference && (state.requestId !== requestId || !robokassaAmountMatches(String(state.amount), refund.amount))) {
+      throw new CardLifecycleConflictError("Подтверждённая сумма возврата не совпадает с заявкой.");
+    }
     await client.query("UPDATE payment_refunds SET status = 'SUCCEEDED', completed_at = now(), provider_payload = provider_payload || $2::jsonb WHERE id = $1", [refund.refund_id, JSON.stringify(state)]);
     await client.query("UPDATE payment_orders SET total_refunded_amount = $2, status = $3, refunded_at = CASE WHEN $3 = 'REFUNDED' THEN now() ELSE refunded_at END, updated_at = now() WHERE id = $1", [refund.order_id, total, fullyRefunded ? "REFUNDED" : "PARTIALLY_REFUNDED"]);
-    if (fullyRefunded) await client.query("UPDATE cards SET payment_status = 'REFUNDED', refunded_at = now(), active_paid_order_id = NULL, is_hidden = true, hidden_at = now(), updated_at = now() WHERE id = $1 AND active_paid_order_id = $2", [refund.card_id, refund.order_id]);
-    await client.query("INSERT INTO card_audit_events (id, card_id, actor_type, event_type, metadata) VALUES ($1, $2, 'provider', 'payment_refunded', $3::jsonb)", [randomUUID(), refund.card_id, JSON.stringify({ orderId: refund.order_id, amount: refund.amount })]);
-    await client.query("INSERT INTO outbox_events (id, event_type, aggregate_type, aggregate_id, payload) VALUES ($1, 'payment.refunded', 'card', $2, $3::jsonb)", [randomUUID(), refund.card_id, JSON.stringify({ orderId: refund.order_id, amount: refund.amount })]);
+    const event = JSON.stringify({ orderId: refund.order_id, amount: refund.amount });
+    if (refund.personal_gift_reference) {
+      if (fullyRefunded) await client.query(`UPDATE personal_gifts SET payment_status='REFUNDED',active_paid_order_id=NULL,updated_at=now()
+        WHERE id=$1 AND (active_paid_order_id=$2 OR payment_status='REVOKED')`, [refund.personal_gift_reference, refund.order_id]);
+      await client.query(`INSERT INTO payment_events (id,order_id,provider,provider_event_id,event_type,payload,processed_at)
+        VALUES ($1,$2,'robokassa',$3,'personal_gift_refunded',$4::jsonb,now())`, [randomUUID(), refund.order_id, `refund:${requestId}`, event]);
+    } else {
+      if (fullyRefunded) await client.query("UPDATE cards SET payment_status = 'REFUNDED', refunded_at = now(), active_paid_order_id = NULL, is_hidden = true, hidden_at = now(), updated_at = now() WHERE id = $1 AND active_paid_order_id = $2", [refund.card_id, refund.order_id]);
+      await client.query("INSERT INTO card_audit_events (id, card_id, actor_type, event_type, metadata) VALUES ($1, $2, 'provider', 'payment_refunded', $3::jsonb)", [randomUUID(), refund.card_id, event]);
+      await client.query("INSERT INTO outbox_events (id, event_type, aggregate_type, aggregate_id, payload) VALUES ($1, 'payment.refunded', 'card', $2, $3::jsonb)", [randomUUID(), refund.card_id, event]);
+    }
     await client.query("COMMIT");
     return state.label;
   } catch (error) {

@@ -5,7 +5,7 @@ export const soundSets = {
   d: 'Комбинированный',
   e: 'Пианино и ручные колокольчики',
   f: 'Челеста и колокольчики',
-  g: 'Рождественский',
+  g4: 'Рождественский',
   h: 'Клавесин',
   i: 'Ксилофон',
 };
@@ -34,9 +34,8 @@ export const soundSelection = (set = 'd') => ({
   ornaments: set, gift: set, finale: set, length: 'long', jingle: true,
 });
 export const defaultSoundSelection = Object.freeze({
-  ...soundSelection('g'), ornaments: 'phrase-b',
+  ...soundSelection('g4'), ornaments: 'phrase-b',
 });
-export const longFinale = (set, jingle) => set === 'g' && !jingle ? 'finale_long_plain' : 'finale_long';
 const accents = ['main_ready', 'main_open', 'shake'];
 const fade = .085;
 
@@ -53,7 +52,6 @@ export function createSound({preference} = {}) {
   function pathFor(cue) {
     if (cue.startsWith('ornament_')) return soundPath(selection.ornaments, cue);
     if (cue.startsWith('main_')) return soundPath(selection.gift, cue);
-    if (cue === 'finale_long') return soundPath(selection.finale, longFinale(selection.finale, selection.jingle));
     return soundPath(selection.finale, cue);
   }
 

@@ -17,15 +17,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 ARG PERSONAL_GIFT_PACKAGE=none
-RUN mkdir -p /personal-gift-release && \
-    case "$PERSONAL_GIFT_PACKAGE" in \
-      none) ;; \
-      marketing) for version in gift-runtime/*/v*; do \
-        target="/personal-gift-release/${version#gift-runtime/}"; mkdir -p "$target"; cp -R "$version/media" "$target/"; \
-      done ;; \
-      runtime) cp -R gift-runtime/. /personal-gift-release/ ;; \
-      *) exit 1 ;; \
-    esac
+RUN node scripts/package-personal-gift-runtime.mjs "$PERSONAL_GIFT_PACKAGE" /personal-gift-release
 
 FROM node:22-alpine AS runner
 WORKDIR /app

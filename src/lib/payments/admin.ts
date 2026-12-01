@@ -20,9 +20,11 @@ export const revokePaymentOrder = async (input: { orderId: string; adminEmail: s
   try {
     await client.query("BEGIN");
     const adminId = await resolveAdminId(client, input.adminEmail);
-    const result = await client.query<{ order_id: string; card_id: string; status: string; active_paid_order_id: string | null }>(
-      `SELECT po.id AS order_id, po.card_id, po.status, c.active_paid_order_id
-       FROM payment_orders po JOIN cards c ON c.id = po.card_id WHERE po.id = $1 FOR UPDATE`, [input.orderId]);
+    await client.query(`SELECT g.id FROM payment_orders o JOIN personal_gifts g ON g.id=o.personal_gift_id
+      WHERE o.id=$1 FOR UPDATE OF g`, [input.orderId]);
+    const result = await client.query<{
+      order_id: string; card_id: string | null; status: string; personal_gift_reference: string | null;
+    }>(`SELECT id AS order_id,card_id,status,personal_gift_reference FROM payment_orders WHERE id=$1 FOR UPDATE`, [input.orderId]);
     const order = result.rows[0];
     if (!order) throw new CardLifecycleConflictError("Заказ не найден.");
     if (order.status === "REVOKED") {
@@ -34,9 +36,18 @@ export const revokePaymentOrder = async (input: { orderId: string; adminEmail: s
     }
     await client.query(`UPDATE payment_orders SET status = 'REVOKED', revoked_at = now(), revoked_reason_code = $2,
        revoked_comment = $3, revoked_by_admin_id = $4, updated_at = now() WHERE id = $1`, [input.orderId, input.reason, input.comment, adminId]);
-    if (order.active_paid_order_id === input.orderId) {
+    if (order.personal_gift_reference) {
+      await client.query(`UPDATE personal_gifts SET payment_status='REVOKED',active_paid_order_id=NULL,updated_at=now()
+        WHERE id=$1 AND active_paid_order_id=$2`, [order.personal_gift_reference, input.orderId]);
+      await client.query(`INSERT INTO payment_events (id,order_id,provider,event_type,payload,processed_at)
+        VALUES ($1,$2,'admin','personal_gift_revoked',$3::jsonb,now())`,
+      [randomUUID(), input.orderId, JSON.stringify({ adminId, reason: input.reason, comment: input.comment })]);
+      await client.query("COMMIT");
+      return;
+    }
+    if (order.card_id) {
       await client.query(`UPDATE cards SET payment_status = 'REVOKED', active_paid_order_id = NULL, revoked_at = now(),
-         is_hidden = true, hidden_at = now(), updated_at = now() WHERE id = $1`, [order.card_id]);
+         is_hidden = true, hidden_at = now(), updated_at = now() WHERE id = $1 AND active_paid_order_id = $2`, [order.card_id, input.orderId]);
     }
     await client.query(`INSERT INTO payment_revocations (id, order_id, card_id, reason_code, comment, created_by_admin_id)
        VALUES ($1, $2, $3, $4, $5, $6)`, [randomUUID(), input.orderId, order.card_id, input.reason, input.comment, adminId]);

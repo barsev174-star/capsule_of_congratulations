@@ -51,7 +51,8 @@ const toIso = (value: Date | string) => (value instanceof Date ? value.toISOStri
 
 type PaymentOrderRow = {
   id: string;
-  card_id: string;
+  card_id: string | null;
+  personal_gift_reference: string | null;
   payable_amount: number;
   currency: string;
   status: PaymentOrderStatus;
@@ -65,6 +66,7 @@ type PaymentOrderRow = {
 const mapPaymentOrder = (row: PaymentOrderRow): PaymentOrder => ({
   id: row.id,
   cardId: row.card_id,
+  personalGiftReference: row.personal_gift_reference,
   amount: row.payable_amount,
   currency: row.currency,
   status: row.status,
@@ -107,6 +109,8 @@ export const listPaymentOrders = async (
         OR LOWER(c.organizer_email) LIKE $${params.length + 1}
         OR po.id::text ILIKE $${params.length + 1}
         OR c.id::text ILIKE $${params.length + 1}
+        OR po.personal_gift_reference::text ILIKE $${params.length + 1}
+        OR LOWER(po.receipt_email) LIKE $${params.length + 1}
       )`);
       params.push(term);
     }
@@ -116,6 +120,7 @@ export const listPaymentOrders = async (
       SELECT
         po.id,
         po.card_id,
+        po.personal_gift_reference,
         po.payable_amount,
         po.currency,
         po.status,
@@ -124,10 +129,10 @@ export const listPaymentOrders = async (
         po.paid_at,
         po.created_at,
         po.updated_at,
-        c.recipient_name AS "recipientName",
-        c.organizer_email AS "organizerEmail"
+        COALESCE(c.recipient_name, po.product_code) AS "recipientName",
+        COALESCE(c.organizer_email, po.receipt_email, '') AS "organizerEmail"
       FROM payment_orders po
-      JOIN cards c ON c.id = po.card_id
+      LEFT JOIN cards c ON c.id = po.card_id
       ${whereClause}
       ORDER BY po.created_at DESC, po.id
       LIMIT $${params.length + 1} OFFSET $${params.length + 2}
@@ -155,7 +160,7 @@ export const listPaymentOrders = async (
 
   let items = orders
     .map((order) => {
-      const card = cardById.get(order.cardId);
+      const card = order.cardId ? cardById.get(order.cardId) : undefined;
       return {
         ...order,
         recipientName: card?.recipientName ?? "—",
@@ -187,9 +192,9 @@ export const getPaymentOrderById = async (orderId: string): Promise<(PaymentOrde
   if (isPostgresConfigured()) {
     const result = await getPostgresPool().query<PaymentOrderRow & { recipient_name: string }>(
       `
-        SELECT po.*, c.recipient_name
+        SELECT po.*, COALESCE(c.recipient_name, po.product_code) AS recipient_name
         FROM payment_orders po
-        JOIN cards c ON c.id = po.card_id
+        LEFT JOIN cards c ON c.id = po.card_id
         WHERE po.id = $1
         LIMIT 1
       `,

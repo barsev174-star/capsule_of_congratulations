@@ -21,6 +21,7 @@ https://github.com/donmccurdy/zstddec-wasm/blob/main/LICENSE
 Lora Bold
 SIL Open Font License 1.1. See lora.txt.
 
-TimGM6mb
-The local G audio clips contain rendered samples. See TimGM6mb.txt for the SoundFont
-provenance. Public distribution of the rendered clips is pending clearance.
+Versilian Community Sample Library
+G4 uses Knight piano, handchimes and sleigh bells from VCSL under CC0 1.0.
+See vcsl-cc0.txt and the pinned source:
+https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/LICENSE

@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+
+const origin = new URL(process.argv[2] || "https://slovesto.ru");
+const canonical = "https://slovesto.ru";
+const product = "/podarki/snezhnyy-shar";
+const api = "/api/personal-gifts/snezhnyy-shar";
+const synthetic = "x".repeat(43);
+const expected = {
+  "/": 200, "/podarki": 200, [product]: 200, "/sitemap.xml": 200, "/robots.txt": 200,
+  "/example": 200, "/manage/new": 200, [product + "/create"]: 404, [product + "/demo"]: 404,
+  ["/p/" + synthetic]: 404, ["/p/edit/" + synthetic]: 404, ["/p/manage/" + synthetic]: 404,
+  [api + "/runtime/v1/media/landscape.webp"]: 200,
+  [api + "/runtime/v1/assets/audio/g/main_open.mp3"]: 404,
+  [api + "/runtime/v1/assets/audio/g4/main_open.mp3"]: 404,
+  [api + "/server?role=recipient&photo=1"]: 404
+};
+const entries = await Promise.all(Object.entries(expected).map(async ([path, status]) => {
+  const response = await fetch(new URL(path, origin), { signal: AbortSignal.timeout(20000) });
+  assert.equal(response.status, status, path);
+  if (path.startsWith("/p/") || path.includes("/server?")) {
+    assert.match(response.headers.get("x-robots-tag") ?? "", /noindex/);
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+  }
+  return [path, { response, body: await response.text() }];
+}));
+const results = Object.fromEntries(entries);
+for (const path of ["/", "/podarki", product]) {
+  const { body } = results[path];
+  assert.match(body, /<title>[^<]+<\/title>/);
+  assert.match(body, /<meta name="description" content="[^"]+"/);
+  assert(/<h1(?:\s|>)/.test(body), path + " H1");
+  assert(body.includes(`rel="canonical" href="${canonical}${path}"`) ||
+    (path === "/" && body.includes(`rel="canonical" href="${canonical}"`)), path);
+  assert(body.includes('property="og:image"'), path + " Open Graph image");
+}
+assert(results["/"].body.includes('href="/podarki"'));
+assert(results["/"].body.includes('href="' + product + '"'));
+assert.match(results["/"].body, /249(?: |\u00a0|\u202f)₽/);
+assert.match(results["/"].body, /Создание и предпросмотр бесплатны/);
+assert.match(results["/podarki"].body, /href="\/account"/);
+assert.match(results[product].body, /Снежный шар/);
+assert.match(results[product].body, /property="og:image" content="[^"]*landscape\.webp"/);
+assert.match(results["/sitemap.xml"].body, /https:\/\/slovesto\.ru\/podarki<\/loc>/);
+assert(results["/sitemap.xml"].body.includes(canonical + product + "</loc>"));
+assert.doesNotMatch(results["/sitemap.xml"].body, /\/p\/|\/create<|\/demo</);
+assert.match(results[api+"/runtime/v1/media/landscape.webp"].response.headers.get("content-type") ?? "", /image\/webp/);
+assert.match(results["/robots.txt"].body, /Sitemap:/i);
+console.log(JSON.stringify({ origin: origin.origin, status: expected, metadata: "verified", sitemap: "verified" }, null, 2));

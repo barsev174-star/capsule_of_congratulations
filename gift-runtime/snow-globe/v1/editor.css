@@ -100,6 +100,8 @@ h2 { margin: 0 0 11px; font-size: 1.08rem; line-height: 1.2; text-wrap: balance;
 .preview-bar .back, .preview-bar .restart { color: var(--muted); padding-inline: 8px; }
 .preview-bar .back { display: none; }
 .preview-bar .restart { justify-self: end; }
+.preview-payment { padding: 0 12px 8px; flex: none; text-align: center; }
+.preview-payment .slv-button { min-height: 40px; padding: 6px 12px; font-size: .85rem; }
 .scene-mount { flex: 1; min-height: 0; background: #142738; border-radius: 0 0 17px 17px; overflow: clip; }
 .scene-mount iframe { display: block; width: 100%; height: 100%; border: 0; }
 .play-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 4px 8px; padding: 0 13px; border-top: 1px solid var(--line); }

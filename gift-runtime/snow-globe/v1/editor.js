@@ -16,6 +16,7 @@ let draft = emptyDraft(), photoRecord = null, renders = null, preview, previewRe
 let storageVersion = 0, photoVersion = 0, attempted = false;
 let editing, photoRequest = 0;
 let letterTimer, sampleToy, returnFocus, sentLayout;
+let checkoutLabel;
 const scrollPositions = {};
 const viewSection = () => sampleToy ? 'preview' : draft.section;
 
@@ -84,7 +85,8 @@ const runReady = () => messages.ready && missingFields().length===0;
 
 function showRun() {
   const full = viewSection()==='preview';
-  ui.previewHeading.textContent = sampleToy ? 'Просмотр послания' : full ? 'Предпросмотр' : 'Живой предпросмотр';
+  ui.previewHeading.textContent = sampleToy ? 'Просмотр послания' : full ? 'Предпросмотр вашего подарка' : 'Живой предпросмотр';
+  ui.previewPaymentBar.hidden = !full || !!sampleToy || !checkoutLabel;
   ui.startRun.hidden = !full || !!sampleToy || !runReady();
   ui.playBar.hidden = !full || !!sampleToy || runReady();
   const missing = missingFields();
@@ -506,6 +508,11 @@ async function switchDraft(load) {
 ui.confirmReset.addEventListener('click', () => switchDraft(database.create));
 
 function restoreDraft(snapshot) {
+  checkoutLabel = snapshot.manage && snapshot.checkoutLabel;
+  if (checkoutLabel) {
+    ui.previewPayment.href = '/p/manage/' + snapshot.manage;
+    ui.previewPayment.textContent = checkoutLabel;
+  }
   attempted = false;
   sampleToy = undefined;
   delete scrollPositions.design;

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getPersonalGiftActions, getPersonalGiftProduct, personalGiftCommercialHandoffEnabled, personalGiftMarketingMediaEnabled, personalGiftPaths, personalGiftPublicEnabled, personalGiftRetention } from "@/lib/personal-gifts/registry";
+import { formatPersonalGiftPrice, getPersonalGiftActions, getPersonalGiftProduct, personalGiftCommercialHandoffEnabled, personalGiftMarketingMediaEnabled, personalGiftPaths, personalGiftPublicEnabled, personalGiftRetention } from "@/lib/personal-gifts/registry";
 import { FaqSection } from "../../_home/faq-section";
 import { PricingSection } from "../../_home/pricing-section";
 import { createGiftLabel, GiftProductActions, GiftProductImage, GiftSite } from "../gift-site";
@@ -37,9 +37,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
   const { salesOpen, create, demo } = getPersonalGiftActions(product);
   const media = personalGiftMarketingMediaEnabled(product);
   const launchStatus = create ? "Создание и предпросмотр уже доступны." : demo ? "Пока можно открыть демоподарок." : "Редактор готовится к открытию.";
-  const price = new Intl.NumberFormat("ru-RU", {
-    style: "currency", currency: "RUB", maximumFractionDigits: 2, minimumFractionDigits: 0
-  }).format(product.priceKopecks / 100);
+  const price = formatPersonalGiftPrice(product);
   const retention = `${personalGiftRetention.paidMonthsSincePayment} месяцев с момента оплаты`;
   const questions = [
     ...marketing.questions.slice(0, 1),

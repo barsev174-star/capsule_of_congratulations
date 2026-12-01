@@ -1,13 +1,16 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 const origin = process.env.SLOVESTO_TEST_ORIGIN ?? "http://127.0.0.1:4368";
 assert(["127.0.0.1","localhost"].includes(new URL(origin).hostname),"Use the isolated local gift server.");
 const product = "/podarki/snezhnyy-shar";
 const api = "/api/personal-gifts/snezhnyy-shar/server";
-const out = "outputs/personal-gifts-10-3";
+const password = process.env.SLOVESTO_LOCAL_TEST_RESULT_PASSWORD;
+const paid = Boolean(password);
+const out = paid ? "outputs/personal-gifts-11-1" : "outputs/personal-gifts-10-3";
+const recordVideo = process.env.SLOVESTO_RECORD_FLOW === "1" ? { dir: out + "/video", size: { width: 900, height: 900 } } : undefined;
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({channel:"chrome",args:["--no-proxy-server","--use-angle=d3d11","--disable-software-rasterizer"]});
 const log = (event) => console.log(event);
@@ -17,7 +20,7 @@ const hiddenDevTools = (page) => page.addStyleTag({content:"nextjs-portal{displa
 const saved = async (frame) => frame.locator("#saveStatus[data-state=saved]").waitFor({state:"attached"});
 const fram = (page) => page.frameLocator("iframe");
 try {
-  let buyer = await browser.newContext({viewport:{width:1440,height:1000}});
+  let buyer = await browser.newContext({viewport:{width:1440,height:1000},recordVideo});
   let page = await buyer.newPage();
   page.on("pageerror",error=>console.error("Page error:",error.message));
   await page.goto(origin+"/");
@@ -69,7 +72,7 @@ try {
   log("Edited, uploaded with consent and opened preview");
   const browserProfile = await buyer.storageState();
   await buyer.close();
-  buyer = await browser.newContext({storageState:browserProfile,viewport:{width:1440,height:1000}});
+  buyer = await browser.newContext({storageState:browserProfile,viewport:{width:1440,height:1000},recordVideo});
   page = await buyer.newPage();
   await page.goto(edit);
   editor = fram(page);
@@ -104,6 +107,11 @@ try {
   log("Verified offline save, idempotency and stale revision");
 
   const beforeEmail = await browser.newContext();
+  assert.equal((await beforeEmail.request.get(edit)).status(),404);
+  assert.equal((await beforeEmail.request.get(manage)).status(),404);
+  assert.equal((await beforeEmail.request.get(origin+api,{headers:headers(token)})).status(),404);
+  assert.equal((await beforeEmail.request.get(origin+api+"?photo=1",{headers:headers(token)})).status(),404);
+  assert.equal((await beforeEmail.request.put(origin+api,{data:change,headers:headers(token)})).status(),404);
   assert.equal((await beforeEmail.request.get(origin+api+"?photo=1")).status(),404);
   assert.equal((await beforeEmail.request.get(origin+api+"?photo=1",{headers:headers(separate.edit)})).status(),404);
   assert.equal((await beforeEmail.request.get(origin+api,{headers:headers(initial.manage)})).status(),404);
@@ -116,7 +124,7 @@ try {
   await page.waitForURL("**/p/manage/*?status=sent#verify=*");
   const confirm = new URLSearchParams(new URL(page.url()).hash.slice(1)).get("verify");
   assert(confirm);
-  const second = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const second = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,recordVideo});
   const phone = await second.newPage();
   await phone.goto(confirm);
   await phone.waitForURL(origin+"/account");
@@ -131,11 +139,81 @@ try {
   log("Verified email claim, replay rejection and second browser");
 
   await phone.goto(manage);
-  await phone.getByRole("button",{name:"Создать тестовую ссылку"}).click();
-  await phone.waitForURL("**/p/manage/*?preview=*");
-  const receive = origin+await phone.getByRole("link",{name:"Открыть подарок получателя"}).getAttribute("href");
+  let receive;
+  if (paid) {
+    assert.equal(await phone.getByRole("link",{name:"Открыть ссылку получателя"}).count(),0);
+    assert.equal(await phone.getByRole("button",{name:"Подготовить к вручению"}).count(),0);
+    let checkout;
+    await second.route("https://auth.robokassa.ru/**", async route => {
+      checkout = new URL(route.request().url());
+      await route.fulfill({body:"<p>Тестовый счёт Robokassa перехвачен локальным стендом.</p>",contentType:"text/html"});
+    });
+    const requestCheckout = async () => {
+      await phone.goto(manage);
+      await phone.locator('[name=offer]').check();
+      await phone.locator('[name=privacy]').check();
+      await phone.getByRole("button",{name:/^Оплатить ·/}).click();
+      await phone.waitForURL("https://auth.robokassa.ru/**");
+      assert(checkout);
+      return checkout;
+    };
+    const first = await requestCheckout();
+    assert.equal(first.searchParams.get("OutSum"),"249.00");
+    assert.equal(first.searchParams.get("Email"),email);
+    assert.equal(first.searchParams.get("IsTest"),"1");
+    const receipt = JSON.parse(decodeURIComponent(first.searchParams.get("Receipt")));
+    assert.equal(receipt.items[0].cost,249);
+    assert.equal(receipt.items[0].payment_method,"full_payment");
+    assert.equal(receipt.items[0].payment_object,"service");
+    assert.equal((await requestCheckout()).searchParams.get("InvId"),first.searchParams.get("InvId"));
+    const signed = Object.fromEntries([...first.searchParams].filter(([key]) => key.startsWith("Shp_")));
+    const invoice = first.searchParams.get("InvId");
+    const notify = async (outSum, updates = {}, sign = true) => {
+      const fields = {...signed,...updates};
+      const parts = Object.entries(fields).sort(([a],[b]) => a.localeCompare(b)).map(([key,value]) => key+"="+value);
+      const hash = createHash("sha256").update([outSum,invoice,password,...parts].join(":")).digest("hex");
+      return second.request.post(origin+"/api/payments/robokassa/result", {
+        form: {...fields,OutSum:outSum,InvId:invoice,SignatureValue:sign ? hash : "invalid"}
+      });
+    };
+    await phone.goto(decodeURIComponent(first.searchParams.get("FailUrl2")));
+    await phone.getByRole("heading",{name:"Оплата не завершена"}).waitFor();
+    await phone.goto(decodeURIComponent(first.searchParams.get("SuccessUrl2")));
+    await phone.getByRole("heading",{name:"Ожидаем подтверждение оплаты"}).waitFor();
+    assert.equal((await notify("249.00",{},false)).status(),400);
+    assert.equal((await notify("248.99")).status(),400);
+    assert.equal((await notify("249.00",{Shp_gift:separate.id})).status(),400);
+    await phone.reload();
+    await phone.getByRole("heading",{name:"Ожидаем подтверждение оплаты"}).waitFor();
+    const confirmed = await Promise.all([notify("249.000000"),notify("249.00")]);
+    for (const response of confirmed) {
+      assert.equal(response.status(),200,await response.text());
+      assert.equal(await response.text(),"OK"+invoice);
+    }
+    await phone.reload();
+    await phone.getByRole("heading",{name:"Оплата подтверждена"}).waitFor();
+    await phone.goto(manage);
+    await phone.getByRole("link",{name:"Продолжить редактирование"}).waitFor();
+    assert.equal((await second.request.put(origin+api,{data:{...change,revision:(await (await second.request.get(origin+api,{headers:headers(token)})).json()).revision,mutation:randomUUID(),draft:{...change.draft,title:"Тепло зимы"}},headers:headers(token)})).status(),200);
+    assert.equal(await phone.getByRole("link",{name:"Открыть ссылку получателя"}).count(),0);
+    await phone.locator('[name=confirm]').check();
+    await phone.getByRole("button",{name:"Подготовить к вручению"}).click();
+    await phone.waitForURL("**/p/manage/*?status=published");
+    const link = phone.getByRole("link",{name:"Открыть ссылку получателя"});
+    receive = origin+await link.getAttribute("href");
+    await phone.reload();
+    assert.equal(origin+await link.getAttribute("href"),receive);
+    const locked = await (await second.request.get(origin+api,{headers:headers(token)})).json();
+    assert.equal((await second.request.put(origin+api,{data:{...change,revision:locked.revision,mutation:randomUUID()},headers:headers(token)})).status(),409);
+    proof.payment = ["legal acceptance", "receipt email and amount", "same invoice on retry", "canceled and success redirects are not proof", "invalid signature rejected", "amount mismatch rejected", "cross-gift callback rejected", "concurrent callback replay", "paid editing before snapshot", "locked snapshot and stable link"];
+    log("Verified checkout, signed callback replay and locked handoff");
+  } else {
+    await phone.getByRole("button",{name:"Создать тестовую ссылку"}).click();
+    await phone.waitForURL("**/p/manage/*?preview=*");
+    receive = origin+await phone.getByRole("link",{name:"Открыть подарок получателя"}).getAttribute("href");
+  }
   const recipientToken = new URL(receive).pathname.split("/").at(-1);
-  const receiver = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const receiver = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,recordVideo});
   const recipient = await receiver.newPage();
   const response = await recipient.goto(receive);
   assert.equal(response.status(),200);
@@ -161,10 +239,11 @@ try {
   }
   await scene.locator('#stage[data-finale="complete"], #giftReplay:not([hidden])').first().waitFor({timeout:55000});
   log("Recipient opened all ornaments and finished");
-  proof.flow = "home → product → draft → photo → letters → preview → restored browser → magic link → second browser → recipient";
+  proof.flow = "home → product → draft → photo → letters → preview → restored browser → magic link → second browser"
+    + (paid ? " → mock checkout → publication → recipient" : " → test recipient");
   proof.tests = ["separate gift", "no consent defaults", "stale writes rejected", "offline then synchronized", "private photo", "email one-time", "recipient scope and finale"];
   await writeFile(out+"/functional-check.json",JSON.stringify(proof,null,2));
-  await writeFile(out+"/test-links.txt",["Тестовый email для локального входа: "+email,"Редактирование (после входа): "+edit,"Управление (после входа): "+manage,"Получатель (только локальный режим, до 7 дней): "+receive].join("\n"));
+  if (!paid) await writeFile(out+"/test-links.txt",["Тестовый email для локального входа: "+email,"Редактирование (после входа): "+edit,"Управление (после входа): "+manage,"Получатель (только локальный режим, до 7 дней): "+receive].join("\n"));
   const localMigration = await browser.newContext();
   const legacyPage = await localMigration.newPage();
   await legacyPage.goto(origin+"/podarki");
@@ -197,4 +276,9 @@ try {
   await catalog.waitForURL(origin+"/podarki");
   await hiddenDevTools(catalog);
   await catalog.screenshot({path:out+"/catalog-mobile.png",fullPage:true});
+  if (recordVideo) {
+    await receiver.close();
+    await second.close();
+    await buyer.close();
+  }
 } finally { await browser.close(); }

@@ -1,0 +1,127 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { getPostgresPool } from "@/lib/db/postgres";
+import { buildAdvertisingSnapshot } from "@/lib/advertising/attribution";
+import { revokePaymentOrder } from "@/lib/payments/admin";
+import { syncRobokassaRefund } from "@/lib/payments/repository";
+import { createPersonalGiftCheckout, confirmPersonalGiftPayment } from "./payments";
+import { getPersonalGiftTemplate } from "./registry";
+import {
+  createPersonalGift, findPersonalGift, findPersonalGiftRecipient, getPersonalGiftHandoff, personalGuestSecret,
+  publishPersonalGift, publishPersonalGiftTest, savePersonalGift
+} from "./repository";
+import { sendPersonalGiftEmail } from "./email";
+
+const mocks = vi.hoisted(() => ({ refundState: vi.fn(), sendEmail: vi.fn() }));
+vi.mock("@/lib/payments/robokassa", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/payments/robokassa")>(), getRobokassaRefundState: mocks.refundState
+}));
+vi.mock("@/lib/email/transport", () => ({
+  hasConfiguredEmailTransport: () => true, sendTransactionalEmail: mocks.sendEmail
+}));
+
+const database = process.env.SLOVESTO_LOCAL_GIFT_TEST_DATABASE;
+const selected = database ? new URL(database) : null;
+const stage = selected?.hostname === "127.0.0.1" && selected.pathname === "/slovesto_10_3";
+const product = getPersonalGiftTemplate("snow-globe", "v1")!;
+const buyer = `fixture-${randomUUID()}@example.test`;
+const merchant = randomUUID();
+const admin = randomUUID();
+const draft = { recipient: "Маша", sender: "Андрей", title: "Тепло зимы", theme: "dawn", main: null,
+  notes: [1, 2, 3].map((toy) => ({ toy, title: "", body: "Тестовое послание" })) };
+
+beforeAll(async () => {
+  if (!stage) return;
+  vi.stubEnv("NODE_ENV", "development");
+  vi.stubEnv("DATABASE_URL", database!);
+  vi.stubEnv("PERSONAL_GIFT_TOKEN_SECRET", "test-only-personal-gift-transaction-secret");
+  vi.stubEnv("SLOVESTO_GIFT_CHECKOUT", "1");
+  vi.stubEnv("SLOVESTO_GIFT_HANDOFF", "1");
+  vi.stubEnv("SLOVESTO_TEST_HANDOFF", "1");
+  vi.stubEnv("ROBOKASSA_MODE", "test");
+  vi.stubEnv("ROBOKASSA_TEST_PASSWORD_1", "fixture-password1");
+  vi.stubEnv("ROBOKASSA_TEST_PASSWORD_2", "fixture-password2");
+  await getPostgresPool().query(`INSERT INTO merchant_accounts
+    (id,provider,merchant_login,secret_reference,seller_full_name,seller_inn,seller_tax_status,status)
+    VALUES ($1,'ROBOKASSA',$2,'fixture','Test seller','000000000000','SELF_EMPLOYED','TEST')`, [merchant, merchant]);
+  await getPostgresPool().query(`INSERT INTO admin_users(id,email,password_hash,password_salt,role,created_at,updated_at)
+    VALUES ($1,$2,'test-only-no-login','test-only-no-login','admin',now(),now())`, [admin, buyer]);
+});
+
+afterAll(async () => {
+  if (!stage) return;
+  await getPostgresPool().end();
+  vi.unstubAllEnvs();
+});
+
+async function checkout() {
+  const creation = randomUUID();
+  const guest = personalGuestSecret(creation);
+  const gift = (await createPersonalGift(product, creation, guest, buyer, buildAdvertisingSnapshot()))!;
+  await savePersonalGift(product, gift.edit, buyer, undefined, 0, randomUUID(), draft, null, null);
+  const url = new URL(await createPersonalGiftCheckout({
+    giftId: gift.id, product, email: buyer, offerAccepted: true, privacyAccepted: true
+  }));
+  const payload = Object.fromEntries([...url.searchParams].filter(([key]) => key.startsWith("Shp_")));
+  const payment = { invoiceId: url.searchParams.get("InvId")!, merchantAccountId: payload.Shp_account,
+    outSum: "249.00", payload, mode: "test" as const };
+  return { gift, payment };
+}
+
+it.skipIf(!stage)("publishes atomically after confirmation, emails scoped links, and revokes after a verified refund", async () => {
+  const { gift, payment } = await checkout();
+  expect(await publishPersonalGift(gift.manage, buyer)).toBeNull();
+  expect(await findPersonalGift(gift.edit, "edit", "other@example.test")).toBeNull();
+  expect(await getPersonalGiftHandoff(gift.id, buyer)).toBeNull();
+  await expect(confirmPersonalGiftPayment({ ...payment, outSum: "249.001" })).rejects.toThrow();
+  const confirmed = await confirmPersonalGiftPayment(payment);
+  expect(confirmed.newlyPaid).toBe(true);
+  const publications = await Promise.all([publishPersonalGift(gift.manage, buyer), publishPersonalGift(gift.manage, buyer)]);
+  const token = publications[0]!;
+  expect(token).toMatch(/^[\w-]{43}$/);
+  expect(publications[1]).toBe(token);
+  expect(await getPersonalGiftHandoff(gift.id, buyer)).toEqual({ path: `/p/${token}`, canGenerateQr: true });
+  expect(await getPersonalGiftHandoff(gift.id, "other@example.test")).toBeNull();
+  expect(await savePersonalGift(product, gift.edit, buyer, undefined, 1, randomUUID(), draft, null, null)).toEqual({ locked: true });
+  expect(await sendPersonalGiftEmail(gift.id, "paid")).toBe("sent");
+  expect(await sendPersonalGiftEmail(gift.id, "paid", { retry: true })).toBe("limited");
+  const recipient = "recipient@example.test";
+  expect(await sendPersonalGiftEmail(gift.id, "recipient", { email: buyer, recipient })).toBe("sent");
+  expect(mocks.sendEmail.mock.lastCall?.[0]).toMatchObject({ to: recipient, text: expect.stringContaining(`/p/${token}`) });
+  expect(mocks.sendEmail.mock.lastCall?.[0].text).not.toContain(gift.manage);
+
+  const requestId = randomUUID();
+  await getPostgresPool().query(`INSERT INTO payment_refunds(id,order_id,provider_refund_id,amount,status)
+    VALUES ($1,$2,$3,24900,'PROCESSING')`, [randomUUID(), confirmed.orderId, requestId]);
+  mocks.refundState.mockResolvedValue({ requestId, amount: 248.99, label: "finished" });
+  await expect(syncRobokassaRefund(requestId)).rejects.toThrow();
+  expect(await findPersonalGiftRecipient(token)).not.toBeNull();
+  mocks.refundState.mockResolvedValue({ requestId, amount: 249, label: "finished" });
+  await expect(syncRobokassaRefund(requestId)).resolves.toBe("finished");
+  await expect(syncRobokassaRefund(requestId)).resolves.toBe("finished");
+  expect(await findPersonalGiftRecipient(token)).toBeNull();
+  expect(await getPersonalGiftHandoff(gift.id, buyer)).toBeNull();
+  expect(await publishPersonalGift(gift.manage, buyer)).toBeNull();
+  expect((await confirmPersonalGiftPayment(payment)).newlyPaid).toBe(false);
+  expect(await findPersonalGiftRecipient(token)).toBeNull();
+});
+
+it.skipIf(!stage)("closes expired, revoked and development-only publications", async () => {
+  const { gift, payment } = await checkout();
+  const privateTestLink = (await publishPersonalGiftTest(gift.manage, buyer))!;
+  expect(await findPersonalGiftRecipient(privateTestLink)).not.toBeNull();
+  vi.stubEnv("NODE_ENV", "production");
+  try { expect(await findPersonalGiftRecipient(privateTestLink)).toBeNull(); }
+  finally { vi.stubEnv("NODE_ENV", "development"); }
+  const { orderId } = await confirmPersonalGiftPayment(payment);
+  const token = (await publishPersonalGift(gift.manage, buyer))!;
+  const db = getPostgresPool();
+  await db.query("UPDATE personal_gift_publications SET expires_at=now()-interval '1 second' WHERE gift_id=$1 AND kind='PAID'", [gift.id]);
+  expect(await findPersonalGiftRecipient(token)).toBeNull();
+  await db.query("UPDATE personal_gift_publications SET expires_at=now()+interval '1 day' WHERE gift_id=$1 AND kind='PAID'", [gift.id]);
+  expect(await findPersonalGiftRecipient(token)).not.toBeNull();
+  await revokePaymentOrder({ orderId, adminEmail: buyer, reason: "OTHER", comment: "Локальная проверка" });
+  expect(await findPersonalGiftRecipient(token)).toBeNull();
+  expect(await getPersonalGiftHandoff(gift.id, buyer)).toBeNull();
+  expect(await publishPersonalGift(gift.manage, buyer)).toBeNull();
+});

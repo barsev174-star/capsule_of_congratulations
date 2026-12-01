@@ -4,7 +4,8 @@ export type PaymentOrderStatus = "CREATED" | "PAID" | "PARTIALLY_REFUNDED" | "RE
 
 export type PaymentOrder = {
   id: string;
-  cardId: string;
+  cardId: string | null;
+  personalGiftReference?: string | null;
   amount: number;
   currency: string;
   status: PaymentOrderStatus;

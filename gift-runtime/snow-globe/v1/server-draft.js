@@ -53,7 +53,7 @@ function payload(state) {
 }
 
 const localSnapshot = (result) => ({
-  id:result.id, revision:result.revision, manage:result.manage, expiresAt:result.expiresAt,
+  id:result.id, revision:result.revision, manage:result.manage, expiresAt:result.expiresAt, checkoutLabel:result.checkoutLabel,
   draft:settingsFromServer(result.draft), letters:lettersFromServer(result.draft),
   photo:result.photo, dirty:false
 });
@@ -78,7 +78,11 @@ export function createServerDraft(token, onStatus) {
           response = await fetch(endpoint,{method:'PUT',body,headers:{...auth(token),...(contentType ? {'Content-Type':contentType} : {})},
             cache:'no-store',referrerPolicy:'no-referrer'});
         } catch { throw offline(); }
-        if (response.status === 409) { conflict=true; throw new Error(staleMessage); }
+        if (response.status === 409) {
+          conflict = true;
+          const result = await response.json().catch(() => ({}));
+          throw new Error(result.error || staleMessage);
+        }
         if (!response.ok) {
           const message = (await response.json().catch(()=>({}))).error;
           throw new Error(message || 'Сервер пока не подтвердил сохранение. Черновик остался в браузере.');
@@ -89,7 +93,7 @@ export function createServerDraft(token, onStatus) {
         }
         const dirty = current.draft !== previous.draft || current.letters !== previous.letters || current.photo?.blob !== previous.photo?.blob
           || current.photo?.crop !== previous.photo?.crop;
-        current = {...current,revision:result.revision,expiresAt:result.expiresAt,dirty};
+        current = {...current,revision:result.revision,expiresAt:result.expiresAt,checkoutLabel:result.checkoutLabel,dirty};
         await cache(current);
       }
     })().finally(()=>{sending=undefined;});
@@ -150,7 +154,7 @@ export function createServerDraft(token, onStatus) {
       throw error;
     }
     if (stored?.dirty) {
-      current = stored;
+      current = {...stored,manage:remote.manage,checkoutLabel:remote.checkoutLabel};
       if (remote.revision > current.revision + 1) conflict = true;
       flush().then(()=>onStatus('✓ Черновик сохранён на сервере','saved'), error=>onStatus(error.message,'error'));
     } else {

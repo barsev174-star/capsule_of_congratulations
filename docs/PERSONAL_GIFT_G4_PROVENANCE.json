@@ -1,0 +1,256 @@
+{
+  "library": "Versilian Community Sample Library",
+  "revision": "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e",
+  "license": "CC0-1.0",
+  "scoreSha256": "96d709b25a92f9cbf1485734fc17f934b3480c4ce1aa9b56f76f46eeae5a1304",
+  "levels": {
+    "G4/main_ready": {
+      "referenceLUFS": -24.4,
+      "lufs": -24.4,
+      "truePeak": -15.4,
+      "seconds": 1.46,
+      "pcmFrames": 64386
+    },
+    "G4/main_open": {
+      "referenceLUFS": -21.5,
+      "lufs": -21.5,
+      "truePeak": -9.6,
+      "seconds": 2.65,
+      "pcmFrames": 116865
+    },
+    "G4/shake": {
+      "referenceLUFS": -23.9,
+      "lufs": -23.9,
+      "truePeak": -9.2,
+      "seconds": 2.3,
+      "pcmFrames": 101430
+    },
+    "G4/finale_long": {
+      "referenceLUFS": -22.5,
+      "lufs": -22.5,
+      "truePeak": -5.5,
+      "seconds": 24.75,
+      "pcmFrames": 1091475
+    }
+  },
+  "sourceFiles": [
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_A3.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_A3.wav",
+      "sha256": "a00ae1a2b2a78c154b067a9709afc1ce2d3be9f08d9f4ad3c9c869a7db80eb75",
+      "gitBlob": "77f7bc50e751c377f8e3db7c88c14861395d1288"
+    },
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_A4.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_A4.wav",
+      "sha256": "4b558995c108f7f1dcede12c7e0444caa2658205fea34a314abf485dc6b7e710",
+      "gitBlob": "bbc718ed37a516d761b10c4ededd14243b2ba64f"
+    },
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_A5.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_A5.wav",
+      "sha256": "87ef3cb2e7f234b56ca70ff323e2714bccd80d771fc6ac02dfef3405c217085c",
+      "gitBlob": "b539c687d7f6055868ea1e3b4bac868a8ed18e21"
+    },
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_B3.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_B3.wav",
+      "sha256": "bec1685c18d279b6829a0acecb4ee95d4828ecb5d7ec5ea03cf6f5d7b8b13c35",
+      "gitBlob": "8aea3ed9ab45ef2dcc9e9b9b937f9a41b868be9f"
+    },
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_B4.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_B4.wav",
+      "sha256": "9be1fd57c478cbf2e53cda0b156b4baa1d38b997d7fd5946816667967e4ea672",
+      "gitBlob": "3fd5aa87aaf02a63f2f85b9e5ccb227e930c07c2"
+    },
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_C#5.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_C%235.wav",
+      "sha256": "8a4b127b8420c276d8935495d13b4e493c3eaa8f8aaef75bbc4f74d6437160f2",
+      "gitBlob": "e49d0ae70c0419e9e7dfa1a6ae94acd2731b4291"
+    },
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_D#5.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_D%235.wav",
+      "sha256": "445e2bb1cbc1f4b60190b3d5539ff4d438e823ca33ae1f328201cc985a9652ee",
+      "gitBlob": "a2ac30fb62e8cbac2c13c45b57e4e9b491acda2d"
+    },
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_F5.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_F5.wav",
+      "sha256": "c5305eb820902b66b0a55768733956ff21d98692810d6e2cec24d68879ef5fcd",
+      "gitBlob": "48078281fd0dd839c18f0eaec19f90fb97223a35"
+    },
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_G3.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_G3.wav",
+      "sha256": "ad3b8eddf0de3a09fb584915222ac8da91fa229680b0e4285e62f9974746da86",
+      "gitBlob": "052f794b0fbfa4c51db9f743a01c280ac6c95c1f"
+    },
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_G4.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_G4.wav",
+      "sha256": "dcb4ac3f0a810b4b7eb860596203764c10dd3fc9b3cb334f611029f908bf4842",
+      "gitBlob": "28baf29b6bbab493bee7547d979a76207ea474f5"
+    },
+    {
+      "path": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_G5.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Chordophones/Zithers/Upright%20Piano%2C%20Knight/Sustains/Player_vl1_rr1_G5.wav",
+      "sha256": "959e5ac5f9de2da5671b044455bd045d5a3c034b035c4661b685f37756c5766c",
+      "gitBlob": "30932df47712978c98cc642cc4fa4769c3e9a727"
+    },
+    {
+      "path": "Idiophones/Struck Idiophones/Hand Chimes/sus_A#5_r01_main.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hand%20Chimes/sus_A%235_r01_main.wav",
+      "sha256": "3713c13b8c17f63d482ec9f997aba7f61175cb9e884afe5a6c14beb93a42fb25",
+      "gitBlob": "5d02b7ffc25a18cb8fd4dd9c477b033955fa781d"
+    },
+    {
+      "path": "Idiophones/Struck Idiophones/Hand Chimes/sus_C5_r01_main.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hand%20Chimes/sus_C5_r01_main.wav",
+      "sha256": "836f13d448c9d6d685da634368615c2f7c03b6fb5b99ac93627e1fbb40368e58",
+      "gitBlob": "b203410a0a37a8f5207d779ef5ba238a59e858d2"
+    },
+    {
+      "path": "Idiophones/Struck Idiophones/Hand Chimes/sus_C6_r01_main.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hand%20Chimes/sus_C6_r01_main.wav",
+      "sha256": "202a0c95519668c7afb72835c5fd3a9a80805ba3cc9ea8bfc2f40a48d05b0283",
+      "gitBlob": "4d54ada6393dddcf0febfc90b39132ade68ea2f7"
+    },
+    {
+      "path": "Idiophones/Struck Idiophones/Hand Chimes/sus_D5_r01_main.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hand%20Chimes/sus_D5_r01_main.wav",
+      "sha256": "d3c2f3b6bd954993f6a45db8860c4a37d0c3468770d775c743bd10842191e486",
+      "gitBlob": "f9b550abb2112d96b4a1e980ce85221a5f759b05"
+    },
+    {
+      "path": "Idiophones/Struck Idiophones/Hand Chimes/sus_E5_r01_main.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hand%20Chimes/sus_E5_r01_main.wav",
+      "sha256": "2da4e4cbad54362ab0363f5cd54f447cbf86ae7f7130ad0a38fc9e98a8e9fe37",
+      "gitBlob": "67b7cf3d421a1016b2da1b5759c36b4a0026860b"
+    },
+    {
+      "path": "Idiophones/Struck Idiophones/Hand Chimes/sus_F#5_r01_main.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Hand%20Chimes/sus_F%235_r01_main.wav",
+      "sha256": "7bf55316322d46c635be1b1180e0bc8a4988b26e4ebc5cff2d326ecd46b82302",
+      "gitBlob": "17f05c44c988aaf2db321427fb81c53cc58212de"
+    },
+    {
+      "path": "Idiophones/Struck Idiophones/Sleigh Bells/Sleighbells_Hit_rr1_Mid.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Sleigh%20Bells/Sleighbells_Hit_rr1_Mid.wav",
+      "sha256": "cc424c298ac98a783ebf37ce6f2152a19b227ff89c5c20bc2462ddc8261fefc5",
+      "gitBlob": "205c71fd44f04877c09f8dff4f7d2ec080380891"
+    },
+    {
+      "path": "Idiophones/Struck Idiophones/Sleigh Bells/Sleighbells_Hit_rr2_Mid.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VCSL/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/Idiophones/Struck%20Idiophones/Sleigh%20Bells/Sleighbells_Hit_rr2_Mid.wav",
+      "sha256": "e28bd0095861e6ff3ddf353bb06228eccabd7feae6eebc3a9b52acd36c146617",
+      "gitBlob": "d1ba80da4166150cf77d1a84062fbe2238fd4aa4"
+    }
+  ],
+  "noteMapping": [
+    {
+      "targetMidi": 79,
+      "fileMidi": 78,
+      "soundingMidi": 90,
+      "source": "Idiophones/Struck Idiophones/Hand Chimes/sus_F#5_r01_main.wav"
+    },
+    {
+      "targetMidi": 81,
+      "fileMidi": 82,
+      "soundingMidi": 94,
+      "source": "Idiophones/Struck Idiophones/Hand Chimes/sus_A#5_r01_main.wav"
+    },
+    {
+      "targetMidi": 84,
+      "fileMidi": 84,
+      "soundingMidi": 96,
+      "source": "Idiophones/Struck Idiophones/Hand Chimes/sus_C6_r01_main.wav"
+    },
+    {
+      "targetMidi": 72,
+      "fileMidi": 72,
+      "soundingMidi": 84,
+      "source": "Idiophones/Struck Idiophones/Hand Chimes/sus_C5_r01_main.wav"
+    },
+    {
+      "targetMidi": 76,
+      "fileMidi": 76,
+      "soundingMidi": 88,
+      "source": "Idiophones/Struck Idiophones/Hand Chimes/sus_E5_r01_main.wav"
+    },
+    {
+      "targetMidi": 74,
+      "fileMidi": 74,
+      "soundingMidi": 86,
+      "source": "Idiophones/Struck Idiophones/Hand Chimes/sus_D5_r01_main.wav"
+    },
+    {
+      "targetMidi": 60,
+      "fileMidi": 59,
+      "soundingMidi": 59,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_B3.wav"
+    },
+    {
+      "targetMidi": 67,
+      "fileMidi": 67,
+      "soundingMidi": 67,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_G4.wav"
+    },
+    {
+      "targetMidi": 76,
+      "fileMidi": 75,
+      "soundingMidi": 75,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_D#5.wav"
+    },
+    {
+      "targetMidi": 79,
+      "fileMidi": 79,
+      "soundingMidi": 79,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_G5.wav"
+    },
+    {
+      "targetMidi": 72,
+      "fileMidi": 71,
+      "soundingMidi": 71,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_B4.wav"
+    },
+    {
+      "targetMidi": 74,
+      "fileMidi": 73,
+      "soundingMidi": 73,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_C#5.wav"
+    },
+    {
+      "targetMidi": 57,
+      "fileMidi": 57,
+      "soundingMidi": 57,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_A3.wav"
+    },
+    {
+      "targetMidi": 69,
+      "fileMidi": 69,
+      "soundingMidi": 69,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_A4.wav"
+    },
+    {
+      "targetMidi": 81,
+      "fileMidi": 81,
+      "soundingMidi": 81,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_A5.wav"
+    },
+    {
+      "targetMidi": 55,
+      "fileMidi": 55,
+      "soundingMidi": 55,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_G3.wav"
+    },
+    {
+      "targetMidi": 77,
+      "fileMidi": 77,
+      "soundingMidi": 77,
+      "source": "Chordophones/Zithers/Upright Piano, Knight/Sustains/Player_vl1_rr1_F5.wav"
+    }
+  ]
+}

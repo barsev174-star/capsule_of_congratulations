@@ -25,7 +25,7 @@ export function GiftSite({ product, children }: Readonly<{ product?: Product; ch
       { href: "/", label: "Коллективные открытки" },
       { href: "#catalog", label: "Личные подарки" }
     ],
-    action: { href: "/", label: "Коллективные открытки" }
+    action: { href: "/account", label: "Мои подарки" }
   };
   return (
     <div className={styles.site}>

@@ -36,7 +36,7 @@ const products: readonly PersonalGiftProduct[] = [
     templateVersion: "v1",
     priceKopecks: 24_900,
     availability: "local-preview",
-    releaseAssets: { marketing: false, runtime: false },
+    releaseAssets: { marketing: true, runtime: false },
     marketing: snowGlobeMarketing,
     runtime: { editor: "editor.html", scene: "scene.html" },
     validateDraft: isSnowGlobeDraft,
@@ -45,6 +45,9 @@ const products: readonly PersonalGiftProduct[] = [
 ];
 
 export const personalGiftRetention = { unpaidDaysSinceModification: 90, paidMonthsSincePayment: 12 } as const;
+export const formatPersonalGiftPrice = (product: PersonalGiftProduct) => new Intl.NumberFormat("ru-RU", {
+  style: "currency", currency: "RUB", maximumFractionDigits: 2, minimumFractionDigits: 0
+}).format(product.priceKopecks / 100);
 
 export const isPersonalGiftPreviewEnabled = () =>
   process.env.NODE_ENV === "development" || (process.env.NODE_ENV === "test" && process.env.SLOVESTO_LOCAL_GIFT_PREVIEW === "1");
@@ -87,8 +90,15 @@ export const personalGiftPaths = {
 export const getPersonalGiftActions = (product: PersonalGiftProduct) => ({
   demo: personalGiftDemoEnabled(product) ? personalGiftPaths.demo(product.slug) : null,
   create: product.availability === "demo" || !personalGiftCreateEnabled(product) ? null : personalGiftPaths.create(product.slug),
-  salesOpen: product.availability === "on-sale" && process.env.SLOVESTO_GIFT_CHECKOUT === "1"
+  salesOpen: personalGiftCheckoutEnabled(product)
 });
 
+const isCommercialPersonalGift = (product: PersonalGiftProduct) =>
+  product.availability === "on-sale" && process.env.ROBOKASSA_MODE === "live"
+  || process.env.NODE_ENV === "development" && process.env.ROBOKASSA_MODE === "test";
+
+export const personalGiftCheckoutEnabled = (product: PersonalGiftProduct) =>
+  personalGiftCreateEnabled(product) && isCommercialPersonalGift(product) && process.env.SLOVESTO_GIFT_CHECKOUT === "1";
+
 export const personalGiftCommercialHandoffEnabled = (product: PersonalGiftProduct) =>
-  product.availability === "on-sale" && process.env.SLOVESTO_GIFT_HANDOFF === "1";
+  personalGiftRuntimeEnabled(product) && isCommercialPersonalGift(product) && process.env.SLOVESTO_GIFT_HANDOFF === "1";

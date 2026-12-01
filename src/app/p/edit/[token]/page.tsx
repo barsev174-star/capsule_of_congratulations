@@ -1,15 +1,19 @@
-import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import { GiftEditor } from "@/app/podarki/gift-site";
 import { getOrganizerSession } from "@/lib/organizer/session";
-import { getPersonalGiftTemplate, personalGiftCreateEnabled } from "@/lib/personal-gifts/registry";
-import { findPersonalGift, personalGiftServerEnabled } from "@/lib/personal-gifts/repository";
+import { getPersonalGiftTemplate, personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
+import { findPersonalGift, giftGuestCookie, giftLinks, personalGiftServerEnabled } from "@/lib/personal-gifts/repository";
 
 export default async function EditGift({ params }: { params: Promise<{ token: string }> }) {
   if (!personalGiftServerEnabled() || !personalGiftCreateEnabled()) notFound();
   const { token } = await params;
-  const session = await getOrganizerSession();
-  const gift = await findPersonalGift(token, "edit", session?.email);
+  const [session, jar] = await Promise.all([getOrganizerSession(), cookies()]);
+  const gift = await findPersonalGift(token, "edit", session?.email, jar.get(giftGuestCookie)?.value);
   const product = gift && getPersonalGiftTemplate(gift.product_type, gift.template_version);
-  if (!product) notFound();
+  if (!gift || !product || !personalGiftCreateEnabled(product)) notFound();
+  if (gift.publication_status === "PUBLISHED" || !["UNPAID", "PAID"].includes(gift.payment_status)) {
+    redirect(personalGiftPaths.manage(giftLinks(gift.id).manage));
+  }
   return <GiftEditor product={product} server={token} />;
 }
