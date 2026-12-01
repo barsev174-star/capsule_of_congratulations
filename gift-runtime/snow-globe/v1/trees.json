@@ -1,0 +1,10 @@
+{
+  "selected": "spruce-h35-mobile",
+  "trees": [
+    {
+      "id": "spruce-h35-mobile",
+      "label": "H3.5 · для браузера",
+      "path": "assets/spruce-h35-mobile.glb"
+    }
+  ]
+}

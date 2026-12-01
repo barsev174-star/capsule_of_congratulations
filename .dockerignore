@@ -6,6 +6,7 @@ node_modules
 coverage
 screenshots
 template-assets/
+tmp/
 data/*.json
 data/public-share-media
 public/uploads

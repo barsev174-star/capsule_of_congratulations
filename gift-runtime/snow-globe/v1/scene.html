@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Локальный визуальный прототип снежного шара Slovesto">
+  <title>Снежный шар · Slovesto</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./gift.css">
+  <link rel="stylesheet" href="./audio.css">
+  <script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+  <link rel="stylesheet" href="./gift-loading.css">
+  <script type="module" src="./scene-entry.js"></script>
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <p class="brand">slovesto<span>.</span></p>
+      <div class="presentation">
+        <h1>Снежный шар</h1>
+        <select id="artLook" aria-label="Фон сцены" aria-controls="stage">
+          <option value="c" selected>Уютный вечер</option>
+          <option value="b">Зимний рассвет</option>
+        </select>
+      </div>
+    </header>
+    <header class="gift-heading" id="giftHeading" hidden>
+      <p id="giftRecipient"></p>
+      <h1 id="giftTitle"></h1>
+      <p id="giftSender"></p>
+    </header>
+    <section class="stage" id="stage" data-gift-state="loading" aria-label="Снежный шар в трёх измерениях" aria-busy="true">
+      <div class="backdrop" aria-hidden="true"></div>
+      <div class="viewport" id="viewport" inert></div>
+      <div id="sceneThemes" class="scene-themes" role="group" aria-label="Фон сцены" hidden>
+        <button type="button" data-look="c" aria-controls="viewport" aria-pressed="true"><span aria-hidden="true">☾</span>Уютный вечер</button>
+        <button type="button" data-look="b" aria-controls="viewport" aria-pressed="false"><span aria-hidden="true">☀︎</span>Зимний рассвет</button>
+      </div>
+      <button id="toggleSound" class="sound-toggle stage-sound" type="button" aria-label="Звук" aria-pressed="true" hidden></button>
+      <p class="status" id="status" role="status" hidden></p>
+      <div id="giftLoading" class="gift-loading">
+        <span class="gift-loading-spinner" aria-hidden="true"></span>
+        <p role="status">Загружаем снежный шар…</p>
+        <button type="button" hidden>Повторить загрузку</button>
+      </div>
+      <nav class="gift-keyboard" id="giftKeyboard" aria-label="Послания в шаре" hidden></nav>
+    </section>
+    <section class="gift-progress" id="giftProgressPanel" hidden>
+      <div id="giftSteps" class="gift-steps" role="group" aria-label="Послания в ёлочных игрушках"></div>
+      <button id="giftNext" class="gift-next" type="button" hidden><span class="progress-gift" aria-hidden="true"></span><span>Открыть главный подарок</span></button>
+      <p id="giftProgress" role="status"></p>
+      <p id="giftHint" aria-live="polite">Коснись мерцающей игрушки — в ней спрятано послание для тебя</p>
+    </section>
+    <footer class="toolbar">
+      <p class="gesture" id="gesture">Потяните, чтобы повернуть шар</p>
+      <button class="secondary-button finale-toggle" id="finaleToggle" type="button" aria-controls="stage" aria-pressed="false" disabled>Преображение</button>
+      <div class="finale-actions">
+        <button class="gift-control" id="giftReplay" type="button" hidden>Повторить финал</button>
+        <button class="gift-control" id="giftShake" type="button" hidden>Встряхнуть шар</button>
+      </div>
+      <div class="view-actions">
+        <button class="view-button" id="shot" type="button" aria-controls="stage">Общий план</button>
+        <button class="gift-control" id="openPhoto" type="button" hidden>Открыть фото</button>
+      </div>
+      <button class="gift-control gift-restart" id="giftRestart" type="button" hidden>Пройти заново</button>
+      <details class="checks" id="checks">
+        <summary>Проверки</summary>
+        <div class="panel">
+          <div class="check-toggle finale-tools">
+            <button id="playFinale" type="button" class="secondary-button" disabled>Запустить</button>
+            <button id="replayFinale" type="button" class="secondary-button" disabled>Повторить</button>
+            <button id="resetFinale" type="button" class="secondary-button">Сбросить</button>
+          </div>
+          <output id="finaleStatus" class="finale-status" aria-live="off">Обычный вид</output>
+          <label for="letterLayout">Положение письма</label>
+          <select id="letterLayout"><option value="c">C · Плавающее</option><option value="a">A · По центру</option><option value="b">B · Внизу</option></select>
+          <label for="lidMode">Крышка после письма</label>
+          <select id="lidMode"><option value="close">Опустить</option><option value="stay">Оставить приподнятой</option></select>
+          <label for="renderQuality">Графика</label>
+          <select id="renderQuality">
+            <option value="auto">Сбалансированное · адаптивно</option>
+            <option value="legacy">Прежнее разрешение</option>
+            <option value="balanced">Сбалансированное · фиксированное</option>
+            <option value="sharp">Повышенная чёткость</option>
+            <option value="eco">Экономно · 30 FPS</option>
+          </select>
+          <label for="motionMode">Анимации</label>
+          <select id="motionMode"><option value="gentle">Полные</option><option value="still">Щадящий режим для проверки</option></select>
+          <button class="secondary-button check-toggle" id="resetAngle" type="button">Вернуть исходный угол</button>
+          <label for="frameSize">Высота рамки</label>
+          <select id="frameSize"><option value="0.85">85%</option><option value="1">100%</option><option value="1.15" selected>115%</option></select>
+          <label for="photo">Изображение</label>
+          <select id="photo"><option value="winter">Зимние сумерки</option><option value="portrait">Синтетический портрет</option></select>
+          <label for="baseFinish">Основание</label>
+          <select id="baseFinish"><option value="a">A · Синяя эмаль</option><option value="b">B · Тёмное дерево</option></select>
+          <label for="plaque">Табличка</label>
+          <select id="plaque"><option value="0">Тихая зима</option><option value="1">Почему я тебя люблю</option><option value="2">За что я тебя ценю</option><option value="3">С Новым годом, любимая!</option></select>
+          <label for="ornamentState">Состояние игрушек</label>
+          <select id="ornamentState"><option value="decorative">Декоративные</option><option value="unread">Послание не открыто</option><option value="opened">Послание открыто</option><option value="" disabled hidden>Разные состояния</option></select>
+          <label for="ornamentTarget">Применить к</label>
+          <select id="ornamentTarget">
+            <option value="0">Всем игрушкам</option>
+            <option value="1">Полярная звезда</option>
+            <option value="2">Хрустальная снежинка</option>
+            <option value="3">Зимний домик</option>
+            <option value="4">Лесной оленёнок</option>
+            <option value="5">Лунный свет</option>
+            <option value="6">Золотая шишка</option>
+            <option value="7">Золотой колокольчик</option>
+          </select>
+          <label for="topperStyle">Верхушка</label>
+          <select id="topperStyle"><option value="a">Хрустальная звезда</option><option value="b">Ажурная звезда</option></select>
+          <label for="starLight">Яркость звезды</label>
+          <input type="range" id="starLight" min="0" max="100" value="100" step="1">
+          <label for="tree">Ель</label><select id="tree"><option value="scaffold">Временная ель</option></select>
+          <label for="glass">Стекло</label>
+          <select id="glass">
+            <option value="hybrid">Френель и блики</option>
+            <option value="fresnel">Френель</option>
+            <option value="reflection">Материал с отражениями</option>
+            <option value="none">Купол скрыт</option>
+          </select>
+          <label class="check-toggle"><input type="checkbox" id="transparency"> Тест вложенной прозрачности</label>
+          <label class="check-toggle"><input type="checkbox" id="lighting"> Финальное свечение</label>
+          <label class="check-toggle"><input type="checkbox" id="lanternLight" checked> Свет фонаря</label>
+          <label class="check-toggle"><input type="checkbox" id="flurry"> Лёгкий снег</label>
+          <output id="hit" role="status" hidden></output>
+          <dl class="metrics" aria-label="Графические измерения">
+            <div><dt>FPS</dt><dd id="fps">—</dd></div><div><dt>Кадр</dt><dd id="frame">—</dd></div>
+            <div><dt>Треугольники</dt><dd id="triangles">—</dd></div><div><dt>Draw calls</dt><dd id="calls">—</dd></div>
+            <div><dt>Файл ели</dt><dd id="bytes">—</dd></div><div><dt>Загрузка ели</dt><dd id="load">—</dd></div>
+            <div><dt>Разрешение</dt><dd id="renderScale">—</dd></div>
+          </dl>
+        </div>
+      </details>
+      <button class="secondary-button" id="recordCamera" type="button" hidden>Записать камеру</button>
+    </footer>
+    <details class="audio-tools" id="audioTools" hidden>
+      <summary>Звуковое оформление</summary>
+      <div class="audio-settings">
+        <label>Игрушки <select id="ornamentSounds"></select></label>
+        <label>Главный подарок <select id="mainSounds"></select></label>
+        <label>Финальная композиция <select id="finaleSounds"></select></label>
+        <label id="soundLengthRow">Длительность финала <select id="soundLength"><option value="long">Продолжительная · 25 с</option><option value="short">Короткая · 11 с</option></select></label>
+        <label id="soundJingleRow" class="audio-check" hidden><input id="soundJingle" type="checkbox" checked> Бубенцы при подъёме снега</label>
+        <a href="./listen.html">Страница прослушивания</a>
+      </div>
+    </details>
+    <section id="demoDetails" class="gift-demo" aria-label="Персонализация подарка" hidden>
+      <p>В своём подарке ты выбираешь имена, подпись и тексты посланий. В рамку можно поставить своё фото. Без фото в ней будет зимний пейзаж.</p>
+      <div class="demo-actions">
+        <button class="gift-control" id="demoSwap" type="button">Показать зимний пейзаж</button>
+        <button class="gift-control" id="demoChoose" type="button">Примерить своё фото</button>
+        <input id="demoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+      </div>
+      <p id="demoStatus" role="status" hidden></p>
+    </section>
+    <p class="gift-brand" id="giftBrand" hidden>slovesto<span>.</span></p>
+  </main>
+  <dialog class="gift-dialog" id="giftLetter" aria-labelledby="letterTitle">
+    <span class="flight-seal" aria-hidden="true">✦</span>
+    <div class="letter-top"><button id="letterSound" class="sound-toggle letter-sound" type="button" aria-label="Звук" aria-pressed="true" hidden></button><span class="letter-flourish" aria-hidden="true">✦</span><button class="gift-close" id="closeLetter" type="button" autofocus aria-label="Закрыть письмо">×</button></div>
+    <div class="letter-scroll" id="letterScroll" tabindex="0">
+      <p class="letter-address" id="letterAddress"></p>
+      <h2 id="letterTitle"></h2>
+      <div class="letter-text" id="letterText"></div>
+      <p class="letter-signature" id="letterSignature"></p>
+    </div>
+    <div class="letter-actions"><button class="gift-control" id="letterContinue" type="button">Вернуться к шару</button></div>
+  </dialog>
+  <dialog class="gift-dialog restart-dialog" id="restartDialog" aria-labelledby="restartTitle">
+    <div><h2 id="restartTitle">Пережить всё заново?</h2><p>Прочитанные послания этого подарка снова будут закрыты.</p></div>
+    <div class="restart-actions"><button class="gift-control" id="cancelRestart" type="button" autofocus>Продолжить прохождение</button><button class="gift-control" id="confirmRestart" type="button">Начать заново</button></div>
+  </dialog>
+  <dialog class="gift-dialog photo-dialog" id="giftPhotoDialog" aria-labelledby="giftPhotoTitle">
+    <div class="photo-top"><h2 id="giftPhotoTitle">Фотография</h2><button class="gift-close" id="closePhoto" type="button" aria-label="Закрыть фотографию">×</button></div>
+    <img id="giftPhotoImage" alt="">
+  </dialog>
+  <template id="soundIcons">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M11 5L6 9H3v6h3l5 4V5Z"/>
+      <path class="sound-on" d="M15 9a4 4 0 0 1 0 6m2.8-8.8a8 8 0 0 1 0 11.6"/>
+      <path class="sound-off" d="m15 10 5 5m0-5-5 5"/>
+    </svg>
+  </template>
+</body>
+</html>

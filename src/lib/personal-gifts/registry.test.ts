@@ -1,0 +1,37 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  getPersonalGiftActions, getPersonalGiftProduct, personalGiftPaths, personalGiftRetention
+} from "./registry";
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe("personal gift preview", () => {
+  it("only exposes the snow globe locally and keeps sales closed", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "");
+    expect(getPersonalGiftProduct("snezhnyy-shar")).toBeUndefined();
+    vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "1");
+    const product = getPersonalGiftProduct("snezhnyy-shar")!;
+    expect(getPersonalGiftProduct("zvezdnoe-nebo")).toBeUndefined();
+    expect(product.priceKopecks).toBe(24900);
+    expect(getPersonalGiftActions(product)).toEqual({
+      create: "/podarki/snezhnyy-shar/create",
+      demo: "/podarki/snezhnyy-shar/demo",
+      salesOpen: false
+    });
+    expect(personalGiftRetention).toEqual({ unpaidDaysSinceModification: 90, paidMonthsSincePayment: 12 });
+    expect(personalGiftPaths.recipient("sample/token")).toBe("/p/sample%2Ftoken");
+  });
+
+  it("validates the draft independently of photo and checks readiness", () => {
+    vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "1");
+    const product = getPersonalGiftProduct("snezhnyy-shar")!;
+    const draft = { recipient: "Маша", sender: "Андрей", title: "Тепло этой зимы", theme: "evening", main: null };
+    const note = { toy: 1, title: "", body: "Первое письмо" };
+    expect(product.validateDraft({ ...draft, notes: [note] })).toBe(true);
+    expect(product.isReady({ ...draft, notes: [note] })).toBe(false);
+    expect(product.isReady({ ...draft, notes: [note, { ...note, toy: 2 }, { ...note, toy: 3 }] })).toBe(true);
+    expect(product.validateDraft({ ...draft, notes: [note, note] })).toBe(false);
+    expect(product.validateDraft({ ...draft, notes: [{ ...note, body: "я".repeat(501) }] })).toBe(false);
+  });
+});

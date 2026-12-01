@@ -1,0 +1,107 @@
+.sound-toggle:not([hidden]) {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background-color .16s ease, scale .16s ease;
+}
+.letter-sound { inset: 6px auto auto 6px; color: #5f6368; background: transparent; }
+.sound-toggle:hover { background: #f7f8fa; }
+.sound-toggle:active { scale: .96; }
+.sound-toggle:focus-visible, .audio-tools :focus-visible, .listen-page :focus-visible {
+  outline: 2px solid #e9652f;
+  outline-offset: 2px;
+}
+.sound-toggle svg { overflow: visible; }
+.sound-on, .sound-off {
+  transform-origin: 17px 12px;
+  transition: opacity .18s ease, scale .18s cubic-bezier(.2,0,0,1);
+}
+.sound-toggle[aria-pressed="false"] .sound-on, .sound-toggle[aria-pressed="true"] .sound-off {
+  opacity: 0;
+  scale: .25;
+}
+.audio-tools {
+  max-width: 38rem;
+  padding: 0 14px;
+  margin: 12px auto;
+  border-radius: 12px;
+  background: #f7f8fa;
+  color: #202124;
+  color-scheme: light;
+  font: 500 .86rem/1.4 system-ui, sans-serif;
+}
+.audio-tools summary { min-height: 44px; padding-block: 12px; cursor: pointer; }
+.audio-settings { display: grid; gap: 10px; padding-bottom: 12px; }
+.audio-settings label { display: grid; gap: 4px; }
+.audio-settings [hidden], .listen-page [hidden] { display: none; }
+.audio-check:not([hidden]) { display: flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; }
+.audio-check input { accent-color: #e9652f; }
+.audio-settings a, .listen-page a { color: #202124; text-decoration-color: #e9652f; text-underline-offset: .18em; }
+.audio-settings select, .listen-page select {
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid #c7c9ce;
+  border-radius: 9px;
+  color: #202124;
+  background: #fff;
+  font: inherit;
+}
+.listen-page {
+  margin: 0;
+  min-width: 0;
+  min-height: 100svh;
+  background: #f7f8fa;
+  color: #202124;
+  font: 400 1rem/1.5 system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.listen-shell { width: min(calc(100% - 32px), 46rem); margin: 0 auto; padding: clamp(24px, 5vw, 58px) 0; }
+.listen-shell h1 { font-size: clamp(1.75rem, 5vw, 2.6rem); margin: 12px 0 20px; text-wrap: balance; }
+.listen-shell h2 { margin: 0 0 11px; font-size: 1.05rem; }
+.listen-settings, .listen-section {
+  padding: 15px;
+  margin-bottom: 12px;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 2px 12px #00000008, 0 8px 24px #00000006;
+}
+.listen-settings { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+.listen-settings label, .listen-ornaments { display: grid; gap: 3px; min-width: 0; }
+.listen-ornaments { margin-bottom: 12px; }
+.listen-settings input { width: 100%; margin: 0; accent-color: #e9652f; min-height: 44px; }
+.listen-settings .audio-check input { width: auto; min-height: auto; }
+.listen-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 8px; }
+.listen-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.listen-page button {
+  min-height: 44px;
+  padding: 6px 10px;
+  text-align: left;
+  border: 1px solid #dddfe3;
+  border-radius: 9px;
+  background: #fff;
+  color: #202124;
+  font: 550 .88rem/1.3 system-ui, sans-serif;
+  cursor: pointer;
+  transition: background-color .16s ease, scale .16s ease;
+}
+.listen-page button:hover { background: #f7f8fa; }
+.listen-page button:active { scale: .96; }
+.listen-page button.listen-primary { background: #e9652f; border-color: #e9652f; color: #202124; }
+.listen-page button.listen-primary:hover { background: #df5f2e; }
+.listen-page button.listen-primary:active { background: #c7532a; }
+.listen-content { margin: 0; }
+.listen-content ul { padding-left: 20px; }
+.listen-content a { display: inline-block; padding-block: 8px; }
+@media (max-width: 450px) {
+  .listen-settings { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sound-on, .sound-off, .sound-toggle, .listen-page button { transition: none; }
+}

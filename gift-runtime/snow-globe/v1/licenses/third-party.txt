@@ -1,0 +1,26 @@
+Three.js r187
+Copyright © 2010–2026 three.js authors. MIT. See three.txt.
+
+meshoptimizer 1.1 decoder
+Copyright © 2016–2026 Arseny Kapoulkine. MIT. See meshoptimizer.txt.
+
+Basis Universal
+Copyright © 2016–2026 Binomial LLC. Apache License 2.0. See apache-2.0.txt.
+https://github.com/BinomialLLC/basis_universal/wiki/NOTICE
+
+KTX-Parse and zstddec
+MIT wrapper libraries distributed by Three.js. See ktx-parse.txt for the copyright
+and MIT terms shared by both wrappers.
+https://github.com/donmccurdy/KTX-Parse
+https://github.com/donmccurdy/zstddec-wasm
+
+Zstandard
+Bundled in the zstddec WASM module. BSD 3-Clause. See zstandard.txt.
+https://github.com/donmccurdy/zstddec-wasm/blob/main/LICENSE
+
+Lora Bold
+SIL Open Font License 1.1. See lora.txt.
+
+TimGM6mb
+The local G audio clips contain rendered samples. See TimGM6mb.txt for the SoundFont
+provenance. Public distribution of the rendered clips is pending clearance.

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>Оформление снежного шара · Slovesto</title>
+  <link rel="stylesheet" href="./editor.css">
+  <script type="module" src="./editor.js"></script>
+</head>
+<body data-section="design">
+  <header class="top"><div class="shell top-inner">
+    <a class="brand" href="/podarki/snezhnyy-shar" target="_top" aria-label="Slovesto, о подарке">slovesto<span>.</span></a>
+    <div class="top-actions">
+      <p id="saveStatus" class="save-status" role="status"></p>
+      <button class="draft-button" type="button" id="newDraft" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9ZM13 3v6h6m-7 3v6m-3-3h6"/></svg>
+        Новый черновик
+      </button>
+      <details class="draft-menu" id="draftMenu">
+        <summary id="draftMenuTrigger" aria-label="Действия с черновиком"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></summary>
+        <div class="draft-menu-actions"><button type="button" id="newDraftMobile" class="text-button" aria-haspopup="dialog">Новый черновик</button></div>
+      </details>
+    </div>
+  </div></header>
+  <main class="shell">
+    <nav class="sections" aria-label="Разделы редактора">
+      <button type="button" data-section-button="design" aria-current="step">Оформление</button>
+      <button type="button" data-section-button="messages">Послания</button>
+      <button type="button" data-section-button="preview">Предпросмотр</button>
+    </nav>
+    <div class="workspace">
+      <div class="settings">
+        <header class="editor-heading">
+          <h1>Снежный шар</h1>
+          <p>Соберите личный подарок для близкого человека.</p>
+        </header>
+        <div id="editorScroll" class="editor-scroll" role="region" aria-label="Поля редактора" tabindex="0">
+          <form id="design" novalidate>
+            <section class="card">
+              <h2>Основные сведения</h2>
+              <label class="field">Для кого
+                <input id="recipient" name="recipient" placeholder="Например, для Маши" required aria-describedby="recipientHint recipientError">
+                <span id="recipientHint" class="hint">Обращение появится в подарке в том виде, в котором вы его написали.</span>
+                <span id="recipientError" class="error" hidden></span>
+              </label>
+              <label class="field">От кого
+                <input id="sender" name="sender" placeholder="Например, от Андрея" required aria-describedby="senderError">
+                <span id="senderError" class="error" hidden></span>
+              </label>
+              <label class="field">Надпись на шаре
+                <input id="title" name="title" placeholder="Например, Тепло этой зимы" required aria-describedby="titleHint titleError">
+                <span id="titleHint" class="hint">Надпись появится на основании снежного шара. Лучше всего смотрятся фразы до 25–30 символов. Максимум 50.</span>
+                <span id="titleError" class="error" hidden></span>
+              </label>
+            </section>
+            <section class="card">
+              <h2>Фотография <span class="optional">· необязательно</span></h2>
+              <p class="hint">Добавьте личное или совместное фото. Без него в рамке будет зимний пейзаж.</p>
+              <input id="pickPhoto" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" hidden>
+              <div id="dropPhoto" class="drop-photo">
+                <div class="photo-thumb"><img id="photoThumb" alt="Фото для рамки" hidden></div>
+                <div class="photo-actions">
+                  <button type="button" id="choosePhoto" class="secondary" aria-describedby="photoRights">Выбрать фото</button>
+                  <span id="dropHint" class="hint drop-hint">или перетащите файл сюда</span>
+                  <div id="photoOptions" class="inline-actions" hidden>
+                    <button type="button" id="editPhoto" class="text-button">Кадрировать</button>
+                    <button type="button" id="removePhoto" class="text-button remove-photo" aria-label="Удалить фотографию" title="Удалить фотографию">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16m-14 0 1 14h10l1-14M9 7V4h6v3m-5 4v6m4-6v6"/></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <p id="photoRights" class="hint photo-rights">Загружайте только фотографии, которые вы вправе использовать. Если на фотографии изображены другие люди, убедитесь, что у вас есть необходимые разрешения.</p>
+              <p id="photoError" class="error" role="status" hidden></p>
+            </section>
+            <section class="card desktop-theme">
+              <h2>Атмосфера подарка</h2>
+              <div class="theme-options" role="group" aria-label="Время суток">
+                <button type="button" data-theme="dawn" aria-pressed="false"><span aria-hidden="true">☀</span>Зимний рассвет</button>
+                <button type="button" data-theme="evening" aria-pressed="true"><span aria-hidden="true">☾</span>Уютный вечер</button>
+              </div>
+            </section>
+            <div class="form-actions">
+              <button class="primary" type="button" data-section-button="messages">К посланиям</button>
+            </div>
+          </form>
+          <section id="messages" hidden>
+            <section class="card letter-intro">
+              <div class="letter-overview"><h2>Послания</h2><output id="letterCount"></output></div>
+              <progress id="letterProgress" aria-labelledby="letterCount"></progress>
+              <p id="letterRequirement" class="hint"></p>
+            </section>
+            <div id="noteList"></div>
+            <button id="addLetter" class="secondary" type="button">＋ Добавить послание</button>
+            <section class="card main-letter">
+              <div class="main-header">
+                <span class="main-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13m0-13C6 8 5 3 8 3c2 0 4 5 4 5Zm0 0c6 0 7-5 4-5-2 0-4 5-4 5Z"/></svg></span>
+                <div><h2>Главное письмо</h2><span class="optional">Необязательно</span></div>
+                <button class="text-button chevron" id="expandMain" type="button" aria-label="Раскрыть главное письмо" aria-controls="mainFields" aria-expanded="false" hidden></button>
+              </div>
+              <p class="hint" id="mainHint">Получатель откроет его после коротких посланий.</p>
+              <div id="mainFields" hidden>
+                <button id="addMainTitle" type="button" class="text-button subtle">＋ Добавить заголовок</button>
+                <label class="field" id="mainTitleField" hidden>Заголовок <input id="mainTitle" placeholder="До 50 символов"></label>
+                <label class="field">Текст главного письма<textarea id="mainBody" rows="5"></textarea></label>
+                <output id="mainCount" class="char-count"></output>
+              </div>
+              <p class="hint" id="mainSafe" hidden>Текст сохранён. Его можно вернуть в подарок.</p>
+              <button id="toggleMain" class="secondary" type="button">Добавить главное письмо</button>
+            </section>
+            <div class="form-actions">
+              <button class="primary" type="button" data-section-button="preview">Посмотреть подарок</button>
+              <button class="text-button" type="button" data-section-button="design">К оформлению</button>
+            </div>
+          </section>
+        </div>
+      </div>
+      <section id="previewPanel" class="preview-panel" aria-label="Предпросмотр снежного шара">
+        <div class="preview-bar">
+          <button class="text-button back" id="backToEdit" type="button">← К редактированию</button>
+          <h2 id="previewHeading">Живой предпросмотр</h2>
+          <button class="text-button restart" id="startRun" type="button" hidden><span aria-hidden="true">↻</span> Начать заново</button>
+        </div>
+        <div id="playBar" class="play-bar" hidden>
+          <p class="hint" id="runHint"></p>
+          <button class="text-button subtle" id="completeDraft" type="button">Дополнить подарок</button>
+        </div>
+        <div id="sceneMount" class="scene-mount"></div>
+      </section>
+    </div>
+  </main>
+  <dialog id="cropDialog" class="crop-dialog" aria-labelledby="cropTitle">
+    <div class="dialog-head"><h2 id="cropTitle">Фото в рамке</h2><button class="text-button" id="closeCrop" type="button" aria-label="Закрыть кадрирование">×</button></div>
+    <div class="crop-work">
+      <canvas id="cropCanvas" width="416" height="576" tabindex="0" aria-label="Область фоторамки. Стрелки перемещают фото"></canvas>
+    </div>
+    <div class="crop-settings">
+      <div class="placement" role="group" aria-label="Размещение фотографии">
+        <button type="button" data-crop-mode="fill" aria-pressed="true">Заполнить рамку</button>
+        <button type="button" data-crop-mode="whole" aria-pressed="false">Фото целиком</button>
+      </div>
+      <label class="scale-label" id="scaleRow">Масштаб <input id="cropScale" type="range" min="1" max="3.5" step=".01" value="1"></label>
+      <div class="inline-actions">
+        <button type="button" class="secondary" id="rotatePhoto">Повернуть на 90°</button>
+        <button type="button" class="text-button" id="resetCrop">Сбросить кадрирование</button>
+      </div>
+      <p class="error" id="cropError" role="status" hidden></p>
+    </div>
+    <div class="dialog-actions">
+      <button class="secondary" type="button" id="cancelCrop">Отмена</button>
+      <button class="primary" type="button" id="applyCrop">Применить</button>
+    </div>
+  </dialog>
+  <dialog id="removePhotoDialog" class="confirm-dialog" aria-labelledby="removePhotoTitle">
+    <h2 id="removePhotoTitle">Удалить фотографию?</h2>
+    <p class="hint">В рамке снова появится зимний пейзаж.</p>
+    <div class="dialog-actions">
+      <button type="button" id="cancelRemovePhoto" class="secondary" autofocus>Отмена</button>
+      <button type="button" id="confirmRemovePhoto" class="primary">Удалить фото</button>
+    </div>
+  </dialog>
+  <dialog id="resetDialog" class="confirm-dialog" aria-labelledby="resetTitle">
+    <h2 id="resetTitle">Создать новый черновик?</h2>
+    <p class="hint">Текущий черновик сохранится в этом браузере.</p>
+    <div id="savedDrafts" class="saved-drafts" hidden>
+      <h3>Сохранённые черновики</h3>
+      <ul id="savedDraftList"></ul>
+    </div>
+    <div class="dialog-actions"><button type="button" id="cancelReset" class="secondary" autofocus>Отмена</button><button type="button" id="confirmReset" class="primary">Создать новый</button></div>
+  </dialog>
+  <template id="noteTemplate">
+    <article class="card note-card">
+      <h3 class="note-heading">
+        <button class="note-toggle" data-note="toggle" type="button" aria-expanded="false">
+          <img data-note="image" alt="">
+          <span class="note-summary">
+            <span class="note-number" data-note="name"></span>
+            <span class="note-toy" data-note="toy"></span>
+            <span class="note-excerpt" data-note="excerpt"></span>
+          </span>
+          <span class="note-check" data-note="check" aria-label="Заполнено" hidden>✓</span>
+          <span class="chevron" aria-hidden="true"></span>
+        </button>
+      </h3>
+      <div class="note-fields" data-note="fields" hidden>
+        <button class="secondary" type="button" data-note="change">Изменить игрушку</button>
+        <button class="text-button subtle" type="button" data-note="addTitle">＋ Добавить заголовок</button>
+        <label class="field" data-note="titleField" hidden>Заголовок<input data-note="title" placeholder="До 50 символов"></label>
+        <label class="field">Текст послания<textarea data-note="body" rows="3"></textarea></label>
+        <output data-note="count" class="char-count"></output>
+        <div class="note-footer">
+          <button class="text-button note-sample" type="button" data-note="sample">Посмотреть послание</button>
+          <button class="text-button remove-note" type="button" data-note="remove"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16m-14 0 1 14h10l1-14M9 7V4h6v3m-5 4v6m4-6v6"/></svg>Удалить</button>
+        </div>
+      </div>
+    </article>
+  </template>
+  <dialog id="toyDialog" class="toy-dialog" aria-labelledby="toyTitle">
+    <div class="dialog-head"><h2 id="toyTitle">Выбрать игрушку</h2><button class="text-button" id="closeToys" type="button" aria-label="Закрыть выбор игрушки">×</button></div>
+    <div id="toyList" class="toy-list"></div>
+    <div id="swapConfirm" class="swap-confirm" hidden>
+      <p id="swapMessage"></p>
+      <div class="inline-actions"><button id="cancelSwap" class="secondary" type="button">Отмена</button><button id="confirmSwap" class="primary" type="button">Обменять</button></div>
+    </div>
+  </dialog>
+  <dialog id="removeLetterDialog" class="confirm-dialog" aria-labelledby="removeLetterTitle">
+    <h2 id="removeLetterTitle">Удалить послание?</h2>
+    <p class="hint">Игрушка освободится. Остальные послания сохранятся.</p>
+    <div class="dialog-actions"><button id="cancelRemoveLetter" class="secondary" type="button" autofocus>Отмена</button><button id="confirmRemoveLetter" class="primary" type="button">Удалить</button></div>
+  </dialog>
+</body>
+</html>
