@@ -87,6 +87,8 @@ WITH landing_catalog AS (
                 ELSE c.advertising_attribution->'firstTouch' END AS context
   ) touch
   LEFT JOIN landing_catalog l ON l.landing = touch.context->>'landing_type' AND l.path = touch.context->>'landing_path'
+    AND COALESCE(touch.context->>'at', touch.context->>'first_touch_at') ~
+      '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$'
   CROSS JOIN LATERAL (
     SELECT count(*) AS orders, COALESCE(sum(o.payable_amount), 0) AS gross,
       COALESCE(sum(o.total_refunded_amount), 0) AS refunded
