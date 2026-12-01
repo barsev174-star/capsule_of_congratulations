@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { listPersonalGiftProducts, personalGiftPaths } from "@/lib/personal-gifts/registry";
+import { notFound } from "next/navigation";
+import { listPersonalGiftProducts, personalGiftMarketingMediaEnabled, personalGiftPaths, personalGiftPublicEnabled } from "@/lib/personal-gifts/registry";
 import { GiftProductImage, GiftSite } from "./gift-site";
 import styles from "./gift-site.module.css";
 
 const description = "Интерактивные подарки Slovesto, которые можно оформить для одного близкого человека.";
+export const dynamic = "force-dynamic";
 
 export function generateMetadata(): Metadata {
   const visible = listPersonalGiftProducts();
@@ -13,35 +15,40 @@ export function generateMetadata(): Metadata {
     title: { absolute: "Личные интерактивные подарки — Slovesto" },
     description,
     alternates: { canonical: personalGiftPaths.catalog },
-    robots: { index: visible.some((gift) => gift.availability !== "local-preview"), follow: true },
+    robots: { index: personalGiftPublicEnabled(), follow: true },
     openGraph: {
       title: "Личные подарки Slovesto",
       description,
       url: personalGiftPaths.catalog,
-      images: product ? [personalGiftPaths.runtime(product, product.marketing.image.file)] : []
+      images: product && personalGiftMarketingMediaEnabled(product) ? [personalGiftPaths.runtime(product, product.marketing.image.file)] : ["/brand/og-default-1200x630.png"]
     }
   };
 }
 
 export default function PersonalGiftCatalog() {
+  const products = listPersonalGiftProducts();
+  if (!products.length) notFound();
   return (
-    <GiftSite catalog>
-      <section className={styles.intro}>
-        <h1>Личные подарки</h1>
+    <GiftSite>
+      <section className={`slv-container ${styles.intro}`}>
+        <h1 className="slv-heading-1">Личные подарки</h1>
         <p>Интерактивные подарки, которые можно оформить для одного близкого человека.</p>
       </section>
-      <div className={styles.catalogGrid}>
-        {listPersonalGiftProducts().map((product) => (
-          <article className={styles.card} key={product.type}>
-            <GiftProductImage product={product} />
-            <div className={styles.cardBody}>
-              <h2>{product.marketing.name}</h2>
+      <section id="catalog" aria-label="Каталог личных подарков" className={`slv-container ${styles.catalogGrid}`}>
+        {products.map((product) => (
+          <article className="slv-card" key={product.type}>
+            <Link className={styles.catalogCard} href={personalGiftPaths.product(product.slug)} aria-label={`О подарке «${product.marketing.name}»`}>
+              {personalGiftMarketingMediaEnabled(product) && <GiftProductImage product={product} />}
+              <div className={styles.cardBody}>
+              <h2 className="slv-heading-3">{product.marketing.name}</h2>
               <p>{product.marketing.description}</p>
-              <Link className={styles.button} href={personalGiftPaths.product(product.slug)}>О подарке</Link>
-            </div>
+              <strong className={styles.cardPrice}>{product.priceKopecks / 100} ₽</strong>
+              <span className={styles.cardMore}>О подарке <span aria-hidden="true">→</span></span>
+              </div>
+            </Link>
           </article>
         ))}
-      </div>
+      </section>
     </GiftSite>
   );
 }

@@ -18,11 +18,13 @@ export type FaqItem = readonly [question: string, answer: string];
 export function FaqSection({
   items = defaultFaqs,
   title = "Частые вопросы",
-  variant = "default"
+  variant = "default",
+  compact = false
 }: {
   items?: readonly FaqItem[];
   title?: string;
   variant?: "default" | "neutral";
+  compact?: boolean;
 }) {
   const [openIndex, setOpenIndex] = useState<number>(-1);
   const splitIndex = Math.ceil(items.length / 2);
@@ -44,7 +46,7 @@ export function FaqSection({
             <span aria-hidden="true">⌄</span>
           </button>
         </h3>
-        <div className={styles.answerWrap}>
+        <div className={styles.answerWrap} aria-hidden={!open}>
           <p className={styles.answer}>{answer}</p>
         </div>
       </article>
@@ -52,7 +54,7 @@ export function FaqSection({
   };
 
   return (
-    <section id="faq" className={`${styles.section} ${variant === "neutral" ? styles.neutral : ""}`} aria-labelledby="faq-title">
+    <section id="faq" className={`${styles.section} ${variant === "neutral" ? styles.neutral : ""} ${compact ? styles.compact : ""}`} aria-labelledby="faq-title">
       <div className={styles.shell}>
         <div className={styles.heading}>
           <h2 id="faq-title" className={`${styles.title} text-balance`}>{title}</h2>

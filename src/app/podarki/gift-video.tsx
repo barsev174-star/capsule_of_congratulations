@@ -24,7 +24,7 @@ export function GiftVideo({ src, poster, width, height, label }: Props) {
       <video ref={video} width={width} height={height} poster={poster} controls={started}
         aria-label={label} tabIndex={started ? 0 : -1} playsInline muted preload="none" />
       {!started && (
-        <button type="button" className={styles.videoPlay} onClick={play} aria-label="Смотреть короткий ролик">
+        <button type="button" className={`slv-button slv-button--primary ${styles.videoPlay}`} onClick={play} aria-label="Смотреть короткий ролик">
           <span aria-hidden="true">▶</span>
         </button>
       )}

@@ -1,38 +1,4 @@
-@import "../../public/brand/personal-gift-colors.css";
-
-:root {
-  --background: #f6efe7;
-  --surface: rgba(255, 251, 247, 0.88);
-  --surface-strong: #fffaf5;
-  --surface-warm: #fdf3ea;
-  --surface-soft: #f8f0e8;
-  --surface-cream: #fff8f0;
-  --surface-peach: #fff0e3;
-  --text: #332722;
-  --muted: #7b675d;
-  --line: rgba(92, 67, 51, 0.15);
-  --line-strong: rgba(92, 67, 51, 0.22);
-  --accent: #bf6c47;
-  --accent-strong: #d45a27;
-  --accent-soft: #f3d8cc;
-  --accent-light: #fff0e5;
-  --shadow: 0 18px 60px rgba(72, 49, 37, 0.12);
-  --shadow-soft: 0 18px 50px rgba(76, 45, 25, 0.08);
-  --shadow-card: 0 12px 32px rgba(72, 49, 37, 0.08), 0 4px 8px rgba(72, 49, 37, 0.04);
-  --motion-fast: 180ms;
-  --motion-normal: 420ms;
-  --motion-slow: 650ms;
-  --motion-distance: 14px;
-  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --motion-ease-soft: cubic-bezier(0.25, 0.8, 0.25, 1);
-  --home-header-height: 68px;
-}
-
-@media (min-width: 768px) {
-  :root {
-    --home-header-height: 78px;
-  }
-}
+@import "../../public/brand/slovesto-ui.css";
 
 * {
   box-sizing: border-box;
@@ -50,7 +16,7 @@ body {
     radial-gradient(circle at top, rgba(255, 255, 255, 0.75), transparent 38%),
     linear-gradient(180deg, #f8f2ea 0%, var(--background) 100%);
   color: var(--text);
-  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  font-family: var(--slv-body-font);
 }
 
 a {

@@ -14,12 +14,19 @@ import { createFinale } from './finale.js';
 import { testGift } from './gift-data.js';
 import { wireGift } from './gift.js';
 import { browserGiftProgress } from './progress-storage.js';
+import { receiveGift } from './recipient-draft.js';
 import { createSound, defaultSoundSelection, hasShortFinale, ornamentPhrases, soundSets } from './audio.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((element) => [element.id, element]));
 const requested = new URLSearchParams(location.search);
 const inEditor = requested.get('mode') === 'editor' && window.parent !== window;
-const query = new URLSearchParams({ shot: 'wide', theme: requested.get('theme') === 'dawn' ? 'dawn' : 'evening' });
+const recipientToken = new URLSearchParams(location.hash.slice(1)).get('recipient');
+const handoff = recipientToken ? await receiveGift(recipientToken).catch(error => {
+  ui.stage.dataset.giftState = 'error';
+  ui.giftLoading.querySelector('[role="status"]').textContent = error.message;
+  throw error;
+}) : null;
+const query = new URLSearchParams({ shot: 'wide', theme: handoff?.theme ?? (requested.get('theme') === 'dawn' ? 'dawn' : 'evening') });
 const singleTree = query.get('view') === 'tree';
 const ornamentView = query.get('view') === 'ornament';
 const topperView = query.get('view') === 'topper';
@@ -27,7 +34,7 @@ const objectView = query.get('view') === 'winter';
 const preview = singleTree || ornamentView || topperView || objectView;
 const recipient = !preview && query.get('mode') !== 'dev';
 const draftGift = inEditor ? {id:'editor-session',address:'Снежный шар',sender:'',senderLine:'',letters:new Map(),main:null} : null;
-const giftConfig = draftGift || (recipient || (!preview && query.has('gift')) ? testGift(query.get('gift'),query.get('main')) : null);
+const giftConfig = handoff?.config ?? (draftGift || (recipient || (!preview && query.has('gift')) ? testGift(query.get('gift'),query.get('main')) : null));
 const soundTools = false;
 const sound = !preview ? createSound({preference:'slovesto-snow-audio-muted'}) : null;
 let editorVisible = true, editorTitle = '', sampleRequest;
@@ -219,10 +226,10 @@ async function applyPhoto(requested=ui.photo.value, localSource) {
   return true;
 }
 applyFrameSize();
-const initialPhoto = applyPhoto();
+const initialPhoto = handoff?.photo ? applyPhoto('custom',handoff.photo.frame) : applyPhoto();
 ui.frameSize.addEventListener('change', applyFrameSize);
 ui.photo.addEventListener('change', ()=>applyPhoto());
-if (recipient && giftConfig?.letters.size===7 && giftConfig.main) {
+if (recipient && !handoff && giftConfig?.letters.size===7 && giftConfig.main) {
   ui.demoDetails.hidden=false;
   ui.demoSwap.addEventListener('click',()=>{
     ui.demoStatus.hidden=true;
@@ -453,7 +460,7 @@ async function applyLook(id) {
 }
 const idForTheme = mode=>mode==='b' ? 'dawn-c' : 'evening-alpine';
 const lookReady = plate && applyLook(idForTheme(ui.artLook.value)).then(applied=>applied || applyLook('dawn-c'));
-lookReady?.then(()=>{ ui.sceneThemes.hidden = !recipient; });
+lookReady?.then(()=>{ ui.sceneThemes.hidden = !recipient || Boolean(handoff); });
 async function switchTheme(mode) {
   if (!await applyLook(idForTheme(mode))) return;
   const url = new URL(location.href);
@@ -525,7 +532,7 @@ function freezeCamera() {
 const resumeCamera = () => motion.release(performance.now());
 let editorPhoto, editorPhotoVersion = 0;
 const gift = giftConfig ? wireGift({config:giftConfig, ui, ornaments, recipient, draft:inEditor,
-  progressStorage:inEditor ? undefined : browserGiftProgress('demo'), reduced:()=>reduceMotion,
+  progressStorage:inEditor ? undefined : browserGiftProgress(handoff ? 'recipient' : 'demo'), reduced:()=>reduceMotion,
   startFinale, mayInteract:()=>warmed && (transformation.mode !== 'playing' ||
     transformation.elapsed >= (transformation.kind==='shake' ? 2.6 : 6.75)),
   freezeCamera,
@@ -554,7 +561,7 @@ ui.giftShake.addEventListener('click',()=>startFinale({shake:true}));
 function viewPhoto() {
   if (inEditor && !editorPhoto) return;
   const title = ['portrait','custom'].includes(currentPhoto) ? 'Фотография' : 'Зимний пейзаж';
-  gift?.openPhoto(editorPhoto?.full || photo?.source,title);
+  gift?.openPhoto(handoff?.photo?.full || editorPhoto?.full || photo?.source,title);
 }
 ui.openPhoto.addEventListener('click',viewPhoto);
 function resetFinale() {

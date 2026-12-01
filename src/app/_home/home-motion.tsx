@@ -5,7 +5,7 @@ import { useEffect } from "react";
 export function HomeMotion() {
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const sections = Array.from(document.querySelectorAll<HTMLElement>("main > section"));
+    const sections = Array.from(document.querySelectorAll<HTMLElement>("main > section:not([data-motion-skip])"));
     sections.forEach((section, index) => {
       section.dataset.motionReady = "true";
       section.dataset.motionIndex = String(index);

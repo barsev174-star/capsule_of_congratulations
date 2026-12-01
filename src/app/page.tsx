@@ -15,6 +15,10 @@ import {
 import type { Metadata } from "next";
 import styles from "./page.module.css";
 import { HomePageTracker } from "./_home/home-page-tracker";
+import { SeasonalGifts } from "./_home/seasonal-gifts";
+import { listPersonalGiftProducts } from "@/lib/personal-gifts/registry";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: { absolute: "Slovesto — групповая онлайн-открытка с поздравлениями и фото" },
@@ -30,6 +34,7 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
+  const gifts = listPersonalGiftProducts();
   return (
     <div className={styles.page}>
       <HomePageTracker />
@@ -66,10 +71,11 @@ export default async function HomePage() {
           ])
         }}
       />
-      <HomeHeader />
+      <HomeHeader showPersonalGifts={gifts.length > 0} />
       <HomeMotion />
       <main>
         <HeroSection />
+        <SeasonalGifts products={gifts} />
         <ValueSection />
         <HowItWorksSection />
         <AiSection />

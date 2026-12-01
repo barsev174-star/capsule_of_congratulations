@@ -13,9 +13,11 @@ type MagicLinkRecord = {
   returnPath: string | null;
   claimCardId: string | null;
   transferCardId: string | null;
+  claimPersonalGiftId?: string | null;
 };
 
 export type PendingOrganizerEmailChange = Pick<MagicLinkRecord, "email" | "createdAt" | "expiresAt">;
+export type OrganizerLinkContext = { returnPath?: string; claimCardId?: string; transferCardId?: string; claimPersonalGiftId?: string };
 
 const filePath = join(process.cwd(), "data", "organizer-magic-links.json");
 
@@ -47,7 +49,7 @@ export const storeMagicLink = async (
   email: string,
   tokenHash: string,
   expiresAt: Date,
-  context: { returnPath?: string; claimCardId?: string; transferCardId?: string } = {}
+  context: OrganizerLinkContext = {}
 ) => {
   const item: MagicLinkRecord = {
     id: randomUUID(),
@@ -58,33 +60,38 @@ export const storeMagicLink = async (
     createdAt: new Date().toISOString(),
     returnPath: context.returnPath ?? null,
     claimCardId: context.claimCardId ?? null,
-    transferCardId: context.transferCardId ?? null
+    transferCardId: context.transferCardId ?? null,
+    claimPersonalGiftId: context.claimPersonalGiftId ?? null
   };
   if (isPostgresConfigured()) {
-    const values = [item.id, email, tokenHash, item.expiresAt, item.createdAt, item.returnPath, item.claimCardId, item.transferCardId];
-    if (!item.transferCardId && !item.claimCardId) {
+    const values = [item.id, email, tokenHash, item.expiresAt, item.createdAt, item.returnPath, item.claimCardId, item.transferCardId, item.claimPersonalGiftId];
+    if (!item.transferCardId && !item.claimCardId && !item.claimPersonalGiftId) {
       await getPostgresPool().query(
         `INSERT INTO organizer_magic_links (
-           id, email, token_hash, expires_at, used_at, created_at, return_path, claim_card_id, transfer_card_id
-         ) VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8)`,
+           id, email, token_hash, expires_at, used_at, created_at, return_path, claim_card_id, transfer_card_id, claim_personal_gift_id
+         ) VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8, $9)`,
         values
       );
       return;
     }
     const client = await getPostgresPool().connect();
-    const contextColumn = item.transferCardId ? "transfer_card_id" : "claim_card_id";
-    const contextCardId = item.transferCardId ?? item.claimCardId;
+    const contextColumn = item.claimPersonalGiftId ? "claim_personal_gift_id" : item.transferCardId ? "transfer_card_id" : "claim_card_id";
+    const contextCardId = item.claimPersonalGiftId ?? item.transferCardId ?? item.claimCardId;
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)", [`organizer-${item.transferCardId ? "transfer" : "claim"}:${contextCardId}`]);
-      await client.query(
-        `DELETE FROM organizer_magic_links WHERE ${contextColumn} = $1 AND used_at IS NULL`,
-        [contextCardId]
-      );
+      if (item.claimPersonalGiftId) {
+        await client.query(
+          "UPDATE organizer_magic_links SET used_at=now() WHERE claim_personal_gift_id=$1 AND used_at IS NULL",
+          [contextCardId]
+        );
+      } else {
+        await client.query(`DELETE FROM organizer_magic_links WHERE ${contextColumn} = $1 AND used_at IS NULL`, [contextCardId]);
+      }
       await client.query(
         `INSERT INTO organizer_magic_links (
-           id, email, token_hash, expires_at, used_at, created_at, return_path, claim_card_id, transfer_card_id
-         ) VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8)`,
+           id, email, token_hash, expires_at, used_at, created_at, return_path, claim_card_id, transfer_card_id, claim_personal_gift_id
+         ) VALUES ($1, $2, $3, $4, NULL, $5, $6, $7, $8, $9)`,
         values
       );
       await client.query("COMMIT");
@@ -182,9 +189,17 @@ export const consumeMagicLink = async (tokenHash: string): Promise<{
       claimCardId: string | null;
       transferCardId: string | null;
     }>(
-      `UPDATE organizer_magic_links SET used_at = now()
-       WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
-       RETURNING email, return_path AS "returnPath", claim_card_id AS "claimCardId", transfer_card_id AS "transferCardId"`,
+      `WITH access AS (
+         UPDATE organizer_magic_links SET used_at = now()
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+         RETURNING email, return_path, claim_card_id, transfer_card_id, claim_personal_gift_id
+       ), claimed AS (
+         UPDATE personal_gifts SET buyer_email=access.email FROM access
+         WHERE personal_gifts.id=access.claim_personal_gift_id AND buyer_email IS NULL AND personal_gifts.expires_at>now()
+         RETURNING id
+       )
+       SELECT email, return_path AS "returnPath", claim_card_id AS "claimCardId", transfer_card_id AS "transferCardId"
+       FROM access WHERE claim_personal_gift_id IS NULL OR EXISTS (SELECT 1 FROM claimed)`,
       [tokenHash]
     );
     return result.rows[0] ?? null;

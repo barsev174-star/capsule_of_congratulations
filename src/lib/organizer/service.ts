@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import { getOrganizerAccountVerifyUrl } from "@/lib/routes/card-links";
 import { countRecentMagicLinks, consumeMagicLink, deleteUnusedMagicLink, storeMagicLink } from "./repository";
+import type { OrganizerLinkContext } from "./repository";
 import { sendOrganizerAccessEmail } from "./email";
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export const requestOrganizerAccess = async (
   emailInput: string,
-  context: { returnPath?: string; claimCardId?: string; transferCardId?: string } = {}
+  context: OrganizerLinkContext = {}
 ) => {
   const email = emailInput.trim().toLowerCase();
   const since = new Date(Date.now() - 60 * 60 * 1000);
@@ -20,7 +21,8 @@ export const requestOrganizerAccess = async (
     await sendOrganizerAccessEmail({
       email,
       accessUrl: getOrganizerAccountVerifyUrl(token),
-      idempotencyKey: `organizer-access-${tokenHash.slice(0, 24)}`
+      idempotencyKey: `organizer-access-${tokenHash.slice(0, 24)}`,
+      ...(context.claimPersonalGiftId ? { claimPersonalGift: true } : {})
     });
   } catch (error) {
     await deleteUnusedMagicLink(tokenHash);

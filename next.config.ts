@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
         headers: appSecurityHeaders
       },
       {
+        source: "/p/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "private, no-store" }
+        ]
+      },
+      {
         source: "/assets/share-og/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
       }

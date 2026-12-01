@@ -25,6 +25,8 @@ export { ANALYTICS_CONSENT_STORAGE_KEY };
 export const ANALYTICS_PREFERENCES_EVENT = "slovesto:analytics-preferences";
 
 const PUBLIC_ANALYTICS_PATHS = new Set([
+  "/podarki",
+  "/podarki/snezhnyy-shar",
   "/",
   "/example",
   "/gruppovaya-otkrytka/uchitelyu",

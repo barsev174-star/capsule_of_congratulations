@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { AnalyticsPreferencesButton } from "@/components/analytics/yandex-metrika-consent";
 import { FooterGroup } from "./footer-group";
+import { listPersonalGiftProducts, personalGiftPaths } from "@/lib/personal-gifts/registry";
 import styles from "./footer.module.css";
 
 export function HomeFooter({ variant = "default" }: { variant?: "default" | "neutral" }) {
@@ -18,6 +19,7 @@ export function HomeFooter({ variant = "default" }: { variant?: "default" | "neu
             <Link href="/account">Мои открытки</Link>
             <Link href="/create" data-home-action="create" data-home-placement="footer">Создать открытку</Link>
             <Link href="/example" data-home-action="example" data-home-placement="footer">Пример открытки</Link>
+            {listPersonalGiftProducts().length > 0 && <Link href={personalGiftPaths.catalog}>Личные подарки</Link>}
           </nav>
         </FooterGroup>
         <FooterGroup

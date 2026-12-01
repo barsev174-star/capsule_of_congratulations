@@ -39,7 +39,7 @@ export function HeroSection() {
       <div className={styles.shell}>
         <div className={styles.content}>
           <p className={styles.eyebrow}>Тёплые онлайн-открытки от близких</p>
-          <h1 className={`${styles.title} text-balance`}>
+          <h1 className={`slv-heading-1 text-balance`}>
             <span className={styles.titleLine}>Соберите открытку от всех —</span>{" "}
             <span className={styles.titleLine}>тёплый подарок, который</span>{" "}
             <span className={styles.titleLine}>хочется сохранить</span>
@@ -50,18 +50,18 @@ export function HeroSection() {
 
           <div className={styles.actions}>
             <form action={startCardFromShowcaseAction} data-home-action="create" data-home-placement="hero">
-              <button type="submit" className={styles.primaryAction}>
+              <button type="submit" className="slv-button slv-button--showcase">
                 Создать открытку
               </button>
             </form>
-            <Link href="/example" className={styles.secondaryAction} data-home-action="example" data-home-placement="hero">
+            <Link href="/example" className="slv-button slv-button--secondary" data-home-action="example" data-home-placement="hero">
               Посмотреть, как это выглядит
             </Link>
           </div>
 
           <div className={styles.chips}>
             {chips.map((chip) => (
-              <span key={chip.text} className={styles.chip}>
+              <span key={chip.text} className={`slv-chip ${styles.chip}`}>
                 {chip.icon}
                 {chip.text}
               </span>

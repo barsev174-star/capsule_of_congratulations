@@ -6,7 +6,7 @@ export const limitText = value => Array.from(value).slice(0, maxLength).join('')
 const draftKey = id => `draft:${id}`;
 const retentionMs = 90 * 24 * 60 * 60 * 1000;
 const freshDraft = () => ({ id: crypto.randomUUID(), settings: {}, photo: null, letters: null, updatedAt: Date.now() });
-const toSnapshot = ({ settings, photo, letters }) => ({ draft: { ...DEFAULT, ...settings }, photo, letters });
+const toSnapshot = ({ id, settings, photo, letters }) => ({ id, draft: { ...DEFAULT, ...settings }, photo, letters });
 
 export function draftDatabase() {
   let opened, activeId;
@@ -83,7 +83,6 @@ export function draftDatabase() {
   return {
     load,
     write,
-    // Future storage implementations can persist the version and fact of consent alongside the upload.
     writePhoto: (photo, rightsAcceptance = null) => write('photo', photo && {
       ...photo, rightsAcceptance: rightsAcceptance ?? photo.rightsAcceptance ?? null,
     }),
@@ -96,7 +95,20 @@ export function draftDatabase() {
       activeId = entry.id;
       return toSnapshot(entry);
     },
-    list: () => operation('readwrite', store => {
+    serverCache: (token, value) => operation(value ? 'readwrite' : 'readonly', store => {
+      const request = value ? store.put(value, `server:${token}`) : store.get(`server:${token}`);
+      return () => request.result;
+    }),
+    markMigrated: (id) => operation('readwrite', store => {
+      const request = store.get(draftKey(id));
+      request.onsuccess = () => { if (request.result) store.put({...request.result,migrated:true},draftKey(id)); };
+      return () => undefined;
+    }),
+    isMigrated: (id) => operation('readonly', store => {
+      const request = store.get(draftKey(id));
+      return () => Boolean(request.result?.migrated);
+    }),
+    list: (includeActive = false) => operation('readwrite', store => {
       const range = IDBKeyRange.bound('draft:', 'draft:~');
       const request = store.getAll(range);
       const entries = [];
@@ -104,11 +116,11 @@ export function draftDatabase() {
         const earliest = Date.now() - retentionMs;
         for (const entry of request.result) {
           if (entry.updatedAt < earliest) store.delete(draftKey(entry.id));
-          else if (entry.id !== activeId) entries.push(entry);
+          else if (includeActive || entry.id !== activeId) entries.push(entry);
         }
       };
-      return () => entries.sort((a, b) => b.updatedAt - a.updatedAt).map(({ id, settings, updatedAt }) => ({
-        id, label: settings.title?.trim() || settings.recipient?.trim() || 'Без названия', updatedAt,
+      return () => entries.sort((a, b) => b.updatedAt - a.updatedAt).map(({ id, settings, updatedAt, migrated }) => ({
+        id, label: settings.title?.trim() || settings.recipient?.trim() || 'Без названия', updatedAt, migrated,
       }));
     }),
   };

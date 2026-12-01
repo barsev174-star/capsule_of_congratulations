@@ -4,6 +4,7 @@ import { purgeExpiredCards } from "@/lib/cards/repository";
 import { isPostgresConfigured } from "@/lib/db/postgres";
 import { logger } from "@/lib/logger";
 import { purgeSecondaryRetentionData } from "@/lib/retention/repository";
+import { purgeExpiredPersonalGifts } from "@/lib/personal-gifts/repository";
 import { reportCriticalError } from "@/lib/telemetry";
 
 export async function POST(request: Request) {
@@ -19,11 +20,13 @@ export async function POST(request: Request) {
     const inactiveDrafts = purged.filter((item) => item.reason === "inactive_draft").length;
     const expiredDelivered = purged.filter((item) => item.reason === "expired_delivered").length;
     const secondary = await purgeSecondaryRetentionData();
+    const personalGifts = await purgeExpiredPersonalGifts();
     if (isPostgresConfigured()) await purgeExpiredMetrikaIdentifiers();
     logger.info("retention.completed", "Expired personal data removed or sanitized", {
       deleted,
       inactiveDrafts,
       expiredDelivered,
+      personalGifts,
       ...secondary
     });
     return NextResponse.json({ ok: true, deleted, inactiveDrafts, expiredDelivered, secondary });

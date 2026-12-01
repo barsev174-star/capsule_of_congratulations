@@ -7,11 +7,14 @@ import { getOrganizerSession } from "@/lib/organizer/session";
 import { deleteOrganizerCardAction, logoutOrganizerAction, restoreOrganizerCardAction } from "./actions";
 import { startCardFromShowcaseAction } from "@/app/home-actions";
 import styles from "./account.module.css";
+import { listPersonalGiftDrafts } from "@/lib/personal-gifts/repository";
+import { getPersonalGiftTemplate, personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
 
 export default async function AccountPage() {
   const session = await getOrganizerSession();
   if (!session) redirect("/account/login");
   const cards = await listCardDraftsByOrganizerEmail(session.email);
+  const personalGifts = personalGiftCreateEnabled() ? await listPersonalGiftDrafts(session.email) : [];
 
   return (
     <main className={styles.page}>
@@ -61,6 +64,26 @@ export default async function AccountPage() {
                 </article>
               );
             })}
+          </section>
+        )}
+        {personalGiftCreateEnabled() && (
+          <section aria-labelledby="account-personal-gifts">
+            <h2 id="account-personal-gifts" className="slv-heading-2">Личные подарки</h2>
+            {personalGifts.length === 0 ? <p><Link href={personalGiftPaths.catalog}>Выбрать личный подарок</Link></p> : (
+              <div className={styles.cardGrid}>
+                {personalGifts.map((gift) => {
+                  const draft = gift.draft as { title?: string } | null;
+                  return <article className={styles.card} key={gift.id}>
+                    <h3 className="slv-heading-3">{draft?.title || getPersonalGiftTemplate(gift.productType, gift.templateVersion)?.marketing.name || "Личный подарок"}</h3>
+                    <p>Хранится до {gift.expiresAt.toLocaleDateString("ru-RU")}</p>
+                    <div className={styles.cardActions}>
+                      <Link href={personalGiftPaths.edit(gift.edit)} prefetch={false} className={styles.primaryLink}>Редактировать</Link>
+                      {gift.manage && <Link href={personalGiftPaths.manage(gift.manage)} prefetch={false} className={styles.secondaryLink}>Управлять</Link>}
+                    </div>
+                  </article>;
+                })}
+              </div>
+            )}
           </section>
         )}
       </div>

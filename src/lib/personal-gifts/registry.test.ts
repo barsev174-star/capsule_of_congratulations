@@ -11,6 +11,8 @@ describe("personal gift preview", () => {
     vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "");
     expect(getPersonalGiftProduct("snezhnyy-shar")).toBeUndefined();
     vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "1");
+    expect(getPersonalGiftProduct("snezhnyy-shar")).toBeUndefined();
+    vi.stubEnv("NODE_ENV", "development");
     const product = getPersonalGiftProduct("snezhnyy-shar")!;
     expect(getPersonalGiftProduct("zvezdnoe-nebo")).toBeUndefined();
     expect(product.priceKopecks).toBe(24900);
@@ -21,6 +23,14 @@ describe("personal gift preview", () => {
     });
     expect(personalGiftRetention).toEqual({ unpaidDaysSinceModification: 90, paidMonthsSincePayment: 12 });
     expect(personalGiftPaths.recipient("sample/token")).toBe("/p/sample%2Ftoken");
+  });
+
+  it("supports an indexable text-only rollout with commercial actions closed", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SLOVESTO_GIFTS_PUBLIC", "1");
+    vi.stubEnv("SLOVESTO_GIFT_RUNTIME_CLEARED", "");
+    vi.stubEnv("SLOVESTO_GIFT_CHECKOUT", "1");
+    expect(getPersonalGiftActions(getPersonalGiftProduct("snezhnyy-shar")!)).toEqual({ create: null, demo: null, salesOpen: false });
   });
 
   it("validates the draft independently of photo and checks readiness", () => {

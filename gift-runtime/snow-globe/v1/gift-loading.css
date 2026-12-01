@@ -50,21 +50,7 @@
   overflow-wrap: anywhere;
 }
 
-.gift-loading button {
-  min-height: 44px;
-  padding: 8px 18px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--slv-gift-accent);
-  color: var(--slv-gift-text);
-  font-weight: 700;
-  cursor: pointer;
-  transition: background-color 140ms ease, scale 140ms ease;
-}
-
-.gift-loading button:hover { background: var(--slv-gift-accent-hover); }
-.gift-loading button:active { background: var(--slv-gift-accent-pressed); scale: .96; }
-.gift-loading button:focus-visible { outline: 2px solid var(--slv-gift-accent); outline-offset: 3px; }
+.gift-loading button { font-family: var(--slv-body-font); }
 
 .gift-loading-spinner {
   width: 30px;
@@ -91,4 +77,9 @@
   .stage[data-gift-state] :is(.viewport, .backdrop, .gift-loading, .gift-loading button) { transition: none; }
   .gift-loading-spinner { animation: none; }
   .gift-loading button:active { scale: none; }
+}
+
+@media (max-width: 640px) {
+  .gift-loading { padding-inline: 8px; gap: clamp(12px, 3svh, 24px); }
+  .gift-loading img { width: min(100%, 430px); max-height: 44svh; }
 }

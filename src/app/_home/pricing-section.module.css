@@ -1,11 +1,14 @@
 .section {
   padding: 96px 24px;
-  background: linear-gradient(180deg, var(--surface-strong) 0%, var(--surface-peach) 100%);
+  background: var(--slv-section-gradient);
   overflow-x: clip;
 }
 
+.section.compact { padding-block: clamp(36px, 5vw, 66px); }
+.compact .card { align-content: start; }
+
 .shell {
-  width: min(100%, 1240px);
+  width: min(100%, var(--slv-container));
   margin: 0 auto;
 }
 
@@ -15,17 +18,9 @@
   max-width: 660px;
   margin: 0 auto 40px;
   text-align: center;
-  color: #202124;
+  color: var(--slv-text);
   font-size: 1rem;
   line-height: 1.55;
-}
-
-.title {
-  margin: 0;
-  color: #202124;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(2.15rem, 4vw, 3.15rem);
-  line-height: 1.04;
 }
 
 .heading p {
@@ -40,21 +35,12 @@
 }
 
 .totalLabel {
-  color: #202124;
+  color: var(--slv-text);
   font-size: 0.95rem;
 }
 
-.totalPrice strong {
-  color: #e9652f;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(1.9rem, 4vw, 2.6rem);
-  line-height: 1.05;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .totalHint {
-  color: #5f6368;
+  color: var(--slv-muted);
   font-size: 0.88rem;
 }
 
@@ -155,22 +141,16 @@
   display: grid;
   gap: 20px;
   padding: clamp(24px, 4vw, 34px);
-  border-radius: 28px;
+  border-radius: var(--slv-card-radius);
   background: rgba(255, 252, 248, 0.88);
   box-shadow: 0 12px 30px rgba(92, 62, 46, 0.07), inset 0 0 0 1px rgba(107, 73, 54, 0.08);
   transition: transform 700ms var(--motion-ease-out), opacity 700ms var(--motion-ease-out);
 }
 
-.card h3 {
-  margin: 0;
-  color: #202124;
-  font-size: 1.2rem;
-}
-
 .cardTop p {
   max-width: 490px;
   margin: 7px 0 0;
-  color: #202124;
+  color: var(--slv-text);
   font-size: 0.92rem;
   line-height: 1.45;
   text-wrap: pretty;
@@ -203,7 +183,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  color: #202124;
+  color: var(--slv-text);
   font-size: 0.95rem;
   line-height: 1.4;
 }
@@ -218,7 +198,7 @@
   content: "✓";
   flex: 0 0 auto;
   width: 16px;
-  color: #e9652f;
+  color: var(--slv-primary);
   font-size: 0.9rem;
   font-weight: 900;
   line-height: 1.55;
@@ -232,19 +212,20 @@
   border-radius: 16px;
   background: rgba(255, 250, 245, 0.7);
   box-shadow: inset 0 0 0 1px rgba(217, 106, 61, 0.18);
-  color: #e9652f;
+  color: var(--slv-primary);
   opacity: 0;
   transform: translateY(10px);
   transition: opacity 500ms var(--motion-ease-out) 300ms, transform 500ms var(--motion-ease-out) 300ms;
 }
 
+.section:not([data-motion-ready]) .price,
 .section[data-motion-visible="true"] .price {
   opacity: 1;
   transform: translateY(0);
 }
 
 .price strong {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: var(--slv-heading-font);
   font-size: clamp(1.7rem, 3vw, 2.2rem);
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -252,14 +233,14 @@
 }
 
 .price span {
-  color: #5f6368;
+  color: var(--slv-muted);
   font-size: 0.82rem;
   font-weight: 800;
 }
 
 .note {
   margin: 0;
-  color: #5f6368;
+  color: var(--slv-muted);
   font-size: 0.84rem;
 }
 
@@ -278,7 +259,7 @@
   padding: 13px 22px;
   border: 0;
   border-radius: 14px;
-  background: linear-gradient(180deg, #ef7240 0%, #df5f2e 100%);
+  background: var(--slv-showcase-gradient);
   color: white;
   cursor: pointer;
   font: inherit;
@@ -286,13 +267,13 @@
   transition: background-color 180ms ease, transform 180ms ease;
 }
 
-.action button:hover { background: linear-gradient(180deg, #ec6b37 0%, #d95a2a 100%); }
+.action button:hover { background: var(--slv-showcase-gradient-hover); }
 .action button:active { transform: scale(0.96); }
 .action button:focus-visible { outline: 3px solid rgba(199, 91, 51, 0.35); outline-offset: 3px; }
 
 .action p {
   margin: 0;
-  color: #5f6368;
+  color: var(--slv-muted);
   font-size: 0.88rem;
   text-wrap: pretty;
 }
@@ -475,11 +456,13 @@
   position: absolute;
   top: 20px;
   right: -2px;
-  color: #e9652f;
+  color: var(--slv-primary);
   opacity: 0.85;
 }
 
 @media (max-width: 700px) {
+  .compact .totalPrice strong { font-size: clamp(1.5rem, 7.8vw, 1.9rem); }
+
   .section {
     padding: 64px 18px;
   }

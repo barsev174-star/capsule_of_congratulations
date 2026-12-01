@@ -1,9 +1,9 @@
 import { logger } from "@/lib/logger";
 import { hasConfiguredEmailTransport, sendTransactionalEmail } from "@/lib/email/transport";
 
-type AccessEmailInput = { email: string; accessUrl: string; idempotencyKey: string };
+type AccessEmailInput = { email: string; accessUrl: string; idempotencyKey: string; claimPersonalGift?: boolean };
 
-export const sendOrganizerAccessEmail = async ({ email, accessUrl, idempotencyKey }: AccessEmailInput) => {
+export const sendOrganizerAccessEmail = async ({ email, accessUrl, idempotencyKey, claimPersonalGift }: AccessEmailInput) => {
   const replyTo = process.env.EMAIL_REPLY_TO?.trim();
   const emailLogoUrl = `${new URL(accessUrl, process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").origin}/brand/email-logo.png`;
 
@@ -13,6 +13,17 @@ export const sendOrganizerAccessEmail = async ({ email, accessUrl, idempotencyKe
       return;
     }
     throw new Error("Email provider is not configured");
+  }
+
+  if (claimPersonalGift) {
+    const message = "Подтвердите адрес, чтобы сохранить доступ к личному подарку и открыть его в своём кабинете Slovesto.";
+    await sendTransactionalEmail({
+      to: email, replyTo, idempotencyKey,
+      subject: "Подтвердите email для личного подарка — Slovesto",
+      html: `<div style="font-family:Arial,sans-serif;color:#202124;line-height:1.6"><img src="${emailLogoUrl}" width="180" alt="Slovesto"><p>${message}</p><p><a href="${accessUrl}">Подтвердить email</a></p><p>Ссылка действует 15 минут и сработает один раз.</p></div>`,
+      text: `${message}\n\n${accessUrl}\n\nСсылка действует 15 минут и сработает один раз.`
+    });
+    return;
   }
 
   await sendTransactionalEmail({

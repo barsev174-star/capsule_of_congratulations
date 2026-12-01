@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import styles from "./pricing-section.module.css";
 import { startCardFromShowcaseAction } from "../home-actions";
 
@@ -68,19 +69,51 @@ function DeliverIllustration() {
   );
 }
 
-export function PricingSection() {
+type PricingContent = {
+  title: string;
+  description: string;
+  price: string;
+  priceLabel?: string;
+  priceHint?: string;
+  before: { description: string; features: string[] };
+  after: { description: string; features: string[]; note?: string };
+  action: ReactNode;
+  actionHint: string;
+};
+
+const collectivePricing: PricingContent = {
+  title: "Собрать открытку можно бесплатно",
+  description: "Оплата нужна только для финальной подготовки и передачи открытки получателю.",
+  price: "399 ₽",
+  priceLabel: "Финальная подготовка и передача открытки",
+  priceHint: "Без подписки и регулярных платежей",
+  before: { description: "Можно создать и полностью подготовить открытку:", features: freeFeatures },
+  after: {
+    description: "Оплата открывает финальную подготовку и передачу открытки получателю:",
+    features: paidFeatures,
+    note: "Оплата не закрывает сбор автоматически. Организатор сам решает, когда завершить сбор и передать открытку получателю."
+  },
+  action: (
+    <form action={startCardFromShowcaseAction} data-home-action="create" data-home-placement="price">
+      <button type="submit">Создать открытку бесплатно</button>
+    </form>
+  ),
+  actionHint: "Оплатить можно позже, когда открытка будет готова к передаче."
+};
+
+export function PricingSection({ content = collectivePricing, compact = false }: { content?: PricingContent; compact?: boolean }) {
   return (
-    <section id="price" className={styles.section} aria-labelledby="pricing-title">
+    <section id="price" className={`${styles.section} ${compact ? styles.compact : ""}`} aria-labelledby="pricing-title">
       <div className={styles.shell}>
         <div className={styles.heading}>
-          <h2 id="pricing-title" className={`${styles.title} text-balance`}>
-            Собрать открытку можно бесплатно
+          <h2 id="pricing-title" className="slv-heading-2 text-balance">
+            {content.title}
           </h2>
-          <p>Оплата нужна только для финальной подготовки и передачи открытки получателю.</p>
+          <p>{content.description}</p>
           <p className={styles.totalPrice}>
-            <span className={styles.totalLabel}>Финальная подготовка и передача открытки</span>
-            <strong>399 ₽ единоразово</strong>
-            <span className={styles.totalHint}>Без подписки и регулярных платежей</span>
+            {content.priceLabel && <span className={styles.totalLabel}>{content.priceLabel}</span>}
+            <strong className="slv-price">{content.price} единоразово</strong>
+            {content.priceHint && <span className={styles.totalHint}>{content.priceHint}</span>}
           </p>
         </div>
         <div className={styles.grid}>
@@ -93,29 +126,27 @@ export function PricingSection() {
         </div>
           <article className={`${styles.card} js-motion-card ${styles.freeCard}`}>
             <div className={styles.cardTop}>
-              <div><h3>До оплаты</h3><p>Можно создать и полностью подготовить открытку:</p></div>
+              <div><h3 className="slv-heading-3">До оплаты</h3><p>{content.before.description}</p></div>
               <PrepareIllustration />
             </div>
-            <FeatureList items={freeFeatures} />
+            <FeatureList items={content.before.features} />
           </article>
           <article className={`${styles.card} ${styles.paidCard} js-motion-card`}>
             <div className={styles.cardTop}>
-              <div><h3>После оплаты</h3><p>Оплата открывает финальную подготовку и передачу открытки получателю:</p></div>
+              <div><h3 className="slv-heading-3">После оплаты</h3><p>{content.after.description}</p></div>
               <DeliverIllustration />
             </div>
             <div className={styles.price}>
-              <strong>399 ₽</strong>
+              <strong>{content.price}</strong>
               <span>единоразово</span>
             </div>
-            <FeatureList items={paidFeatures} />
-            <p className={styles.note}>Оплата не закрывает сбор автоматически. Организатор сам решает, когда завершить сбор и передать открытку получателю.</p>
+            <FeatureList items={content.after.features} />
+            {content.after.note && <p className={styles.note}>{content.after.note}</p>}
           </article>
         </div>
         <div className={styles.action}>
-          <form action={startCardFromShowcaseAction} data-home-action="create" data-home-placement="price">
-            <button type="submit">Создать открытку бесплатно</button>
-          </form>
-          <p>Оплатить можно позже, когда открытка будет готова к передаче.</p>
+          {content.action}
+          <p>{content.actionHint}</p>
         </div>
       </div>
     </section>

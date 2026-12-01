@@ -2,7 +2,10 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { extname, join, relative } from "node:path";
 
 const workspaceRoot = process.cwd();
-const uiRoots = [join(workspaceRoot, "src", "app")];
+const uiRoots = [
+  join(workspaceRoot, "src", "app"),
+  join(workspaceRoot, "public", "brand")
+];
 const shouldFix = process.argv.includes("--fix");
 const approvedOrange = new Set([
   "#c7532a",
@@ -101,4 +104,10 @@ if (shouldFix && violations.length > 0) {
   process.exitCode = 1;
 } else {
   console.log("UI color check passed: no brown foreground colors found.");
+}
+
+const browser = process.argv.find((arg) => arg.startsWith("--browser="))?.slice("--browser=".length);
+if (browser && !process.exitCode) {
+  const { checkBrowserStyles } = await import("./check-ui-browser.mjs");
+  await checkBrowserStyles(browser, process.argv.slice(2));
 }

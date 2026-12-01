@@ -23,11 +23,11 @@
 .greetingFilterSheetBackdrop,
 .orderEditorBackdrop,
 .photoDialogBackdrop {
-  --bg-page: #f7f3ee;
-  --bg-surface: #fffcf8;
-  --bg-subtle: #fbf6f1;
-  --bg-hover: #fff1e8;
-  --border-neutral: #e8ded4;
+  --bg-page: var(--slv-editor-page);
+  --bg-surface: var(--slv-editor-surface);
+  --bg-subtle: var(--slv-editor-subtle);
+  --bg-hover: var(--slv-editor-hover);
+  --border-neutral: var(--slv-editor-border);
   --text-primary: #202124;
   --text-secondary: #5f6368;
   --text-muted: #8a9099;
@@ -3600,9 +3600,9 @@ button.contentFilterPill {
 .field textarea {
   width: 100%;
   border: 1px solid var(--border-neutral);
-  border-radius: 16px;
+  border-radius: var(--slv-field-radius);
   background: rgba(255, 252, 248, 0.92);
-  padding: 14px 16px;
+  padding: var(--slv-field-padding);
   color: var(--text-primary);
 }
 

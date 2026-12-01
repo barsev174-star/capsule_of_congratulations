@@ -31,21 +31,26 @@
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
 }
 
-.teacherHeader .ctaButton {
-  background: #e9652f;
-  color: #ffffff;
+.productHeader {
+  --text: var(--slv-text);
+  --muted: var(--slv-muted);
+}
+
+:is(.teacherHeader, .productHeader) .ctaButton {
+  background: var(--slv-primary);
+  color: var(--slv-white);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .teacherHeader .ctaButton:hover {
-    background: #df5f2e;
+  :is(.teacherHeader, .productHeader) .ctaButton:hover {
+    background: var(--slv-primary-hover);
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
   }
 }
 
-.teacherHeader .ctaButton:active {
-  background: #c7532a;
+:is(.teacherHeader, .productHeader) .ctaButton:active {
+  background: var(--slv-primary-active);
 }
 
 .teacherHeader .logo {
@@ -63,7 +68,7 @@
   justify-content: space-between;
   gap: 20px;
   width: 100%;
-  max-width: 1240px;
+  max-width: var(--slv-container);
   margin: 0 auto;
   padding: 0 20px;
 }
@@ -186,7 +191,7 @@
   padding: 0 18px;
   border: none;
   border-radius: 999px;
-  background: linear-gradient(180deg, #ef7240 0%, #df5f2e 100%);
+  background: var(--slv-showcase-gradient);
   color: #fff9f4;
   font-size: 0.9rem;
   font-weight: 700;
@@ -196,7 +201,7 @@
 }
 
 .ctaButton:hover {
-  background: linear-gradient(180deg, #ec6b37 0%, #d95a2a 100%);
+  background: var(--slv-showcase-gradient-hover);
   transform: translateY(-1px);
   box-shadow: 0 12px 28px rgba(233, 101, 47, 0.28);
 }

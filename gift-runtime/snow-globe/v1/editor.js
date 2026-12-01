@@ -2,13 +2,15 @@ import {draftDatabase, emptyDraft, fieldNames, limitText} from './personal-draft
 import {FRAME_ASPECT, changeCrop, defaultCrop, framePhoto, fullPhoto, openPhotoBitmap, optimizePhoto, paintPhoto} from './photo-layout.js';
 import {sharedLetters} from './draft-letters.js';
 import {lettersEditor} from './letters-editor.js';
+import {createServerDraft, photoRightsText, photoRightsVersion} from './server-draft.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(node => [node.id,node]));
 const sectionButtons = [...document.querySelectorAll('[data-section-button]')];
 const themeButtons = [...document.querySelectorAll('[data-theme]')];
 const modeButtons = [...document.querySelectorAll('[data-crop-mode]')];
 const wide = matchMedia('(min-width: 900px)');
-const database = draftDatabase();
+const server = new URLSearchParams(location.hash.slice(1)).get('server');
+const database = server ? createServerDraft(server,status) : draftDatabase();
 const required = {recipient:'Напишите, для кого подарок.', sender:'Укажите, от кого подарок.', title:'Добавьте надпись на шаре.'};
 let draft = emptyDraft(), photoRecord = null, renders = null, preview, previewReady = false, thumbnail;
 let storageVersion = 0, photoVersion = 0, attempted = false;
@@ -20,20 +22,24 @@ const viewSection = () => sampleToy ? 'preview' : draft.section;
 function status(text, state = '') {
   ui.saveStatus.textContent = text;
   ui.saveStatus.dataset.state = state;
+  ui.restoreServer.hidden = !server || !text.startsWith('На сервере есть новая версия.');
 }
+
+ui.restoreServer.addEventListener('click', () => save(async () => restoreDraft(await database.restoreServerVersion())));
 
 async function save(operation) {
   const version = ++storageVersion;
+  if (server) status('Сохраняем на сервере…');
   const pending = setTimeout(() => {
-    if (version === storageVersion) status('Сохраняем в браузере…');
+    if (version === storageVersion) status(server ? 'Сохраняем на сервере…' : 'Сохраняем в браузере…');
   }, 160);
   try {
     await operation();
-    if (version === storageVersion) status('✓ Черновик сохранён в браузере', 'saved');
+    if (version === storageVersion) status(server ? '✓ Черновик сохранён на сервере' : '✓ Черновик сохранён в браузере', 'saved');
     return true;
   } catch (error) {
     if (version === storageVersion) status(error?.name === 'QuotaExceededError' ?
-      'Не хватило места для черновика' : 'Не удалось сохранить черновик в браузере', 'error');
+      'Не хватило места для черновика' : server ? error.message : 'Не удалось сохранить черновик в браузере', 'error');
     return false;
   } finally { clearTimeout(pending); }
 }
@@ -267,6 +273,7 @@ async function preparePhoto(record, image) {
 }
 
 const canvas = ui.cropCanvas;
+canvas.width = Math.min(832, Math.round(416 * Math.max(1, devicePixelRatio)));
 canvas.height = Math.round(canvas.width / FRAME_ASPECT);
 const aperture = .86;
 const pointers = new Map();
@@ -340,9 +347,12 @@ ui.resetCrop.addEventListener('click', () => { editing.crop = defaultCrop(); dra
 async function openCrop(record, request) {
   const image = await openPhotoBitmap(record.blob);
   if (request !== photoRequest) { image.close?.(); return; }
-  editing = {image, blob:record.blob, crop:{...record.crop}, rightsAcceptance:record.rightsAcceptance};
+  editing = {image, id:record.id, blob:record.blob, crop:{...record.crop}, rightsAcceptance:record.rightsAcceptance};
   ui.cropError.hidden = true;
-  ui.applyCrop.disabled = false;
+  ui.photoConsentText.textContent = photoRightsText;
+  ui.photoConsent.checked = false;
+  ui.photoConsentRow.hidden = !server || editing.rightsAcceptance === photoRightsVersion;
+  ui.applyCrop.disabled = !ui.photoConsentRow.hidden;
   drawCrop();
   ui.cropDialog.showModal();
   showPreview();
@@ -393,7 +403,8 @@ async function applyCrop() {
   const edit = editing;
   ui.applyCrop.disabled = true;
   ui.cropError.hidden = true;
-  const record = {blob:edit.blob, crop:{...edit.crop}, rightsAcceptance:edit.rightsAcceptance};
+  const record = {id:edit.id,blob:edit.blob, crop:{...edit.crop}, rightsAcceptance:
+    ui.photoConsent.checked ? photoRightsVersion : edit.rightsAcceptance};
   try {
     const prepared = await preparePhoto(record, edit.image);
     if (editing !== edit || !ui.cropDialog.open) return;
@@ -412,6 +423,7 @@ async function applyCrop() {
   }
 }
 ui.applyCrop.addEventListener('click', applyCrop);
+ui.photoConsent.addEventListener('change', () => { ui.applyCrop.disabled = !ui.photoConsent.checked; });
 let applyTouch;
 ui.applyCrop.addEventListener('pointerdown', event => {
   if (event.pointerType === 'touch') applyTouch = {id:event.pointerId, x:event.clientX, y:event.clientY};
@@ -436,7 +448,8 @@ ui.removePhoto.addEventListener('click', () => ui.removePhotoDialog.showModal())
 ui.cancelRemovePhoto.addEventListener('click', () => ui.removePhotoDialog.close());
 ui.confirmRemovePhoto.addEventListener('click', async () => {
   ui.confirmRemovePhoto.disabled = true;
-  if (await save(() => database.writePhoto(null))) {
+  const saved = await save(() => database.writePhoto(null));
+  if (saved || server) {
     removePhoto();
     ui.removePhotoDialog.close();
     ui.choosePhoto.focus({preventScroll:true});
@@ -479,7 +492,10 @@ ui.cancelReset.addEventListener('click', () => ui.resetDialog.close());
 async function switchDraft(load) {
   const buttons = [...ui.resetDialog.querySelectorAll('button')];
   for (const button of buttons) button.disabled = true;
-  const changed = await save(async () => restoreDraft(await load()));
+  const changed = await save(async () => {
+    const snapshot = await load();
+    if (snapshot) restoreDraft(snapshot);
+  });
   for (const button of buttons) button.disabled = false;
   if (changed) {
     ui.resetDialog.close();
@@ -520,8 +536,14 @@ function restoreDraft(snapshot) {
 }
 
 const initial = await database.load().catch(() => {
-  status('Локальное хранилище недоступно', 'error');
-  return {draft:emptyDraft(), photo:null};
+  status(server ? 'Черновик недоступен. Проверьте подключение или вход в аккаунт.' : 'Локальное хранилище недоступно', 'error');
+  return server ? null : {draft:emptyDraft(), photo:null};
 });
-restoreDraft(initial);
+if (initial) {
+  restoreDraft(initial);
+  if (initial.manage) for (const link of [ui.manageDraft,ui.manageDraftMobile]) {
+    link.href = '/p/manage/'+initial.manage;
+    link.hidden = false;
+  }
+} else if (server) document.querySelector('main').inert = true;
 if (!ui.saveStatus.textContent) status('Хранится в этом браузере');

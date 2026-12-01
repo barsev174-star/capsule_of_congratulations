@@ -3,7 +3,10 @@ import { landingPaths, parseLandingAttribution } from "@/lib/landing-attribution
 
 export const ADVERTISING_COOKIE = "slv_advertising_touch";
 export const EXAMPLE_LANDING_PATH = "/example";
-export const advertisingLandings = { ...landingPaths, example: EXAMPLE_LANDING_PATH } as const;
+export const advertisingLandings = {
+  ...landingPaths, example: EXAMPLE_LANDING_PATH,
+  personalGifts: "/podarki", snowGlobe: "/podarki/snezhnyy-shar"
+} as const;
 const allowedPaths = new Set<string>(Object.values(advertisingLandings));
 const creationPaths = new Set([...allowedPaths, "/manage/new", "/create"]);
 const getWindowDays = () => {

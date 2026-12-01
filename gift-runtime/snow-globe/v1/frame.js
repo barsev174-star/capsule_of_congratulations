@@ -5,7 +5,7 @@ import { frameRelief } from './relief.js';
 import { inlay } from './finishes.js';
 import { FRAME_WIDTH, FRAME_HEIGHT } from './photo-layout.js';
 
-const images = {winter:'assets/stage6-twilight.webp',portrait:'assets/winter-portrait.webp'};
+const images = {winter:'assets/stage6-twilight.webp',portrait:'assets/masha-a.webp'};
 
 function contour(path, width, height, radius, arch) {
   const x = width / 2, y = height / 2;

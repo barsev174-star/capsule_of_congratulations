@@ -12,6 +12,8 @@ it("keeps the direct demo behind the product gate and resolves assets from the v
   vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "");
   expect((await GET(request, context)).status).toBe(404);
   vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "1");
+  expect((await GET(request, context)).status).toBe(404);
+  vi.stubEnv("NODE_ENV", "development");
   const response = await GET(request, context);
   expect(response.status).toBe(200);
   expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");

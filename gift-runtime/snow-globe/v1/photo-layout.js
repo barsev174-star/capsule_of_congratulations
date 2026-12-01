@@ -103,7 +103,9 @@ export async function optimizePhoto(file) {
 
 export function framePhoto(image, crop) {
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
+  const maxWidth = 768;
+  const {scale} = photoLayout(image, maxWidth, Math.round(maxWidth / FRAME_ASPECT), crop);
+  canvas.width = Math.max(1, Math.floor(maxWidth / Math.max(1, scale)));
   canvas.height = Math.round(canvas.width / FRAME_ASPECT);
   paintPhoto(canvas, image, crop);
   return encodePhoto(canvas);

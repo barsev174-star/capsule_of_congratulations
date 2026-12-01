@@ -15,6 +15,8 @@ describe("personal gift runtime", () => {
     vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "");
     expect((await GET(request("scene.html"), context("scene.html"))).status).toBe(404);
     vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "1");
+    expect((await GET(request("scene.html"), context("scene.html"))).status).toBe(404);
+    vi.stubEnv("NODE_ENV", "development");
     const scene = await GET(request("scene.html"), context("scene.html"));
     expect(scene.status).toBe(200);
     expect(scene.headers.get("x-robots-tag")).toBe("noindex, nofollow");

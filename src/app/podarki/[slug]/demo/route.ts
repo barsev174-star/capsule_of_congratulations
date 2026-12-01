@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getPersonalGiftProduct, personalGiftPaths } from "@/lib/personal-gifts/registry";
+import { getPersonalGiftProduct, personalGiftDemoEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
 
 type Context = { params: Promise<{ slug: string }> };
 
@@ -12,7 +12,7 @@ export async function GET(_request: Request, { params }: Context) {
     "Referrer-Policy": "no-referrer",
     "X-Robots-Tag": "noindex, nofollow"
   };
-  if (!product) return new Response(null, { status: 404, headers });
+  if (!product || !personalGiftDemoEnabled(product)) return new Response(null, { status: 404, headers });
 
   const path = join(process.cwd(), "gift-runtime", product.type, product.templateVersion, product.runtime.scene);
   const document = await readFile(path, "utf8").catch(() => null);

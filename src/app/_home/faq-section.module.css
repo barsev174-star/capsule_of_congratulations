@@ -40,8 +40,8 @@
 
 .title {
   margin: 0;
-  color: #202124;
-  font-family: Georgia, "Times New Roman", serif;
+  color: var(--slv-text);
+  font-family: var(--slv-heading-font);
   font-size: clamp(2.1rem, 4vw, 3.1rem);
   line-height: 1.05;
 }
@@ -78,7 +78,7 @@
   padding: 18px 20px;
   border: 0;
   background: transparent;
-  color: #202124;
+  color: var(--slv-text);
   font: inherit;
   font-size: 0.94rem;
   font-weight: 700;
@@ -87,7 +87,7 @@
 }
 
 .trigger span:last-child {
-  color: #e9652f;
+  color: var(--slv-primary);
   font-size: 1.1rem;
   transition: transform 220ms var(--motion-ease-out);
   flex-shrink: 0;
@@ -110,7 +110,7 @@
 .answer {
   margin: 0;
   padding: 0 20px 18px;
-  color: #202124;
+  color: var(--slv-text);
   font-size: 0.9rem;
   line-height: 1.5;
   text-wrap: pretty;
@@ -124,6 +124,12 @@
   opacity: 1;
   transform: translateY(0);
 }
+
+.section.compact { padding-block: clamp(36px, 5vw, 66px); }
+.compact .column { align-content: start; }
+.compact .card h3 { margin: 0; }
+.compact .answer { padding-bottom: 0; }
+.compact .open .answer { padding-bottom: 16px; }
 
 @media (min-width: 768px) {
   .grid {

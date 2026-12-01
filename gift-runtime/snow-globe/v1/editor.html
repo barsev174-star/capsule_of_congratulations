@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Оформление снежного шара · Slovesto</title>
-  <link rel="stylesheet" href="/brand/personal-gift-colors.css">
+  <link rel="stylesheet" href="/brand/slovesto-ui.css">
   <link rel="stylesheet" href="./editor.css">
   <script type="module" src="./editor.js"></script>
 </head>
@@ -13,13 +13,18 @@
     <a class="brand" href="/podarki/snezhnyy-shar" target="_top" aria-label="Slovesto, о подарке"><img src="/brand/logo-horizontal.svg" alt="" width="140" height="42"></a>
     <div class="top-actions">
       <p id="saveStatus" class="save-status" role="status"></p>
+      <button id="restoreServer" class="text-button" type="button" hidden>Загрузить версию сервера</button>
+      <a id="manageDraft" class="manage-draft" target="_top" referrerpolicy="no-referrer" hidden>Управление</a>
       <button class="draft-button" type="button" id="newDraft" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9ZM13 3v6h6m-7 3v6m-3-3h6"/></svg>
         Новый черновик
       </button>
       <details class="draft-menu" id="draftMenu">
         <summary id="draftMenuTrigger" aria-label="Действия с черновиком"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></summary>
-        <div class="draft-menu-actions"><button type="button" id="newDraftMobile" class="text-button" aria-haspopup="dialog">Новый черновик</button></div>
+        <div class="draft-menu-actions">
+          <button type="button" id="newDraftMobile" class="text-button" aria-haspopup="dialog">Новый черновик</button>
+          <a id="manageDraftMobile" class="manage-draft" target="_top" referrerpolicy="no-referrer" hidden>Управление</a>
+        </div>
       </details>
     </div>
   </div></header>
@@ -32,36 +37,36 @@
     <div class="workspace">
       <div class="settings">
         <header class="editor-heading">
-          <h1>Снежный шар</h1>
+          <h1 class="slv-heading-1">Снежный шар</h1>
           <p>Соберите личный подарок для близкого человека.</p>
         </header>
         <div id="editorScroll" class="editor-scroll" role="region" aria-label="Поля редактора" tabindex="0">
           <form id="design" novalidate>
-            <section class="card">
+            <section class="card slv-card">
               <h2>Основные сведения</h2>
-              <label class="field">Для кого
+              <label class="field slv-field">Для кого
                 <input id="recipient" name="recipient" placeholder="Например, для Маши" required aria-describedby="recipientHint recipientError">
                 <span id="recipientHint" class="hint">Обращение появится в подарке в том виде, в котором вы его написали.</span>
                 <span id="recipientError" class="error" hidden></span>
               </label>
-              <label class="field">От кого
+              <label class="field slv-field">От кого
                 <input id="sender" name="sender" placeholder="Например, от Андрея" required aria-describedby="senderError">
                 <span id="senderError" class="error" hidden></span>
               </label>
-              <label class="field">Надпись на шаре
+              <label class="field slv-field">Надпись на шаре
                 <input id="title" name="title" placeholder="Например, Тепло этой зимы" required aria-describedby="titleHint titleError">
                 <span id="titleHint" class="hint">Надпись появится на основании снежного шара. Лучше всего смотрятся фразы до 25–30 символов. Максимум 50.</span>
                 <span id="titleError" class="error" hidden></span>
               </label>
             </section>
-            <section class="card">
+            <section class="card slv-card">
               <h2>Фотография <span class="optional">· необязательно</span></h2>
               <p class="hint">Добавьте личное или совместное фото. Без него в рамке будет зимний пейзаж.</p>
               <input id="pickPhoto" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" hidden>
               <div id="dropPhoto" class="drop-photo">
                 <div class="photo-thumb"><img id="photoThumb" alt="Фото для рамки" hidden></div>
                 <div class="photo-actions">
-                  <button type="button" id="choosePhoto" class="secondary" aria-describedby="photoRights">Выбрать фото</button>
+                  <button type="button" id="choosePhoto" class="slv-button slv-button--secondary" aria-describedby="photoRights">Выбрать фото</button>
                   <span id="dropHint" class="hint drop-hint">или перетащите файл сюда</span>
                   <div id="photoOptions" class="inline-actions" hidden>
                     <button type="button" id="editPhoto" class="text-button">Кадрировать</button>
@@ -82,7 +87,7 @@
               </div>
             </section>
             <div class="form-actions">
-              <button class="primary" type="button" data-section-button="messages">К посланиям</button>
+              <button class="slv-button slv-button--primary" type="button" data-section-button="messages">К посланиям</button>
             </div>
           </form>
           <section id="messages" hidden>
@@ -92,7 +97,7 @@
               <p id="letterRequirement" class="hint"></p>
             </section>
             <div id="noteList"></div>
-            <button id="addLetter" class="secondary" type="button">＋ Добавить послание</button>
+            <button id="addLetter" class="slv-button slv-button--secondary" type="button">＋ Добавить послание</button>
             <section class="card main-letter">
               <div class="main-header">
                 <span class="main-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13m0-13C6 8 5 3 8 3c2 0 4 5 4 5Zm0 0c6 0 7-5 4-5-2 0-4 5-4 5Z"/></svg></span>
@@ -102,15 +107,15 @@
               <p class="hint" id="mainHint">Получатель откроет его после коротких посланий.</p>
               <div id="mainFields" hidden>
                 <button id="addMainTitle" type="button" class="text-button subtle">＋ Добавить заголовок</button>
-                <label class="field" id="mainTitleField" hidden>Заголовок <input id="mainTitle" placeholder="До 50 символов"></label>
-                <label class="field">Текст главного письма<textarea id="mainBody" rows="5"></textarea></label>
+                <label class="field slv-field" id="mainTitleField" hidden>Заголовок <input id="mainTitle" placeholder="До 50 символов"></label>
+                <label class="field slv-field">Текст главного письма<textarea id="mainBody" rows="5"></textarea></label>
                 <output id="mainCount" class="char-count"></output>
               </div>
               <p class="hint" id="mainSafe" hidden>Текст сохранён. Его можно вернуть в подарок.</p>
-              <button id="toggleMain" class="secondary" type="button">Добавить главное письмо</button>
+              <button id="toggleMain" class="slv-button slv-button--secondary" type="button">Добавить главное письмо</button>
             </section>
             <div class="form-actions">
-              <button class="primary" type="button" data-section-button="preview">Посмотреть подарок</button>
+              <button class="slv-button slv-button--primary" type="button" data-section-button="preview">Посмотреть подарок</button>
               <button class="text-button" type="button" data-section-button="design">К оформлению</button>
             </div>
           </section>
@@ -142,22 +147,25 @@
       </div>
       <label class="scale-label" id="scaleRow">Масштаб <input id="cropScale" type="range" min="1" max="3.5" step=".01" value="1"></label>
       <div class="inline-actions">
-        <button type="button" class="secondary" id="rotatePhoto">Повернуть на 90°</button>
+        <button type="button" class="slv-button slv-button--secondary" id="rotatePhoto">Повернуть на 90°</button>
         <button type="button" class="text-button" id="resetCrop">Сбросить кадрирование</button>
       </div>
       <p class="error" id="cropError" role="status" hidden></p>
+      <label id="photoConsentRow" class="photo-consent" hidden><input type="checkbox" id="photoConsent">
+        <span id="photoConsentText"></span>
+      </label>
     </div>
     <div class="dialog-actions">
-      <button class="secondary" type="button" id="cancelCrop">Отмена</button>
-      <button class="primary" type="button" id="applyCrop">Применить</button>
+      <button class="slv-button slv-button--secondary" type="button" id="cancelCrop">Отмена</button>
+      <button class="slv-button slv-button--primary" type="button" id="applyCrop">Применить</button>
     </div>
   </dialog>
   <dialog id="removePhotoDialog" class="confirm-dialog" aria-labelledby="removePhotoTitle">
     <h2 id="removePhotoTitle">Удалить фотографию?</h2>
     <p class="hint">В рамке снова появится зимний пейзаж.</p>
     <div class="dialog-actions">
-      <button type="button" id="cancelRemovePhoto" class="secondary" autofocus>Отмена</button>
-      <button type="button" id="confirmRemovePhoto" class="primary">Удалить фото</button>
+      <button type="button" id="cancelRemovePhoto" class="slv-button slv-button--secondary" autofocus>Отмена</button>
+      <button type="button" id="confirmRemovePhoto" class="slv-button slv-button--primary">Удалить фото</button>
     </div>
   </dialog>
   <dialog id="resetDialog" class="confirm-dialog" aria-labelledby="resetTitle">
@@ -167,7 +175,7 @@
       <h3>Сохранённые черновики</h3>
       <ul id="savedDraftList"></ul>
     </div>
-    <div class="dialog-actions"><button type="button" id="cancelReset" class="secondary" autofocus>Отмена</button><button type="button" id="confirmReset" class="primary">Создать новый</button></div>
+    <div class="dialog-actions"><button type="button" id="cancelReset" class="slv-button slv-button--secondary" autofocus>Отмена</button><button type="button" id="confirmReset" class="slv-button slv-button--primary">Создать новый</button></div>
   </dialog>
   <template id="noteTemplate">
     <article class="card note-card">
@@ -184,10 +192,10 @@
         </button>
       </h3>
       <div class="note-fields" data-note="fields" hidden>
-        <button class="secondary" type="button" data-note="change">Изменить игрушку</button>
+        <button class="slv-button slv-button--secondary" type="button" data-note="change">Изменить игрушку</button>
         <button class="text-button subtle" type="button" data-note="addTitle">＋ Добавить заголовок</button>
-        <label class="field" data-note="titleField" hidden>Заголовок<input data-note="title" placeholder="До 50 символов"></label>
-        <label class="field">Текст послания<textarea data-note="body" rows="3"></textarea></label>
+        <label class="field slv-field" data-note="titleField" hidden>Заголовок<input data-note="title" placeholder="До 50 символов"></label>
+        <label class="field slv-field">Текст послания<textarea data-note="body" rows="3"></textarea></label>
         <output data-note="count" class="char-count"></output>
         <div class="note-footer">
           <button class="text-button note-sample" type="button" data-note="sample">Посмотреть послание</button>
@@ -201,13 +209,13 @@
     <div id="toyList" class="toy-list"></div>
     <div id="swapConfirm" class="swap-confirm" hidden>
       <p id="swapMessage"></p>
-      <div class="inline-actions"><button id="cancelSwap" class="secondary" type="button">Отмена</button><button id="confirmSwap" class="primary" type="button">Обменять</button></div>
+      <div class="inline-actions"><button id="cancelSwap" class="slv-button slv-button--secondary" type="button">Отмена</button><button id="confirmSwap" class="slv-button slv-button--primary" type="button">Обменять</button></div>
     </div>
   </dialog>
   <dialog id="removeLetterDialog" class="confirm-dialog" aria-labelledby="removeLetterTitle">
     <h2 id="removeLetterTitle">Удалить послание?</h2>
     <p class="hint">Игрушка освободится. Остальные послания сохранятся.</p>
-    <div class="dialog-actions"><button id="cancelRemoveLetter" class="secondary" type="button" autofocus>Отмена</button><button id="confirmRemoveLetter" class="primary" type="button">Удалить</button></div>
+    <div class="dialog-actions"><button id="cancelRemoveLetter" class="slv-button slv-button--secondary" type="button" autofocus>Отмена</button><button id="confirmRemoveLetter" class="slv-button slv-button--primary" type="button">Удалить</button></div>
   </dialog>
 </body>
 </html>

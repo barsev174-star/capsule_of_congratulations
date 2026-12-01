@@ -6,12 +6,13 @@ type GiftAvailability = "local-preview" | "demo" | "on-sale";
 type GiftArtwork = { file: string; alt: string; width: number; height: number };
 type GiftStoryBlock = { title: string; text: string };
 
-type PersonalGiftProduct = {
+export type PersonalGiftProduct = {
   type: string;
   slug: string;
   templateVersion: string;
   priceKopecks: number;
   availability: GiftAvailability;
+  releaseAssets: { marketing: boolean; runtime: boolean };
   marketing: {
     name: string;
     title: string;
@@ -35,6 +36,7 @@ const products: readonly PersonalGiftProduct[] = [
     templateVersion: "v1",
     priceKopecks: 24_900,
     availability: "local-preview",
+    releaseAssets: { marketing: false, runtime: false },
     marketing: snowGlobeMarketing,
     runtime: { editor: "editor.html", scene: "scene.html" },
     validateDraft: isSnowGlobeDraft,
@@ -45,15 +47,30 @@ const products: readonly PersonalGiftProduct[] = [
 export const personalGiftRetention = { unpaidDaysSinceModification: 90, paidMonthsSincePayment: 12 } as const;
 
 export const isPersonalGiftPreviewEnabled = () =>
-  process.env.NODE_ENV === "development" || process.env.SLOVESTO_LOCAL_GIFT_PREVIEW === "1";
+  process.env.NODE_ENV === "development" || (process.env.NODE_ENV === "test" && process.env.SLOVESTO_LOCAL_GIFT_PREVIEW === "1");
 
-const isProductVisible = (product: PersonalGiftProduct) =>
-  product.availability !== "local-preview" || isPersonalGiftPreviewEnabled();
+export const personalGiftPublicEnabled = () => process.env.SLOVESTO_GIFTS_PUBLIC === "1";
+export const personalGiftMarketingMediaEnabled = (product: PersonalGiftProduct) =>
+  isPersonalGiftPreviewEnabled() || (product.releaseAssets.marketing && process.env.SLOVESTO_GIFT_MARKETING_CLEARED === "1");
+export const personalGiftRuntimeEnabled = (product: PersonalGiftProduct) =>
+  isPersonalGiftPreviewEnabled() || (personalGiftPublicEnabled() && product.releaseAssets.runtime
+    && process.env.SLOVESTO_GIFT_RUNTIME_CLEARED === "1");
+export const personalGiftDemoEnabled = (product: PersonalGiftProduct) =>
+  isPersonalGiftPreviewEnabled() || (personalGiftRuntimeEnabled(product) && process.env.SLOVESTO_GIFT_DEMO === "1");
+export const personalGiftCreateEnabled = (product?: PersonalGiftProduct): boolean =>
+  isPersonalGiftPreviewEnabled() || (Boolean(product ? personalGiftRuntimeEnabled(product) : products.some(personalGiftRuntimeEnabled))
+    && process.env.SLOVESTO_GIFT_CREATE === "1"
+    && Boolean(process.env.DATABASE_URL) && (process.env.PERSONAL_GIFT_TOKEN_SECRET?.length ?? 0) >= 32);
+
+export const getPersonalGiftTemplate = (type: string, version: string) =>
+  products.find((entry) => entry.type === type && entry.templateVersion === version);
+
+const isProductVisible = () => personalGiftPublicEnabled() || isPersonalGiftPreviewEnabled();
 
 export const listPersonalGiftProducts = () => products.filter(isProductVisible);
 
 export const getPersonalGiftProduct = (slug: string) =>
-  products.find((product) => product.slug === slug && isProductVisible(product));
+  isProductVisible() ? products.find((product) => product.slug === slug) : undefined;
 
 export const personalGiftPaths = {
   catalog: "/podarki",
@@ -68,7 +85,10 @@ export const personalGiftPaths = {
 };
 
 export const getPersonalGiftActions = (product: PersonalGiftProduct) => ({
-  demo: personalGiftPaths.demo(product.slug),
-  create: product.availability === "demo" ? null : personalGiftPaths.create(product.slug),
-  salesOpen: product.availability === "on-sale"
+  demo: personalGiftDemoEnabled(product) ? personalGiftPaths.demo(product.slug) : null,
+  create: product.availability === "demo" || !personalGiftCreateEnabled(product) ? null : personalGiftPaths.create(product.slug),
+  salesOpen: product.availability === "on-sale" && process.env.SLOVESTO_GIFT_CHECKOUT === "1"
 });
+
+export const personalGiftCommercialHandoffEnabled = (product: PersonalGiftProduct) =>
+  product.availability === "on-sale" && process.env.SLOVESTO_GIFT_HANDOFF === "1";

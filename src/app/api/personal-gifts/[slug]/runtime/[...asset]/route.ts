@@ -1,7 +1,7 @@
 import { open } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { extname, join } from "node:path";
-import { getPersonalGiftProduct } from "@/lib/personal-gifts/registry";
+import { getPersonalGiftProduct, personalGiftMarketingMediaEnabled, personalGiftRuntimeEnabled } from "@/lib/personal-gifts/registry";
 import snowGlobeFiles from "../../../../../../../gift-runtime/snow-globe/v1/files.json";
 
 const runtimeFiles = new Map<string, ReadonlySet<string>>([
@@ -36,6 +36,10 @@ async function serve(request: Request, { params }: Context) {
     "X-Robots-Tag": "noindex, nofollow"
   });
   if (!product || version !== product.templateVersion) return new Response(null, { status: 404, headers });
+  const marketing = file.startsWith("media/") && file !== "media/loading.webp";
+  if (marketing ? !personalGiftMarketingMediaEnabled(product) : !personalGiftRuntimeEnabled(product)) {
+    return new Response(null, { status: 404, headers });
+  }
   const directory = `${product.type}/${version}`;
   const extension = extname(file);
   const type = contentTypes[extension];

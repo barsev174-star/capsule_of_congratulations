@@ -66,12 +66,17 @@ const newYearNavItems = [
 
 type HeaderVariant = "home" | "teacher" | "caregiver" | "colleague" | "birthday" | "new-year";
 
-export function HomeHeader({ variant = "home" }: { variant?: HeaderVariant }) {
+type ProductNavigation = {
+  items: readonly { href: string; label: string }[];
+  action: { href: string; label: string };
+};
+
+export function HomeHeader({ variant = "home", product, showPersonalGifts = false }: { variant?: HeaderVariant; product?: ProductNavigation; showPersonalGifts?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const navRef = useRef<HTMLElement>(null);
-  const navItems = {
+  const defaultItems = {
     home: homeNavItems,
     teacher: teacherNavItems,
     caregiver: caregiverNavItems,
@@ -79,6 +84,8 @@ export function HomeHeader({ variant = "home" }: { variant?: HeaderVariant }) {
     birthday: birthdayNavItems,
     "new-year": newYearNavItems
   }[variant];
+  const navItems = product?.items ?? (showPersonalGifts
+    ? [...defaultItems, { href: "/podarki", label: "Личные подарки" }] : defaultItems);
   const isSeoLanding = variant !== "home";
   const createAction = {
     home: startCardFromShowcaseAction,
@@ -173,7 +180,7 @@ export function HomeHeader({ variant = "home" }: { variant?: HeaderVariant }) {
   }, [menuOpen]);
 
   return (
-    <header ref={headerRef} className={`${styles.header} ${isSeoLanding ? styles.teacherHeader : ""}`}>
+    <header ref={headerRef} className={`${styles.header} ${isSeoLanding ? styles.teacherHeader : ""} ${product ? styles.productHeader : ""}`}>
       <div className={styles.shell}>
         <Link href="/" className={styles.logo}>
           <BrandLogo variant="marketing" />
@@ -214,7 +221,13 @@ export function HomeHeader({ variant = "home" }: { variant?: HeaderVariant }) {
           </nav>
         ) : null}
 
-        <form
+        {product ? (
+          <div className={styles.ctaForm}>
+            <Link href={product.action.href} prefetch={false} className={styles.ctaButton}>
+              {product.action.label}
+            </Link>
+          </div>
+        ) : <form
           action={createAction}
           data-home-action={!isSeoLanding ? "create" : undefined}
           data-home-placement="header"
@@ -256,7 +269,7 @@ export function HomeHeader({ variant = "home" }: { variant?: HeaderVariant }) {
           <button type="submit" className={styles.ctaButton}>
             Создать открытку
           </button>
-        </form>
+        </form>}
       </div>
     </header>
   );

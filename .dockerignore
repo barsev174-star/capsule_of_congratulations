@@ -13,6 +13,7 @@ public/uploads
 backups
 logs
 output
+outputs/
 .env*
 *.log
 tsconfig.tsbuildinfo

@@ -1,0 +1,137 @@
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { ADVERTISING_COOKIE, buildAdvertisingSnapshot } from "@/lib/advertising/attribution";
+import { getOrganizerSession } from "@/lib/organizer/session";
+import { getPersonalGiftProduct, personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
+import { maxPhotoBytes, parseGiftCrop, prepareGiftPhoto } from "@/lib/personal-gifts/photo";
+import {
+  createPersonalGift, findPersonalGift, findPersonalGiftRecipient, getPersonalGiftPhoto, giftGuestCookie,
+  giftSnapshot, giftTokenPattern, giftUuidPattern, isGiftOwner, personalGiftServerEnabled, personalGuestSecret, savePersonalGift
+} from "@/lib/personal-gifts/repository";
+
+type Context = { params: Promise<{ slug: string }> };
+const privateHeaders = {
+  "Cache-Control": "private, no-store",
+  "Referrer-Policy": "no-referrer",
+  "X-Robots-Tag": "noindex, nofollow"
+};
+const reply = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: privateHeaders });
+const missing = () => reply({ error: "Подарок не найден." }, 404);
+const invalid = (error = "Проверьте данные подарка.") => reply({ error }, 400);
+const bearer = (request: Request) => request.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1] ?? "";
+
+function sameOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  return origin && (origin === new URL(request.url).origin || origin === process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, ""));
+}
+
+async function boundedBody(request: Request, limit: number) {
+  if (!request.body || Number(request.headers.get("content-length")) > limit) return null;
+  const reader = request.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(parts, size);
+      size += value.byteLength;
+      if (size > limit) { await reader.cancel(); return null; }
+      parts.push(value);
+    }
+  } finally { reader.releaseLock(); }
+}
+
+export async function GET(request: Request, { params }: Context) {
+  const product = getPersonalGiftProduct((await params).slug);
+  if (!product || !personalGiftServerEnabled()) return missing();
+  const query = new URL(request.url).searchParams;
+  const token = bearer(request);
+  if (query.get("role") === "recipient") {
+    const gift = await findPersonalGiftRecipient(token);
+    if (!gift || gift.product_type !== product.type || gift.template_version !== product.templateVersion) return missing();
+    if (query.has("photo")) return sendPhoto(gift.photo_id);
+    return reply({ id: gift.id, draft: gift.draft, photo: gift.photo_id ? { crop: gift.photo_crop } : null });
+  }
+  if (!personalGiftCreateEnabled(product)) return missing();
+  const session = await getOrganizerSession();
+  const gift = await findPersonalGift(token, "edit", session?.email);
+  if (!gift || gift.product_type !== product.type || gift.template_version !== product.templateVersion) return missing();
+  if (query.has("photo")) return sendPhoto(gift.photo_id);
+  const guest = (await cookies()).get(giftGuestCookie)?.value;
+  return reply(giftSnapshot(gift, isGiftOwner(gift, session?.email, guest)));
+}
+
+async function sendPhoto(id: string | null) {
+  if (!id) return missing();
+  const photo = await getPersonalGiftPhoto(id);
+  if (!photo) return missing();
+  return new Response(new Uint8Array(photo.file_bytes), {
+    headers: { ...privateHeaders, "Content-Type": photo.mime_type, "Cross-Origin-Resource-Policy": "same-origin" }
+  });
+}
+
+export async function POST(request: Request, { params }: Context) {
+  const product = getPersonalGiftProduct((await params).slug);
+  if (!product || !personalGiftCreateEnabled(product) || !personalGiftServerEnabled() || !sameOrigin(request)) return missing();
+  const body = await boundedBody(request, 2048);
+  if (!body) return invalid();
+  let creationKey: string;
+  try { creationKey = JSON.parse(body.toString()).creationKey; } catch { return invalid(); }
+  if (typeof creationKey !== "string" || !giftUuidPattern.test(creationKey)) return invalid();
+  const jar = await cookies();
+  const existing = jar.get(giftGuestCookie)?.value;
+  const guest = existing && giftTokenPattern.test(existing) ? existing : personalGuestSecret(creationKey);
+  const session = await getOrganizerSession();
+  const attribution = buildAdvertisingSnapshot(jar.get(ADVERTISING_COOKIE)?.value, "api", personalGiftPaths.product(product.slug));
+  const created = await createPersonalGift(product, creationKey, guest, session?.email, attribution);
+  if (!created) return missing();
+  const response = reply(created, 201);
+  response.cookies.set(giftGuestCookie, guest, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 90 * 86400
+  });
+  return response;
+}
+
+export async function PUT(request: Request, { params }: Context) {
+  const product = getPersonalGiftProduct((await params).slug);
+  if (!product || !personalGiftCreateEnabled(product) || !personalGiftServerEnabled() || !sameOrigin(request)) return missing();
+  const token = bearer(request);
+  const session = await getOrganizerSession();
+  const gift = await findPersonalGift(token, "edit", session?.email);
+  if (!gift || gift.product_type !== product.type) return missing();
+  const multipart = request.headers.get("content-type")?.startsWith("multipart/form-data;");
+  const body = await boundedBody(request, multipart ? maxPhotoBytes + 65536 : 65536);
+  if (!body) return reply({ error: "Файл фотографии слишком большой." }, 413);
+  let payload: { revision: number; mutation: string; draft: unknown; photo: {id?: string; crop?: unknown; consent?: string} | null };
+  let file: FormDataEntryValue | null = null;
+  try {
+    if (multipart) {
+      const form = await new Response(new Uint8Array(body), { headers: { "Content-Type": request.headers.get("content-type")! } }).formData();
+      payload = JSON.parse(String(form.get("draft")));
+      file = form.get("photo");
+      if (!(file instanceof File)) return invalid();
+    } else {
+      payload = JSON.parse(body.toString());
+    }
+  } catch { return invalid(); }
+  if (!payload || !Number.isSafeInteger(payload.revision) || payload.revision < 0
+    || typeof payload.mutation !== "string" || !giftUuidPattern.test(payload.mutation) || !product.validateDraft(payload.draft)) return invalid();
+  if (gift.revision === payload.revision + 1 && gift.last_mutation_id === payload.mutation) return reply(giftSnapshot(gift, false));
+  if (gift.revision !== payload.revision) return reply({ conflict: true, revision: gift.revision }, 409);
+  const crop = parseGiftCrop(payload.photo?.crop);
+  const photoId = payload.photo?.id;
+  if ((payload.photo !== null && !crop) || (file && !crop)
+    || (photoId && (!giftUuidPattern.test(photoId) || photoId !== gift.photo_id))
+    || (crop && !file && !photoId)) return invalid();
+  let upload = null;
+  if (file instanceof File) {
+    try { upload = await prepareGiftPhoto(file, payload.photo?.consent); }
+    catch { return invalid("Проверьте формат и размер фото и подтвердите права на него."); }
+  }
+  const saved = await savePersonalGift(product, token, session?.email, payload.revision, payload.mutation, payload.draft,
+    crop ? { id: photoId ?? "", crop } : null, upload);
+  if (!saved) return missing();
+  if ("conflict" in saved) return reply(saved, 409);
+  if ("invalid" in saved) return invalid();
+  return reply(saved.snapshot);
+}

@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getPersonalGiftActions, getPersonalGiftProduct, personalGiftPaths, personalGiftRetention } from "@/lib/personal-gifts/registry";
-import { GiftProductActions, GiftProductImage, GiftSite } from "../gift-site";
+import { getPersonalGiftActions, getPersonalGiftProduct, personalGiftCommercialHandoffEnabled, personalGiftMarketingMediaEnabled, personalGiftPaths, personalGiftPublicEnabled, personalGiftRetention } from "@/lib/personal-gifts/registry";
+import { FaqSection } from "../../_home/faq-section";
+import { PricingSection } from "../../_home/pricing-section";
+import { createGiftLabel, GiftProductActions, GiftProductImage, GiftSite } from "../gift-site";
 import { GiftVideo } from "../gift-video";
 import styles from "../gift-site.module.css";
 
@@ -12,15 +15,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!product) notFound();
   const { title, description, image, video } = product.marketing;
   const url = personalGiftPaths.product(product.slug);
+  const media = personalGiftMarketingMediaEnabled(product);
   return {
     title: { absolute: title },
     description,
     alternates: { canonical: url },
-    robots: { index: product.availability !== "local-preview", follow: true },
+    robots: { index: personalGiftPublicEnabled(), follow: true },
     openGraph: {
       title, description, url,
-      images: [{ url: personalGiftPaths.runtime(product, image.file), alt: image.alt, width: image.width, height: image.height }],
-      videos: [{ url: personalGiftPaths.runtime(product, video.file), type: "video/mp4", width: video.width, height: video.height }]
+      images: media ? [{ url: personalGiftPaths.runtime(product, image.file), alt: image.alt, width: image.width, height: image.height }]
+        : ["/brand/og-default-1200x630.png"],
+      videos: media ? [{ url: personalGiftPaths.runtime(product, video.file), type: "video/mp4", width: video.width, height: video.height }] : undefined
     }
   };
 }
@@ -29,7 +34,9 @@ export default async function PersonalGiftProduct({ params }: Props) {
   const product = getPersonalGiftProduct((await params).slug);
   if (!product) notFound();
   const { marketing } = product;
-  const { salesOpen } = getPersonalGiftActions(product);
+  const { salesOpen, create, demo } = getPersonalGiftActions(product);
+  const media = personalGiftMarketingMediaEnabled(product);
+  const launchStatus = create ? "Создание и предпросмотр уже доступны." : demo ? "Пока можно открыть демоподарок." : "Редактор готовится к открытию.";
   const price = new Intl.NumberFormat("ru-RU", {
     style: "currency", currency: "RUB", maximumFractionDigits: 2, minimumFractionDigits: 0
   }).format(product.priceKopecks / 100);
@@ -38,88 +45,110 @@ export default async function PersonalGiftProduct({ params }: Props) {
     ...marketing.questions.slice(0, 1),
     {
       question: "Можно ли сначала посмотреть готовый подарок?",
-      answer: `Да. Оформление и полный предпросмотр бесплатны. ${salesOpen ? "Оплата нужна перед вручением." : "Продажи пока закрыты."}`
+      answer: `Оформление и полный предпросмотр бесплатны. ${salesOpen ? "Оплата нужна перед вручением." : launchStatus}`
     },
     {
       question: "Как вручить подарок?",
-      answer: salesOpen
+      answer: salesOpen && personalGiftCommercialHandoffEnabled(product)
         ? "После оплаты подготовьте подарок к вручению. Отправьте получателю личную ссылку или скачайте подарочную QR-карточку."
-        : "После открытия продаж можно будет отправить личную ссылку или скачать подарочную QR-карточку. Сейчас доступны редактор, предпросмотр и демо."
+        : "Оплата и вручение пока недоступны."
     },
     { question: "Как долго хранится подарок?", answer: `Доступ к оплаченному подарку действует ${retention}.` },
-    ...marketing.questions.slice(1)
+    ...marketing.questions.slice(1).map((question) => demo ? question
+      : { ...question, answer: "Снежный шар работает в браузере на компьютере и смартфоне с поддержкой WebGL 2." })
   ];
   return (
-    <GiftSite>
-      <section className={styles.hero}>
+    <GiftSite product={product}>
+      <section id="hero" className={`slv-container ${styles.hero} ${!media ? styles.withoutMedia : ""}`}>
         <div className={styles.heroBody}>
-          <h1>{marketing.headline}</h1>
+          <h1 className="slv-heading-1 text-balance">{marketing.headline}</h1>
           <p>{marketing.description}</p>
-          <div className={styles.heroPrice}><strong>{price}</strong><span>за один подарок</span></div>
+          <div className={styles.heroPrice}><strong className="slv-price">{price}</strong><span>за один подарок</span></div>
           <GiftProductActions product={product} />
-          <p className={styles.availability}>Создание и полный предпросмотр бесплатны.{!salesOpen && " Продажи пока закрыты."}</p>
+          {create && <ul className={styles.chips} aria-label="Условия создания подарка">
+            {["Без регистрации", "Бесплатный предпросмотр", "Оплата перед вручением"].map((item) => (
+              <li key={item} className="slv-chip">{item}</li>
+            ))}
+          </ul>}
         </div>
-        <div className={styles.heroArt}>
+        {media && <div className={styles.heroArt}>
           <GiftProductImage product={product} eager />
-        </div>
+        </div>}
       </section>
 
-      <section className={`${styles.section} ${styles.story}`}>
-        <GiftVideo src={personalGiftPaths.runtime(product, marketing.video.file)}
+      <section id="how-it-works" className={`slv-container ${styles.section} ${styles.story} ${!media ? styles.withoutMedia : ""}`}>
+        {media && <GiftVideo src={personalGiftPaths.runtime(product, marketing.video.file)}
           poster={personalGiftPaths.runtime(product, marketing.video.poster)}
-          width={marketing.video.width} height={marketing.video.height} label="Как оживает снежный шар" />
+          width={marketing.video.width} height={marketing.video.height} label="Как оживает снежный шар" />}
         <div>
-          <h2>Как оживает подарок</h2>
+          <h2 className="slv-heading-2">Как оживает подарок</h2>
           <ol className={styles.moments}>
-            {marketing.moments.map(({ title, text }) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}
+            {marketing.moments.map(({ title, text }) => <li key={title}><h3 className="slv-heading-3">{title}</h3><p>{text}</p></li>)}
           </ol>
+          {demo && <Link className="slv-button slv-button--secondary" href={demo} prefetch={false}>Открыть интерактивное демо</Link>}
         </div>
       </section>
 
-      <section className={styles.section}>
-        <h2>Сделайте его личным</h2>
+      <section className={`slv-container ${styles.section}`}>
+        <h2 className="slv-heading-2">Сделайте его личным</h2>
         <div className={styles.featureGrid}>
           {marketing.features.map(({ title, text, images }) => (
-            <article key={title} className={styles.feature}>
-              <div className={images.length > 1 ? styles.featurePair : styles.featureMedia}>
-                {images.map((image) => <GiftProductImage key={image.file} product={product} image={image} />)}
-              </div>
-              <div className={styles.featureBody}><h3>{title}</h3><p>{text}</p></div>
+            <article key={title} className={`slv-card ${styles.feature}`}>
+              {media && <div className={images.length > 1 ? styles.featurePair : styles.featureMedia}>
+                {images.map((image, index) => images.length === 1
+                  ? <GiftProductImage key={image.file} product={product} image={image} />
+                  : <figure key={image.file}>
+                      <GiftProductImage product={product} image={image} />
+                      <figcaption>{index === 0 ? "Рассвет" : "Вечер"}</figcaption>
+                    </figure>)}
+              </div>}
+              <div className={styles.featureBody}><h3 className="slv-heading-3">{title}</h3><p>{text}</p></div>
             </article>
           ))}
         </div>
       </section>
 
-      <section className={`${styles.section} ${styles.steps}`}>
-        <h2>Создать и подарить — просто</h2>
+      <PricingSection compact content={{
+        title: "Создать подарок можно бесплатно",
+        description: "Оплата нужна только перед вручением готового подарка",
+        price,
+        before: {
+          description: "Оформите подарок и посмотрите, как его увидит близкий человек.",
+          features: [
+            "Создание без регистрации", "От трёх до семи посланий", "Необязательное главное письмо",
+            "Личная фотография и надпись", "Выбор атмосферы", "Полный интерактивный предпросмотр"
+          ]
+        },
+        after: {
+          description: "Один платёж открывает все возможности вручения.",
+          features: [
+            "Подготовка подарка к вручению", "Персональная ссылка получателя", "Скачиваемая подарочная QR-карточка",
+            "Все послания, анимации и звуковые эффекты", "Неограниченное количество просмотров в течение срока хранения",
+            `Доступ в течение ${retention}`
+          ]
+        },
+        action: create && <Link className="slv-button slv-button--primary" href={create} prefetch={false}>{createGiftLabel}</Link>,
+        actionHint: salesOpen
+          ? "Все настройки входят в стоимость подарка."
+          : `Оплата и вручение пока недоступны. ${launchStatus}`
+      }} />
+
+      <section className={`slv-container ${styles.section} ${styles.steps}`}>
+        <h2 className="slv-heading-2">Создать и подарить — просто</h2>
         <ol>
-          <li><h3>Оформите подарок</h3><p>Напишите, для кого шар, и выберите атмосферу.</p></li>
-          <li><h3>Добавьте послания</h3><p>Разложите ваши слова по ёлочным игрушкам.</p></li>
-          <li><h3>Посмотрите результат</h3><p>Пройдите весь подарок в бесплатном предпросмотре.</p></li>
-          <li><h3>Оплатите и вручите</h3><p>{salesOpen
+          <li className="slv-card"><h3 className="slv-heading-3">Оформите подарок</h3><p>Напишите, для кого шар, и выберите атмосферу.</p></li>
+          <li className="slv-card"><h3 className="slv-heading-3">Добавьте послания</h3><p>Разложите ваши слова по ёлочным игрушкам.</p></li>
+          <li className="slv-card"><h3 className="slv-heading-3">Посмотрите результат</h3><p>Пройдите весь подарок в бесплатном предпросмотре.</p></li>
+          <li className="slv-card"><h3 className="slv-heading-3">Оплатите и вручите</h3><p>{salesOpen
             ? "Отправьте личную ссылку или подарочную QR-карточку."
             : "После открытия продаж подарок можно будет вручить по ссылке или QR-карточке."}</p></li>
         </ol>
       </section>
 
-      <section className={`${styles.section} ${styles.priceBlock}`}>
-        <div>
-          <h2>Стоимость подарка</h2>
-          <p>{salesOpen ? "Разовая оплата. Все возможности включены." : "После открытия продаж — разовая оплата. Все возможности будут включены."}</p>
-          <p>Доступ к подарку действует {retention}.</p>
-        </div>
-        <div className={styles.priceValue}>{price}</div>
-      </section>
+      <FaqSection compact items={questions.map(({ question, answer }) => [question, answer])} />
 
-      <section className={`${styles.section} ${styles.faq}`}>
-        <h2>Частые вопросы</h2>
-        <div>
-          {questions.map(({ question, answer }) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
-        </div>
-      </section>
-
-      <section className={`${styles.section} ${styles.closing}`}>
-        <h2>Чьи слова вы спрячете в шаре?</h2>
+      <section className={`slv-container ${styles.section} ${styles.closing}`}>
+        <h2 className="slv-heading-2 text-balance">Подарите близкому человеку немного волшебства</h2>
         <GiftProductActions product={product} />
       </section>
     </GiftSite>
