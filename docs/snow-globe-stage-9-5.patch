@@ -1,0 +1,586 @@
+diff --git a/tmp/slovesto-3d/snow-globe/app.js b/tmp/slovesto-3d/snow-globe/app.js
+--- a/tmp/slovesto-3d/snow-globe/app.js
++++ b/tmp/slovesto-3d/snow-globe/app.js
+@@ -30,6 +30,9 @@
+ const soundTools = !inEditor && !preview && (!recipient || query.get('audio') === 'compare');
+ const sound = !preview ? createSound({preference:'slovesto-snow-audio-muted'}) : null;
+ let editorVisible = true, editorTitle = '', sampleRequest;
++let immersive = false, soundRevealTimer;
++const immersiveChrome = [ui.giftHeading,ui.sceneThemes,ui.giftProgressPanel,
++  document.querySelector('.toolbar'),ui.demoDetails,ui.giftBrand,ui.audioTools];
+ if (inEditor) {
+   document.body.classList.add('recipient-mode', 'editor-scene');
+   ui.giftHeading.hidden = false;
+@@ -46,7 +49,11 @@
+   for (const button of [ui.toggleSound, ui.letterSound]) {
+     button.hidden = inEditor;
+     button.append(ui.soundIcons.content.cloneNode(true));
+-    button.addEventListener('click', () => { sound.toggle(); updateSound(); });
++    button.addEventListener('click', () => {
++      sound.toggle();
++      updateSound();
++      if (immersive) revealFinaleSound();
++    });
+   }
+   if (soundTools) {
+     ui.audioTools.hidden = false;
+@@ -89,8 +96,10 @@
+ let reduceMotion = false;
+ const denseWinter = query.get('quality') === 'detail';
+ const propVariant = query.get('assets') === 'original' ? '-original' : '';
+-const profile = { compact, dpr: Math.min(devicePixelRatio, compact ? 1.45 : 2) };
++const mobileDpr = {legacy:1.45, balanced:1.9, sharp:2.35};
++const profile = { compact, dpr: Math.min(devicePixelRatio, compact ? mobileDpr.balanced : 2) };
+ const nativeDpr = profile.dpr;
++const previousDpr = Math.min(devicePixelRatio,compact ? mobileDpr.legacy : 2);
+ const economyDpr = Math.min(nativeDpr, compact ? .93 : .76);
+ let frameLimit = 60;
+ let economy = false;
+@@ -106,6 +115,7 @@
+ const gl = renderer.getContext();
+ const rendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
+ const gpu = gl.getParameter(rendererInfo?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
++const msaaSamples = gl.getParameter(gl.SAMPLES);
+ const camera = new THREE.PerspectiveCamera(30, 1, .05, 65);
+ const roomCamera = preview ? null : camera.clone();
+ let roomFrameRatio;
+@@ -467,9 +477,27 @@
+   warmth:'Разгорается тёплый свет',rock:'Шар покачивается',lift:'Снег поднимается',swirl:'Снег кружится',
+   settle:'Снег оседает',complete:'Финальное свечение'};
+ let lastPhase;
++function setImmersive(active) {
++  if (immersive === active) return;
++  immersive = active;
++  clearTimeout(soundRevealTimer);
++  document.body.classList.remove('finale-sound-visible');
++  document.body.classList.toggle('finale-immersive',active);
++  const focused = document.activeElement;
++  for (const element of immersiveChrome) element.inert = active;
++  if (active && immersiveChrome.some(element=>element.contains(focused))) {
++    renderer.domElement.focus({preventScroll:true});
++  }
++}
++function revealFinaleSound() {
++  document.body.classList.add('finale-sound-visible');
++  clearTimeout(soundRevealTimer);
++  soundRevealTimer = setTimeout(()=>document.body.classList.remove('finale-sound-visible'),3600);
++}
+ function showFinaleState() {
+   const {phase,mode}=transformation;
+   gift?.setFinaleMode(mode,phase,transformation.kind);
++  setImmersive(recipient && !inEditor && mode==='playing' && transformation.kind==='full' && giftCelebration);
+   if (lastPhase===phase) return;
+   lastPhase=phase;
+   ui.stage.dataset.finale=phase;
+@@ -537,6 +565,7 @@
+ ui.openPhoto.addEventListener('click',viewPhoto);
+ function resetFinale() {
+   sound?.stop();
++  setImmersive(false);
+   finale.reset();
+   fullFinale=false;
+   giftCelebration=false;
+@@ -656,7 +685,7 @@
+ function setQuality(dpr, cap) {
+   profile.dpr = dpr;
+   frameLimit = cap;
+-  economy = cap === 30 || dpr < nativeDpr * .81;
++  economy = cap === 30 || dpr < previousDpr * .81;
+   renderer.setPixelRatio(dpr);
+   ui.renderScale.textContent = `${nf.format(dpr)}× · ${cap} FPS`;
+   nextDraw = undefined;
+@@ -665,7 +694,9 @@
+   applyLight();
+ }
+ function updateQuality() {
+-  if (ui.renderQuality.value === 'eco') setQuality(economyDpr, 30);
++  const quality = ui.renderQuality.value;
++  if (quality === 'eco') setQuality(economyDpr, 30);
++  else if (compact && Object.hasOwn(mobileDpr,quality)) setQuality(Math.min(devicePixelRatio,mobileDpr[quality]),60);
+   else setQuality(nativeDpr, 60);
+ }
+ updateQuality();
+@@ -806,6 +837,7 @@
+ }
+ function hitInnerObject(x, y) {
+   if (gift?.locked) return;
++  if (immersive) { revealFinaleSound(); return; }
+   if (gift?.mainAvailable()) {
+     const area = mainGiftBounds();
+     if (x>=area.left && x<=area.right && y>=area.top && y<=area.bottom && gift.request('main')) return;
+@@ -1002,7 +1034,9 @@
+ 
+ export function inspection() {
+   return { ...currentStats, triangles: renderer.info.render.triangles, calls: renderer.info.render.calls,
+-    scale: profile.dpr, tree: activeTree, glass: ui.glass.value, test: tests.root.visible,
++    scale: profile.dpr, deviceDpr:devicePixelRatio, msaaSamples,
++    buffer:[renderer.domElement.width,renderer.domElement.height],
++    viewport:[ui.viewport.clientWidth,ui.viewport.clientHeight], immersive, tree: activeTree, glass: ui.glass.value, test: tests.root.visible,
+     yaw: THREE.MathUtils.radToDeg(pose.angle), zoom: pose.zoom, zoomTarget: pose.zoomTo, lighting, photoReady,
+     reduced:reduceMotion, systemReduced:systemMotion.matches, camera:camera.position.toArray(),
+     ornamentState:ui.ornamentState.value, frameRatio, photo:currentPhoto, lantern:ui.lanternLight.checked,
+diff --git a/tmp/slovesto-3d/snow-globe/editor.css b/tmp/slovesto-3d/snow-globe/editor.css
+--- a/tmp/slovesto-3d/snow-globe/editor.css
++++ b/tmp/slovesto-3d/snow-globe/editor.css
+@@ -80,6 +80,13 @@
+ .photo-thumb { width: 46px; flex: 0 0 46px; height: 62px; overflow: hidden; border-radius: 7px; background: #dfe5ec url('/assets/stage6-twilight.webp') center/cover; outline: 1px solid #00000018; }
+ .photo-thumb img { display: block; width: 100%; height: 100%; }
+ .photo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
++.drop-photo[data-loaded] { min-height: 67px; gap: 8px; padding: 6px; border-style: solid; }
++.drop-photo[data-loaded] .photo-thumb { width: 39px; flex-basis: 39px; height: 54px; }
++.drop-photo[data-loaded] .photo-actions { flex: 1; min-width: 0; gap: 2px 4px; }
++.drop-photo[data-loaded] .photo-actions > button, #editPhoto { padding-inline: 8px; font-size: .79rem; }
++#photoOptions { gap: 0 2px; }
++.remove-photo { display: grid; place-items: center; width: 44px; padding: 0; color: var(--muted); }
++.remove-photo svg { width: 18px; height: 18px; }
+ .inline-actions, .form-actions, .dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+ .primary { background: var(--accent); color: #151619; }
+ .primary:hover { background: #df5f2e; }
+@@ -201,6 +208,7 @@
+   body[data-section="preview"] .preview-panel { display: flex; border: 0; border-radius: 0; }
+   body[data-section="preview"] .preview-bar { display: flex; justify-content: space-between; gap: 4px; padding-inline: max(7px,env(safe-area-inset-left)) max(7px,env(safe-area-inset-right)); }
+   .preview-bar h2 { font-size: .76rem; text-align: center; }
++  .preview-bar { min-height: 44px; }
+   .preview-bar button { padding-inline: 3px; font-size: .72rem; white-space: nowrap; }
+   .scene-mount { border-radius: 0; }
+   .toy-list { grid-template-columns: repeat(3,minmax(0,1fr)); }
+diff --git a/tmp/slovesto-3d/snow-globe/editor.html b/tmp/slovesto-3d/snow-globe/editor.html
+--- a/tmp/slovesto-3d/snow-globe/editor.html
++++ b/tmp/slovesto-3d/snow-globe/editor.html
+@@ -64,7 +64,9 @@
+                   <span id="dropHint" class="hint drop-hint">или перетащите файл сюда</span>
+                   <div id="photoOptions" class="inline-actions" hidden>
+                     <button type="button" id="editPhoto" class="text-button">Кадрировать</button>
+-                    <button type="button" id="removePhoto" class="text-button">Удалить</button>
++                    <button type="button" id="removePhoto" class="text-button remove-photo" aria-label="Удалить фотографию" title="Удалить фотографию">
++                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 7h16m-14 0 1 14h10l1-14M9 7V4h6v3m-5 4v6m4-6v6"/></svg>
++                    </button>
+                   </div>
+                 </div>
+               </div>
+@@ -146,6 +148,14 @@
+     <div class="dialog-actions">
+       <button class="secondary" type="button" id="cancelCrop">Отмена</button>
+       <button class="primary" type="button" id="applyCrop">Применить</button>
++    </div>
++  </dialog>
++  <dialog id="removePhotoDialog" class="confirm-dialog" aria-labelledby="removePhotoTitle">
++    <h2 id="removePhotoTitle">Удалить фотографию?</h2>
++    <p class="hint">В рамке снова появится зимний пейзаж.</p>
++    <div class="dialog-actions">
++      <button type="button" id="cancelRemovePhoto" class="secondary" autofocus>Отмена</button>
++      <button type="button" id="confirmRemovePhoto" class="primary">Удалить фото</button>
+     </div>
+   </dialog>
+   <dialog id="resetDialog" class="confirm-dialog" aria-labelledby="resetTitle">
+diff --git a/tmp/slovesto-3d/snow-globe/editor.js b/tmp/slovesto-3d/snow-globe/editor.js
+--- a/tmp/slovesto-3d/snow-globe/editor.js
++++ b/tmp/slovesto-3d/snow-globe/editor.js
+@@ -251,7 +251,9 @@
+   ui.photoThumb.hidden = !thumbnail;
+   ui.photoOptions.hidden = !photoRecord;
+   ui.dropHint.hidden = !!photoRecord;
+-  ui.choosePhoto.textContent = photoRecord ? 'Заменить фото' : 'Выбрать фото';
++  ui.dropPhoto.toggleAttribute('data-loaded',Boolean(photoRecord));
++  ui.choosePhoto.textContent = photoRecord ? 'Заменить' : 'Выбрать фото';
++  ui.choosePhoto.setAttribute('aria-label',photoRecord ? 'Заменить фото' : 'Выбрать фото');
+   send('photo', renders);
+ }
+ 
+@@ -428,9 +430,16 @@
+   photoError();
+   showPhoto();
+ }
+-ui.removePhoto.addEventListener('click', () => {
+-  removePhoto();
+-  save(() => database.write('photo',null));
++ui.removePhoto.addEventListener('click', () => ui.removePhotoDialog.showModal());
++ui.cancelRemovePhoto.addEventListener('click', () => ui.removePhotoDialog.close());
++ui.confirmRemovePhoto.addEventListener('click', async () => {
++  ui.confirmRemovePhoto.disabled = true;
++  if (await save(() => database.write('photo',null))) {
++    removePhoto();
++    ui.removePhotoDialog.close();
++    ui.choosePhoto.focus({preventScroll:true});
++  }
++  ui.confirmRemovePhoto.disabled = false;
+ });
+ 
+ for (const button of [ui.newDraft,ui.newDraftMobile]) {
+diff --git a/tmp/slovesto-3d/snow-globe/gift.css b/tmp/slovesto-3d/snow-globe/gift.css
+--- a/tmp/slovesto-3d/snow-globe/gift.css
++++ b/tmp/slovesto-3d/snow-globe/gift.css
+@@ -23,6 +23,7 @@
+ }
+ .stage .stage-sound:not([hidden]) {
+   width: var(--control-size); inset: var(--control-inset) var(--control-inset) auto auto;
++  -webkit-tap-highlight-color: transparent;
+ }
+ .stage .stage-sound:not([hidden]):hover { background: #253444ee; }
+ .scene-themes:not([hidden]) {
+@@ -41,6 +42,33 @@
+ .scene-themes button[aria-pressed="true"] span { color: #ebd6a4; }
+ .scene-themes button:focus-visible { outline-color: #e4edf6; outline-offset: -3px; }
+ .scene-themes button:active { scale: .96; }
++.recipient-mode:not(.editor-scene) :is(.gift-heading,.scene-themes,.gift-progress,.toolbar,.gift-demo,.gift-brand,.audio-tools),
++.recipient-mode:not(.editor-scene) .stage .stage-sound:not([hidden]) {
++  transition: opacity .65s ease, transform .65s cubic-bezier(.22,.67,.34,1);
++}
++.finale-immersive :is(.gift-heading,.scene-themes) {
++  transform: translateY(-18px);
++  opacity: 0;
++  pointer-events: none;
++}
++.finale-immersive :is(.gift-progress,.toolbar,.gift-demo,.audio-tools) {
++  transform: translateY(18px);
++  opacity: 0;
++  pointer-events: none;
++}
++.finale-immersive .gift-brand { opacity: 0; pointer-events: none; }
++.finale-immersive:not(.finale-sound-visible) .stage .stage-sound:not(:focus-visible) {
++  transform: translateY(-12px);
++  opacity: 0;
++  pointer-events: none;
++}
++@media (prefers-reduced-motion: reduce) {
++  .recipient-mode:not(.editor-scene) :is(.gift-heading,.scene-themes,.gift-progress,.toolbar,.gift-demo,.gift-brand,.audio-tools),
++  .recipient-mode:not(.editor-scene) .stage .stage-sound:not([hidden]) {
++    transition-duration: .12s;
++    transform: none;
++  }
++}
+ .editor-scene .page { display: flex; flex-direction: column; width: calc(100% - 22px); height: 100dvh; min-height: 0; padding: 10px 0 8px; }
+ .editor-scene #giftRecipient { letter-spacing: .04em; text-transform: none; }
+ .editor-scene .gift-heading { margin-bottom: 8px; overflow-wrap: anywhere; }
+@@ -196,7 +224,14 @@
+ 
+ @media (max-width: 610px) {
+   .editor-scene .stage, .editor-scene .stage[data-plan="wide"] { height: auto; }
+-  .editor-scene .gift-progress { min-height: 104px; }
++  .editor-scene .page { padding-top: 6px; padding-bottom: 6px; }
++  .editor-scene .gift-heading { margin-bottom: 5px; }
++  .editor-scene #giftTitle { margin-block: 2px 3px; }
++  .editor-scene .gift-progress { margin-top: 2px; min-height: 0; }
++  .editor-scene .gift-progress p { margin-top: 2px; }
++  .editor-scene .gift-steps, .editor-scene .gift-step, .editor-scene .gift-next { min-height: 42px; height: 42px; }
++  .editor-scene #giftProgress { line-height: 15px; }
++  .editor-scene #giftHint { font-size: .88rem; line-height: 1.2; min-height: 3lh; }
+ }
+ 
+ @media (max-width: 610px) {
+@@ -204,5 +239,6 @@
+   .recipient-mode :is(.finale-actions,.view-actions) { display: flex; justify-content: center; gap: 6px; }
+   .recipient-mode .finale-actions:not(:has(button:not([hidden]))) { display: none; }
+   .recipient-mode :is(.finale-actions,.view-actions) button { flex: 0 1 144px; min-height: 42px; padding-inline: 8px; }
+-  .editor-scene:has(#giftProgressPanel:not([hidden])) .toolbar { min-height: 92px; }
+-}
++  .editor-scene .toolbar { margin-top: 2px; gap: 4px; justify-content: flex-start; }
++  .editor-scene:has(#giftProgressPanel:not([hidden])) .toolbar { min-height: 88px; }
++}
+diff --git a/tmp/slovesto-3d/snow-globe/index.html b/tmp/slovesto-3d/snow-globe/index.html
+--- a/tmp/slovesto-3d/snow-globe/index.html
++++ b/tmp/slovesto-3d/snow-globe/index.html
+@@ -72,7 +72,10 @@
+           <select id="lidMode"><option value="close">Опустить</option><option value="stay">Оставить приподнятой</option></select>
+           <label for="renderQuality">Графика</label>
+           <select id="renderQuality">
+-            <option value="auto">Автоматически</option>
++            <option value="auto">Сбалансированное · адаптивно</option>
++            <option value="legacy">Прежнее разрешение</option>
++            <option value="balanced">Сбалансированное · фиксированное</option>
++            <option value="sharp">Повышенная чёткость</option>
+             <option value="eco">Экономно · 30 FPS</option>
+           </select>
+           <label for="motionMode">Анимации</label>
+diff --git a/tmp/slovesto-3d/snow-globe/verify-stage-9-5.mjs b/tmp/slovesto-3d/snow-globe/verify-stage-9-5.mjs
+new file mode 100644
+--- /dev/null
++++ b/tmp/slovesto-3d/snow-globe/verify-stage-9-5.mjs
+@@ -0,0 +1,287 @@
++import assert from 'node:assert/strict';
++import { mkdir, writeFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { launch, instrument, site, openGlobe, ornament, reading, closed, events } from './audio-source/browser-tools.mjs';
++
++const out=fileURLToPath(new URL('./results/stage-9-5/',import.meta.url));
++const portrait=fileURLToPath(new URL('./assets/winter-portrait.webp',import.meta.url));
++const reference='http://127.0.0.1:4360/';
++const browser=await launch();
++const mode=process.argv[2]??'quality';
++const width=Number(process.argv[3]??412);
++const profile=(width,dpr=3.5)=>({viewport:{width,height:width===360?740:915},deviceScaleFactor:dpr,isMobile:true,hasTouch:true});
++const metrics={};
++const id=(scope,name)=>scope.locator('#'+name);
++const tab=(page,section)=>page.locator('.sections [data-section-button="'+section+'"]');
++const pause=(page,ms=240)=>page.waitForTimeout(ms);
++const state=scope=>scope.evaluate(()=>window.probe());
++const snap=(page,name,scale='device',fullPage=false)=>page.screenshot({path:join(out,name+'.png'),scale,fullPage});
++const close=async scope=>{await id(scope,'letterContinue').click();await closed(scope);};
++const playing=scope=>scope.waitForFunction(()=>window.probe().transformation.mode==='playing');
++const elapsed=(scope,t)=>scope.waitForFunction(t=>window.probe().transformation.elapsed>=t,t,{timeout:35000});
++const opacity=async locator=>locator.evaluate(el=>Number(getComputedStyle(el).opacity));
++const stage=scope=>id(scope,'stage').boundingBox();
++const preferred=profile(width);
++await mkdir(out,{recursive:true});
++
++async function use(name,run,{ua=preferred,record=false,audio=false}={}) {
++  const context=await browser.newContext({...ua,...(record&&{recordVideo:{dir:out,size:ua.viewport}})});
++  const page=await context.newPage();
++  const errors=[];
++  page.on('pageerror',error=>errors.push(error.message));
++  page.on('response',response=>{if(response.status()>=400&&response.url().startsWith(site))errors.push(response.status()+' '+response.url());});
++  if(audio)await instrument(page);
++  try {
++    await run(page);
++    assert.deepEqual(errors,[]);
++    console.log(name,'passed');
++  } finally {
++    const video=page.video();
++    await context.close();
++    if(video){await video.saveAs(join(out,name+'.webm'));await video.delete();}
++  }
++}
++async function inspect(scope) {
++  await scope.evaluate(async()=>{window.probe=(await import('/app.js')).inspection;});
++  await scope.waitForFunction(()=>window.probe().warmed&&window.probe().photoReady&&window.probe().lookReady);
++}
++async function editor(page,base=site) {
++  await page.goto(new URL('/editor.html',base).href);
++  await page.locator('.note-card').first().waitFor({state:'attached'});
++  for(const [field,text] of [['recipient','Для тебя'],['sender','От меня'],['title','Рождественское чудо']])await id(page,field).fill(text);
++  await id(page,'pickPhoto').setInputFiles(portrait);
++  await id(page,'applyCrop').click();
++  await id(page,'cropDialog').waitFor({state:'hidden'});
++}
++async function prepareEditor(page,base=site) {
++  await editor(page,base);
++  await tab(page,'messages').tap();
++  for(let i=0;i<3;i++){
++    const card=page.locator('.note-card').nth(i);
++    if(i)await card.locator('[data-note="toggle"]').tap();
++    await card.locator('textarea').fill('Спасибо за эти снежные вечера. ❄');
++  }
++  await id(page,'toggleMain').tap();
++  await id(page,'mainBody').fill('Пусть в новом году будет больше тихих вечеров вместе.');
++  await tab(page,'preview').tap();
++  const frame=await (await page.waitForSelector('#sceneMount iframe')).contentFrame();
++  await inspect(frame);
++  await id(frame,'giftSteps').locator('button').first().waitFor();
++  await frame.waitForFunction(()=>window.probe().photo==='custom');
++  return frame;
++}
++async function frameStats(scope,ms) {
++  return scope.evaluate(ms=>new Promise(resolve=>{
++    let lastNumber, lastTime, begin=performance.now();
++    const intervals=[];
++    function sample(now){
++      const stat=window.probe();
++      if(stat.framesRendered!==lastNumber){
++        if(lastTime!==undefined)intervals.push(now-lastTime);
++        lastTime=now;lastNumber=stat.framesRendered;
++      }
++      if(now-begin<ms){requestAnimationFrame(sample);return;}
++      const sorted=intervals.toSorted((a,b)=>a-b);
++      resolve({fps:1000*intervals.length/intervals.reduce((a,b)=>a+b,0),
++        p95:sorted[Math.ceil(sorted.length*.95)-1],frames:intervals.length,scale:stat.scale,
++        css:stat.viewport,buffer:stat.buffer,deviceDpr:stat.deviceDpr,msaa:stat.msaaSamples,gpu:stat.gpu,
++        triangles:stat.triangles,calls:stat.calls});
++    }
++    requestAnimationFrame(sample);
++  }),ms);
++}
++async function seedRead(page,main) {
++  await page.addInitScript(main=>localStorage.setItem('slovesto-snow-gift:demo-v1-7-'+Number(main),
++    JSON.stringify({visited:[1,2,3,4,5,6],finished:false})),main);
++}
++async function read(page,button) {
++  await button.click();await reading(page);await close(page);
++}
++
++try {
++  if(mode==='quality'){
++    metrics.quality={};
++    for(const [name,quality,base] of [['legacy','legacy',site],['balanced','balanced',site],['sharp','sharp',site]]){
++      await use('quality-'+name,async page=>{
++        const args={theme:'evening',title:'Рождественское чудо',...(quality&&{quality})};
++        await openGlobe(page,args,base);
++        await pause(page,550);
++        await snap(page,name+'-evening-near');
++        const idle=await frameStats(page,2400);
++        const initial=await state(page);
++        const expected={legacy:1.45,balanced:1.9,sharp:2.35}[name];
++        assert.equal(initial.scale,expected);
++        if(initial.buffer){
++          assert.deepEqual(initial.buffer,initial.viewport.map(x=>Math.floor(x*expected)));
++          assert(initial.msaaSamples>0);
++        } else {
++          Object.assign(idle,await page.evaluate(()=>{
++            const canvas=document.querySelector('#viewport canvas'),gl=canvas.getContext('webgl2');
++            return {css:[canvas.clientWidth,canvas.clientHeight],buffer:[canvas.width,canvas.height],
++              deviceDpr:devicePixelRatio,msaa:gl.getParameter(gl.SAMPLES)};
++          }));
++        }
++        await id(page,'playFinale').evaluate(button=>button.click());
++        await elapsed(page,6);
++        const snow=await frameStats(page,2400);
++        assert.equal(snow.scale,expected);
++        await id(page,'resetFinale').evaluate(button=>button.click());
++        await openGlobe(page,{...args,theme:'dawn',shot:'wide'},base);
++        await pause(page,550);
++        await snap(page,name+'-dawn-wide');
++        metrics.quality[name]={idle,snow};
++      });
++    }
++    await use('quality-adaptive',async page=>{
++      await openGlobe(page,{theme:'evening',quality:'auto'});
++      const initial=await state(page);
++      const measured=await frameStats(page,2400);
++      assert(initial.scale<=1.9&&measured.scale<=1.9);
++      metrics.adaptive={initial:initial.scale,...measured};
++    });
++  }
++  if(mode==='reference-editor'){
++    await use('editor-before',async page=>{
++      const frame=await prepareEditor(page,reference);
++      await snap(page,'editor-before', 'css');
++      metrics.before={stage:await stage(frame),heading:await id(frame,'giftHeading').boundingBox(),toolbar:await frame.locator('.toolbar').boundingBox()};
++    },{ua:profile(390,2)});
++  }
++  if(mode==='editor'){
++    await use('editor-'+width,async page=>{
++      const frame=await prepareEditor(page);
++      const initial=await stage(frame);
++      const hint=id(frame,'giftHint');
++      await snap(page,'editor-'+width,'css');
++      const fullText=await hint.textContent();
++      const bounds=[];
++      for(const rows of [1,2,3]){
++        await hint.evaluate((element,rows)=>{
++          element.replaceChildren(...Array.from({length:rows},()=>['Есть послание',document.createElement('br')]).flat().slice(0,-1));
++        },rows);
++        const next=await stage(frame);
++        assert.deepEqual(next,initial);
++        bounds.push(await hint.boundingBox());
++      }
++      assert.equal(bounds[0].height,bounds[2].height);
++      await hint.evaluate((el,text)=>el.textContent=text,fullText);
++      const toolbar=await frame.locator('.toolbar').boundingBox();
++      for(const toy of [1,4,6]){await ornament(frame,toy).click();await reading(frame);await close(frame);}
++      await id(frame,'giftNext').click();await reading(frame);await close(frame);
++      await playing(frame);
++      assert(!(await state(frame)).immersive);
++      assert(await id(page,'backToEdit').isVisible());
++      assert.equal(await opacity(id(frame,'giftHeading')),1);
++      assert.deepEqual(await stage(frame),initial);
++      await id(page,'backToEdit').tap();
++      await tab(page,'design').tap();
++      const actions=await id(page,'dropPhoto').evaluate(el=>{
++        const rect=id=>{const b=document.querySelector('#'+id).getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height};};
++        el.scrollIntoView({block:'center'});
++        return {photo:rect('photoThumb'),choose:rect('choosePhoto'),edit:rect('editPhoto'),remove:rect('removePhoto')};
++      });
++      assert(actions.remove.w>=44&&actions.remove.h>=44);
++      if(width>=360)assert.equal(actions.choose.y,actions.remove.y);
++      await snap(page,'photo-actions-'+width,'css');
++      await id(page,'editPhoto').tap();await id(page,'cropDialog').waitFor();await id(page,'cancelCrop').tap();
++      await id(page,'removePhoto').tap();
++      await id(page,'removePhotoDialog').waitFor();
++      await snap(page,'photo-confirm-'+width,'css');
++      await id(page,'cancelRemovePhoto').tap();
++      assert(await id(page,'photoThumb').isVisible());
++      await id(page,'removePhoto').tap();
++      await id(page,'confirmRemovePhoto').tap();
++      await id(page,'removePhotoDialog').waitFor({state:'hidden'});
++      assert(!(await id(page,'photoThumb').isVisible()));
++      await tab(page,'preview').tap();
++      await frame.waitForFunction(()=>window.probe().photo==='winter');
++      assert(!(await state(frame)).immersive);
++      await frame.waitForFunction(()=>window.probe().transformation.mode==='complete');
++      metrics.editor={stage:initial,heading:await id(frame,'giftHeading').boundingBox(),toolbar,
++        reserve:bounds.map(b=>b.height),actions};
++    },{ua:profile(width,2)});
++  }
++  if(mode==='immersive'||mode==='without-main'||mode==='reduced'){
++    const main=mode==='immersive', record=main;
++    await use(mode,async page=>{
++      await seedRead(page,main);
++      await openGlobe(page,{theme:main?'evening':'dawn',shot:main?'near':'wide',main:Number(main)});
++      if(record){
++        await id(page,'toggleSound').click();await id(page,'toggleSound').click();
++        await page.waitForFunction(()=>window.audioProbe.ready);
++        metrics.markLag=await page.evaluate(async()=>{
++          const start=await window.audioProbe.record();
++          await new Promise(requestAnimationFrame);
++          const marker=document.createElement('div');
++          Object.assign(marker.style,{position:'fixed',inset:'0 auto auto 0',width:'20px',height:'20px',zIndex:'10000',background:'#ff00ff',pointerEvents:'none'});
++          document.body.append(marker);
++          const lag=performance.now()-start;
++          setTimeout(()=>marker.remove(),200);
++          return lag;
++        });
++        await pause(page,600);
++      }
++      await ornament(page,7).click();await reading(page);
++      if(main){
++        await close(page);
++        assert(!(await state(page)).immersive);
++        await id(page,'giftNext').click();await reading(page);
++      }
++      const closeButton=id(page,'letterContinue');
++      await closeButton.click();await closed(page);
++      await playing(page);
++      const before=await stage(page);
++      const pose=await state(page);
++      assert(pose.immersive && pose.gift.finished);
++      await elapsed(page,1.1);
++      assert.equal(await opacity(id(page,'giftHeading')),0);
++      assert.equal(await opacity(id(page,'giftProgressPanel')),0);
++      const shift=await id(page,'giftHeading').evaluate(el=>getComputedStyle(el).transform);
++      if(mode==='reduced')assert.equal(shift,'none');
++      else assert.notEqual(shift,'none');
++      assert(await id(page,'giftHeading').evaluate(el=>el.inert));
++      assert.deepEqual(await stage(page),before);
++      assert.equal((await state(page)).zoomTarget,pose.zoomTarget);
++      if(record){
++        await snap(page,'immersive-hidden','css');
++        await elapsed(page,5.1);
++        const at=await stage(page);
++        await page.touchscreen.tap(at.x+at.width*.14,at.y+at.height*.44);
++        await page.waitForFunction(()=>document.body.classList.contains('finale-sound-visible'));
++        await pause(page,680);
++        assert(await opacity(id(page,'toggleSound'))>.95);
++        await id(page,'toggleSound').tap();
++        await snap(page,'immersive-sound','css');
++        await elapsed(page,12);
++        await page.touchscreen.tap(at.x+at.width*.14,at.y+at.height*.44);
++        await id(page,'toggleSound').tap();
++        assert.equal((await events(page)).filter(e=>e.title==='g/finale_long.mp3').length,1);
++      }
++      await page.waitForFunction(()=>window.probe().transformation.mode==='complete',null,{timeout:38000});
++      assert(!(await state(page)).immersive);
++      await pause(page,800);
++      assert.equal(await opacity(id(page,'giftProgressPanel')),1);
++      assert(!(await id(page,'giftHeading').evaluate(el=>el.inert)));
++      assert.deepEqual(await stage(page),before);
++      await snap(page,'final-restored-'+mode,'css',true);
++      if(record){
++        const {audio,time}=await page.evaluate(async()=>({time:performance.now(),audio:await window.audioProbe.finish()}));
++        await writeFile(join(out,'immersive-audio.webm'),Buffer.from(audio,'base64'));
++        metrics.finishTimer=time;
++      }
++      await id(page,'giftReplay').tap();
++      await elapsed(page,1);
++      assert((await state(page)).immersive);
++      await id(page,'resetFinale').evaluate(el=>el.click());
++      await pause(page,700);
++      assert(!(await state(page)).immersive);
++      assert.equal(await opacity(id(page,'giftHeading')),1);
++      assert.equal((await state(page)).gift.count,0);
++      metrics.immersive={main,quality:pose.scale,scene:before,repeat:true,reset:true};
++    },{record,audio:record,ua:mode==='reduced'?{...profile(390,2),reducedMotion:'reduce'}:profile(390,2)});
++  }
++} finally {
++  await browser.close();
++  await writeFile(join(out,'metrics-'+mode+(mode==='editor'?'-'+width:'')+'.json'),JSON.stringify(metrics,null,2));
++}
