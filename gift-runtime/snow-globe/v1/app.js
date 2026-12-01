@@ -31,7 +31,7 @@ const giftConfig = draftGift || (recipient || (!preview && query.has('gift')) ? 
 const soundTools = false;
 const sound = !preview ? createSound({preference:'slovesto-snow-audio-muted'}) : null;
 let editorVisible = true, editorTitle = '', sampleRequest;
-let immersive = false, soundRevealTimer;
+let immersive = false;
 const immersiveChrome = [ui.giftHeading,ui.sceneThemes,ui.giftProgressPanel,
   document.querySelector('.toolbar'),ui.demoDetails,ui.giftBrand,ui.audioTools];
 if (inEditor) {
@@ -53,7 +53,6 @@ if (sound) {
     button.addEventListener('click', () => {
       sound.toggle();
       updateSound();
-      if (immersive) revealFinaleSound();
     });
   }
   if (soundTools) {
@@ -481,8 +480,6 @@ let lastPhase;
 function setImmersive(active) {
   if (immersive === active) return;
   immersive = active;
-  clearTimeout(soundRevealTimer);
-  document.body.classList.remove('finale-sound-visible');
   document.body.classList.toggle('finale-immersive',active);
   const focused = document.activeElement;
   for (const element of immersiveChrome) element.inert = active;
@@ -490,15 +487,10 @@ function setImmersive(active) {
     renderer.domElement.focus({preventScroll:true});
   }
 }
-function revealFinaleSound() {
-  document.body.classList.add('finale-sound-visible');
-  clearTimeout(soundRevealTimer);
-  soundRevealTimer = setTimeout(()=>document.body.classList.remove('finale-sound-visible'),3600);
-}
 function showFinaleState() {
   const {phase,mode}=transformation;
   gift?.setFinaleMode(mode,phase,transformation.kind);
-  setImmersive(recipient && !inEditor && mode==='playing' && transformation.kind==='full' && giftCelebration);
+  setImmersive(recipient && mode==='playing' && transformation.kind==='full' && giftCelebration);
   if (lastPhase===phase) return;
   lastPhase=phase;
   ui.stage.dataset.finale=phase;
@@ -834,7 +826,7 @@ function photoBounds() {
 }
 function hitInnerObject(x, y) {
   if (gift?.locked) return;
-  if (immersive) { revealFinaleSound(); return; }
+  if (immersive) return;
   if (gift?.mainAvailable()) {
     const area = mainGiftBounds();
     if (x>=area.left && x<=area.right && y>=area.top && y<=area.bottom && gift.request('main')) return;

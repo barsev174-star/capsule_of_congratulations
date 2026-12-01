@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Локальный визуальный прототип снежного шара Slovesto">
+  <meta name="description" content="Откройте послания в игрушках и посмотрите, как оживает снежный шар Slovesto.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/brand/personal-gift-colors.css">
   <title>Снежный шар · Slovesto</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./gift.css">
@@ -12,10 +15,10 @@
   <link rel="stylesheet" href="./gift-loading.css">
   <script type="module" src="./scene-entry.js"></script>
 </head>
-<body>
+<body class="recipient-mode">
   <main class="page">
     <header class="masthead">
-      <p class="brand">slovesto<span>.</span></p>
+      <img src="/brand/logo-horizontal.svg" alt="Slovesto" width="140" height="42">
       <div class="presentation">
         <h1>Снежный шар</h1>
         <select id="artLook" aria-label="Фон сцены" aria-controls="stage">
@@ -29,7 +32,7 @@
       <h1 id="giftTitle"></h1>
       <p id="giftSender"></p>
     </header>
-    <section class="stage" id="stage" data-gift-state="loading" aria-label="Снежный шар в трёх измерениях" aria-busy="true">
+    <section class="stage" id="stage" data-gift-state="loading" data-plan="wide" aria-label="Снежный шар в трёх измерениях" aria-busy="true">
       <div class="backdrop" aria-hidden="true"></div>
       <div class="viewport" id="viewport" inert></div>
       <div id="sceneThemes" class="scene-themes" role="group" aria-label="Фон сцены" hidden>
@@ -39,8 +42,10 @@
       <button id="toggleSound" class="sound-toggle stage-sound" type="button" aria-label="Звук" aria-pressed="true" hidden></button>
       <p class="status" id="status" role="status" hidden></p>
       <div id="giftLoading" class="gift-loading">
+        <img src="./media/loading.webp" alt="" width="420" height="240">
+        <p class="gift-loading-address" data-gift-address hidden></p>
         <span class="gift-loading-spinner" aria-hidden="true"></span>
-        <p role="status">Загружаем снежный шар…</p>
+        <p role="status">Готовим маленькое чудо…</p>
         <button type="button" hidden>Повторить загрузку</button>
       </div>
       <nav class="gift-keyboard" id="giftKeyboard" aria-label="Послания в шаре" hidden></nav>
@@ -155,7 +160,7 @@
       </div>
       <p id="demoStatus" role="status" hidden></p>
     </section>
-    <p class="gift-brand" id="giftBrand" hidden>slovesto<span>.</span></p>
+    <p class="gift-brand" id="giftBrand" hidden><img src="/brand/wordmark.svg" alt="Slovesto"></p>
   </main>
   <dialog class="gift-dialog" id="giftLetter" aria-labelledby="letterTitle">
     <span class="flight-seal" aria-hidden="true">✦</span>

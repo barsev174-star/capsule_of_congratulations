@@ -7,30 +7,47 @@
   opacity: 1;
 }
 
-.stage:not([data-gift-state="ready"]) .scene-themes,
-.stage:not([data-gift-state="ready"]) .stage-sound {
+.page:has(.stage:not([data-gift-state="ready"])) :is(
+  .gift-heading, .scene-themes, .stage-sound, .gift-progress, .toolbar, .gift-demo, .gift-brand, .audio-tools
+) {
   visibility: hidden;
+  pointer-events: none;
 }
 
 .gift-loading {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 20;
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 12px;
+  gap: clamp(8px, 2.5vh, 18px);
   padding: 18px;
-  background: #f7f8fa;
-  color: #202124;
+  background: radial-gradient(ellipse at 50% 24%, #243a4b, #101e2c 60%, #0b1522);
+  color: #edf1f5;
   text-align: center;
   transition: opacity 320ms ease, visibility 320ms;
 }
 
+.gift-loading img {
+  display: block;
+  width: min(100%, 370px);
+  height: auto;
+  max-height: 36vh;
+  object-fit: contain;
+  border-radius: 14px;
+}
+
 .gift-loading p {
   margin: 0;
-  color: #5f6368;
+  color: #c2ccd6;
   text-wrap: balance;
+}
+
+.gift-loading .gift-loading-address {
+  color: #edf1f5;
+  font: 700 clamp(1.38rem, 3.5vw, 2.3rem)/1.2 "Globe Lora", Georgia, serif;
+  overflow-wrap: anywhere;
 }
 
 .gift-loading button {
@@ -38,22 +55,22 @@
   padding: 8px 18px;
   border: 0;
   border-radius: 12px;
-  background: #e9652f;
-  color: #202124;
+  background: var(--slv-gift-accent);
+  color: var(--slv-gift-text);
   font-weight: 700;
   cursor: pointer;
   transition: background-color 140ms ease, scale 140ms ease;
 }
 
-.gift-loading button:hover { background: #df5f2e; }
-.gift-loading button:active { background: #c7532a; scale: .96; }
-.gift-loading button:focus-visible { outline: 2px solid #e9652f; outline-offset: 3px; }
+.gift-loading button:hover { background: var(--slv-gift-accent-hover); }
+.gift-loading button:active { background: var(--slv-gift-accent-pressed); scale: .96; }
+.gift-loading button:focus-visible { outline: 2px solid var(--slv-gift-accent); outline-offset: 3px; }
 
 .gift-loading-spinner {
   width: 30px;
   height: 30px;
-  border: 3px solid #e5e7eb;
-  border-top-color: #e9652f;
+  border: 3px solid #ffffff3b;
+  border-top-color: #edf1f5;
   border-radius: 50%;
   animation: gift-loading-turn 850ms linear infinite;
 }

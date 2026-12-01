@@ -42,8 +42,7 @@
 .scene-themes button[aria-pressed="true"] span { color: #ebd6a4; }
 .scene-themes button:focus-visible { outline-color: #e4edf6; outline-offset: -3px; }
 .scene-themes button:active { scale: .96; }
-.recipient-mode:not(.editor-scene) :is(.gift-heading,.scene-themes,.gift-progress,.toolbar,.gift-demo,.gift-brand,.audio-tools),
-.recipient-mode:not(.editor-scene) .stage .stage-sound:not([hidden]) {
+.recipient-mode :is(.gift-heading,.scene-themes,.gift-progress,.toolbar,.gift-demo,.gift-brand,.audio-tools) {
   transition: opacity .65s ease, transform .65s cubic-bezier(.22,.67,.34,1);
 }
 .finale-immersive :is(.gift-heading,.scene-themes) {
@@ -57,14 +56,9 @@
   pointer-events: none;
 }
 .finale-immersive .gift-brand { opacity: 0; pointer-events: none; }
-.finale-immersive:not(.finale-sound-visible) .stage .stage-sound:not(:focus-visible) {
-  transform: translateY(-12px);
-  opacity: 0;
-  pointer-events: none;
-}
+.gift-brand img { display: block; width: 76px; height: auto; margin: auto; filter: brightness(0) invert(1); }
 @media (prefers-reduced-motion: reduce) {
-  .recipient-mode:not(.editor-scene) :is(.gift-heading,.scene-themes,.gift-progress,.toolbar,.gift-demo,.gift-brand,.audio-tools),
-  .recipient-mode:not(.editor-scene) .stage .stage-sound:not([hidden]) {
+  .recipient-mode :is(.gift-heading,.scene-themes,.gift-progress,.toolbar,.gift-demo,.gift-brand,.audio-tools) {
     transition-duration: .12s;
     transform: none;
   }

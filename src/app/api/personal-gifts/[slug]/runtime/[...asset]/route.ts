@@ -30,7 +30,6 @@ async function serve(request: Request, { params }: Context) {
   const product = getPersonalGiftProduct(slug);
   const [version, ...segments] = asset;
   const file = segments.join("/");
-  const cacheControl = product?.availability === "local-preview" ? "private, max-age=3600" : "public, max-age=31536000, immutable";
   const headers = new Headers({
     "Cache-Control": "private, no-store",
     "Referrer-Policy": "no-referrer",
@@ -38,7 +37,8 @@ async function serve(request: Request, { params }: Context) {
   });
   if (!product || version !== product.templateVersion) return new Response(null, { status: 404, headers });
   const directory = `${product.type}/${version}`;
-  const type = contentTypes[extname(file)];
+  const extension = extname(file);
+  const type = contentTypes[extension];
   if (!type || !runtimeFiles.get(directory)?.has(file)) return new Response(null, { status: 404, headers });
 
   const handle = await open(join(process.cwd(), "gift-runtime", directory, file)).catch(() => null);
@@ -60,7 +60,11 @@ async function serve(request: Request, { params }: Context) {
 
     headers.set("Content-Type", type);
     headers.set("Content-Length", String(end - start + 1));
-    if (!file.endsWith(".html")) headers.set("Cache-Control", cacheControl);
+    if (extension !== ".html") {
+      const mutablePreviewFile = product.availability === "local-preview" && [".css", ".js", ".json"].includes(extension);
+      headers.set("Cache-Control", mutablePreviewFile ? "private, no-cache"
+        : product.availability === "local-preview" ? "private, max-age=3600" : "public, max-age=31536000, immutable");
+    }
     if (range) headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
     const status = range ? 206 : 200;
     if (request.method === "HEAD") {

@@ -2,7 +2,8 @@
 export function attachGiftLoading(container) {
   const stage = container.closest(".stage");
   const viewport = stage.querySelector(".viewport");
-  const message = container.querySelector("p");
+  const message = container.querySelector("[role=status]");
+  const address = container.querySelector("[data-gift-address]");
   const retry = container.querySelector("button");
   let state = "loading";
 
@@ -40,6 +41,11 @@ export function attachGiftLoading(container) {
 
   return {
     fail,
+    setAddress(value) {
+      const text = typeof value === "string" ? Array.from(value.trim()).slice(0, 60).join("") : "";
+      address.textContent = text;
+      address.hidden = !text;
+    },
     ready() {
       if (state !== "loading") return;
       finish();

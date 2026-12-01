@@ -1,6 +1,10 @@
 import { isSnowGlobeDraft, isSnowGlobeReady } from "./snow-globe";
+import { snowGlobeMarketing } from "./snow-globe-marketing";
 
 type GiftAvailability = "local-preview" | "demo" | "on-sale";
+
+type GiftArtwork = { file: string; alt: string; width: number; height: number };
+type GiftStoryBlock = { title: string; text: string };
 
 type PersonalGiftProduct = {
   type: string;
@@ -12,9 +16,12 @@ type PersonalGiftProduct = {
     name: string;
     title: string;
     description: string;
-    features: readonly string[];
-    image: { file: string; alt: string; width: number; height: number };
-    video: string;
+    headline: string;
+    image: GiftArtwork;
+    video: { file: string; poster: string; width: number; height: number };
+    moments: readonly GiftStoryBlock[];
+    features: readonly (GiftStoryBlock & { images: readonly GiftArtwork[] })[];
+    questions: readonly { question: string; answer: string }[];
   };
   runtime: { editor: string; scene: string };
   validateDraft: (value: unknown) => boolean;
@@ -28,14 +35,7 @@ const products: readonly PersonalGiftProduct[] = [
     templateVersion: "v1",
     priceKopecks: 24_900,
     availability: "local-preview",
-    marketing: {
-      name: "Снежный шар",
-      title: "Снежный шар с вашими посланиями — Slovesto",
-      description: "Создайте интерактивный снежный шар для близкого человека. Добавьте фотографию, спрячьте послания в игрушках и посмотрите, как подарок оживает под снегом.",
-      features: ["От трёх до семи посланий в ёлочных игрушках", "Ваша надпись и фотография в рамке", "Зимний рассвет и уютный вечер"],
-      image: { file: "media/product.webp", alt: "Снежный шар с ёлкой, игрушками и фотографией у зимнего окна", width: 1200, height: 800 },
-      video: "media/finale.mp4"
-    },
+    marketing: snowGlobeMarketing,
     runtime: { editor: "editor.html", scene: "scene.html" },
     validateDraft: isSnowGlobeDraft,
     isReady: isSnowGlobeReady

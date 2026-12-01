@@ -1,0 +1,12 @@
+:root {
+  --slv-gift-background: #f7f3ee;
+  --slv-gift-surface: #fffcf8;
+  --slv-gift-surface-soft: #fbf6f1;
+  --slv-gift-border: #e8ded4;
+  --slv-gift-text: #202124;
+  --slv-gift-secondary: #5f6368;
+  --slv-gift-accent: #e9652f;
+  --slv-gift-accent-hover: #df5f2e;
+  --slv-gift-accent-pressed: #c7532a;
+  --slv-gift-success: #236447;
+}

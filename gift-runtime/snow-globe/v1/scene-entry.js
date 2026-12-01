@@ -1,6 +1,19 @@
 import { attachGiftLoading } from "./gift-loading.js";
+import { testGift } from "./gift-data.js";
 
 const loading = attachGiftLoading(document.getElementById("giftLoading"));
+const editorPreview = new URLSearchParams(location.search).get("mode") === "editor" && window.parent !== window;
+if (editorPreview) {
+  document.body.classList.add("editor-scene");
+  window.addEventListener("message", (event) => {
+    if (event.origin === location.origin && event.source === window.parent && event.data?.type === "globe-editor:loading-address") {
+      loading.setAddress(event.data.value);
+    }
+  });
+  window.parent.postMessage({ type: "globe-editor:loading-mount" }, location.origin);
+} else {
+  loading.setAddress(testGift("7").address);
+}
 document.addEventListener("gift-runtime:first-frame", () => loading.ready(), { once: true });
 document.addEventListener("webglcontextlost", () => loading.fail("Браузер потерял связь с 3D-сценой."), true);
 

@@ -1,3 +1,5 @@
+@import "../../public/brand/personal-gift-colors.css";
+
 :root {
   --background: #f6efe7;
   --surface: rgba(255, 251, 247, 0.88);

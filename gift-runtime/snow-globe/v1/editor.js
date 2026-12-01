@@ -121,7 +121,9 @@ function setTheme(theme, fromScene = false) {
 window.addEventListener('message', event => {
   if (event.origin !== location.origin || event.source !== preview?.contentWindow) return;
   const {type,value} = event.data ?? {};
-  if (type === 'globe-editor:ready') {
+  if (type === 'globe-editor:loading-mount') {
+    preview.contentWindow.postMessage({type:'globe-editor:loading-address', value:draft.recipient}, location.origin);
+  } else if (type === 'globe-editor:ready') {
     previewReady = true;
     sentLayout = undefined;
     sendText();
