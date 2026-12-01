@@ -224,21 +224,22 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
       buttons[index].classList.toggle('read',read);
     }
     const next = mainAvailable();
-    ui.giftProgressPanel.hidden = !recipient || !running || total===0;
-    ui.giftSteps.hidden = next;
+    ui.giftProgressPanel.hidden = !recipient || !running || (total === 0 && !config.main);
+    ui.giftSteps.hidden = next || total === 0;
     ui.giftNext.hidden = !recipient || !next;
     ui.giftProgress.dataset.next = String(next);
+    ui.giftProgress.hidden = total === 0;
     ui.giftProgress.textContent = next ? 'Остался главный подарок' : `Открыто ${progress.count} из ${total}`;
-    ui.giftRestart.hidden = draft || !recipient || !running || progress.count===0;
+    ui.giftRestart.hidden = draft || !recipient || !running || (progress.count === 0 && !progress.finished);
     const remaining = total - progress.count;
     if (progress.finished) ui.giftHint.textContent = 'Теперь все огоньки горят для тебя';
-    else if (next) ui.giftHint.textContent = 'Он ждёт тебя под ёлкой';
+    else if (next) ui.giftHint.textContent = total === 0 ? 'Под ёлкой тебя ждёт особенное письмо' : 'Он ждёт тебя под ёлкой';
     else if (progress.count === 0) ui.giftHint.textContent = initialHint;
     else ui.giftHint.textContent = remaining === 1 ? 'Осталось одно послание. Коснись мерцающей игрушки' :
       `Осталось ${remaining} ${remaining < 5 ? 'послания' : 'посланий'}. Ищи мерцающие игрушки`;
     onChange(running && total ? progress.count / total : 0);
   }
-  function mainAvailable() { return running && ids.length>0 && !!config.main && progress.allRead && !progress.finished; }
+  function mainAvailable() { return running && !!config.main && progress.allRead && !progress.finished; }
 
   function dismissLetter() {
     const opened = pending?.id;
@@ -328,6 +329,7 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
 
   return {
     progress, request, openPhoto, mainAvailable,
+    hasLetter: id => config.letters.has(id),
     update(letters, main) {
       config.letters=letters;
       config.main=main;

@@ -9,7 +9,13 @@ const product = "/podarki/snezhnyy-shar";
 const api = "/api/personal-gifts/snezhnyy-shar/server";
 const password = process.env.SLOVESTO_LOCAL_TEST_RESULT_PASSWORD;
 const paid = Boolean(password);
-const out = paid ? "outputs/personal-gifts-11-1" : "outputs/personal-gifts-10-3";
+const mainOnly = process.env.SLOVESTO_TEST_GIFT_CONTENT === "main";
+const mixed = process.env.SLOVESTO_TEST_GIFT_CONTENT === "mixed";
+const toyCount = mainOnly ? 0 : mixed ? 2 : 3;
+const hasMain = mainOnly || mixed;
+const out = mainOnly ? "outputs/personal-gifts-11-1/main-letter"
+  : mixed ? "outputs/personal-gifts-11-1/mixed"
+    : paid ? "outputs/personal-gifts-11-1" : "outputs/personal-gifts-10-3";
 const recordVideo = process.env.SLOVESTO_RECORD_FLOW === "1" ? { dir: out + "/video", size: { width: 900, height: 900 } } : undefined;
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({channel:"chrome",args:["--no-proxy-server","--use-angle=d3d11","--disable-software-rasterizer"]});
@@ -55,16 +61,38 @@ try {
   await hiddenDevTools(page);
   await page.screenshot({path:out+"/editor-desktop.png"});
   await editor.locator('.sections [data-section-button="messages"]').click();
-  for(let i=0;i<3;i++){
+  for(let i=0;i<toyCount;i++){
     const section = editor.locator('[data-note="toggle"]').nth(i);
     if(await section.getAttribute("aria-expanded")!=="true") await section.click();
     await editor.locator('[data-note="body"]').nth(i).fill(["До встречи у ёлки.","Спасибо за этот год.","Лови снежинку."][i]);
+  }
+  if (hasMain) {
+    await editor.getByRole("button",{name:"Написать только главное письмо"}).click();
+    assert.equal(await editor.locator("#mainBody").evaluate(node=>node === node.ownerDocument.activeElement),true);
+    assert.equal(await editor.locator('[data-note="body"]').count(),3);
+    const keep = mixed ? 2 : 0;
+    for (let count = 3; count > keep; count--) {
+      const card = editor.locator('[data-note-id]').last();
+      const toggle = card.locator('[data-note="toggle"]');
+      if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+      await card.locator('[data-note="remove"]').click();
+    }
+    assert.equal(await editor.locator('[data-note-id]').count(),keep);
+    await editor.locator("#mainBody").fill("Пусть каждый зимний вечер будет тёплым. Спасибо, что ты рядом.");
+    await editor.getByText("Главное письмо готово.",{exact:false}).waitFor();
+    await hiddenDevTools(page);
+    await page.screenshot({path:out+"/composition-editor.png"});
   }
   await saved(editor);
   await editor.locator('.sections [data-section-button="preview"]').click();
   const editorScene = editor.frameLocator(".scene-mount iframe");
   await editorScene.locator('#stage[data-gift-state="ready"]').waitFor({timeout:45000});
   await editor.locator("#startRun").waitFor({state:"visible"});
+  if (mainOnly) {
+    await editorScene.getByText("Под ёлкой тебя ждёт особенное письмо").waitFor();
+    await editorScene.locator("#giftNext").waitFor({state:"visible"});
+    assert.equal(await editorScene.locator("#giftProgress").isHidden(),true);
+  }
   await saved(editor);
   const initial = await (await buyer.request.get(origin+api,{headers:headers(token)})).json();
   assert(initial.ready && initial.photo && initial.manage);
@@ -214,6 +242,19 @@ try {
   }
   const recipientToken = new URL(receive).pathname.split("/").at(-1);
   const receiver = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,recordVideo});
+  if (mainOnly) await receiver.addInitScript(() => {
+    window.__giftAudio = { tracks:[], gains:[] };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.__giftAudio.tracks.push({ duration:this.buffer.duration, offset:args[1], time:performance.now() });
+      return start.apply(this,args);
+    };
+    const ramp = AudioParam.prototype.linearRampToValueAtTime;
+    AudioParam.prototype.linearRampToValueAtTime = function (value, when) {
+      window.__giftAudio.gains.push(value);
+      return ramp.call(this,value,when);
+    };
+  });
   const recipient = await receiver.newPage();
   const response = await recipient.goto(receive);
   assert.equal(response.status(),200);
@@ -221,7 +262,8 @@ try {
   const scene = fram(recipient);
   await scene.locator('#stage[data-gift-state="ready"]').waitFor({timeout:45000});
   assert.equal(await scene.locator("#giftTitle").innerText(),"Для Маши");
-  assert.equal(await scene.locator("#giftSteps [data-ornament]").count(),3);
+  assert.equal(await scene.locator("#giftSteps [data-ornament]").count(),toyCount);
+  assert.equal(await scene.locator("#giftNext").isVisible(),mainOnly);
   assert.equal((await receiver.request.get(origin+api,{headers:headers(recipientToken)})).status(),404);
   assert.equal((await receiver.request.put(origin+api,{data:change,headers:headers(recipientToken)})).status(),404);
   assert.equal((await receiver.request.get(origin+api+"?role=recipient&photo=1",{headers:headers(recipientToken)})).status(),200);
@@ -231,13 +273,75 @@ try {
   assert.deepEqual(Object.keys(snapshot).sort(),["draft","id","photo"]);
   await hiddenDevTools(recipient);
   await recipient.screenshot({path:out+"/recipient-mobile.png"});
+  if (mainOnly) {
+    await scene.getByText("Под ёлкой тебя ждёт особенное письмо").waitFor();
+    assert.equal(await scene.locator("#giftProgress").isHidden(),true);
+    const state = await scene.locator("#stage").evaluate(async () =>
+      (await import(new URL("./app.js", location.href))).inspection());
+    assert.equal(state.gift.total,0);
+    assert.equal(state.gift.mainAvailable,true);
+    assert.equal(state.touchTargets.length,0);
+    assert.equal(state.ornaments.length,7);
+    assert(state.ornaments.every(item=>item.state==="decorative"));
+  }
   for(const ornament of await scene.locator("#giftSteps [data-ornament]").all()){
+    assert.equal(await scene.locator("#giftNext").isVisible(),false);
     await ornament.click();
     await scene.locator('#giftLetter[data-phase="reading"]').waitFor();
     await scene.locator("#letterContinue").click();
     await scene.locator("#giftLetter").waitFor({state:"hidden"});
   }
+  if (hasMain) {
+    assert.equal(await scene.locator('#stage[data-finale="complete"]').count(),0);
+    await scene.locator("#giftNext").click();
+    await scene.locator('#giftLetter[data-phase="reading"]').waitFor();
+    assert.match(await scene.locator("#letterText").innerText(),/Спасибо, что ты рядом/);
+    await scene.locator("#letterContinue").click();
+  }
+  if (mainOnly) {
+    const stage = scene.locator("#stage");
+    await stage.evaluate(()=>new Promise((resolve,reject)=>{
+      const deadline = performance.now() + 10000;
+      const poll=()=>{
+        if (window.__giftAudio.tracks.some(track=>track.duration>20)) resolve();
+        else if (performance.now() > deadline) reject(new Error("Finale soundtrack did not start"));
+        else requestAnimationFrame(poll);
+      };
+      poll();
+    }));
+    const audio = scene.locator("#toggleSound");
+    await audio.click();
+    assert.equal(await audio.getAttribute("aria-pressed"),"false");
+    await audio.click();
+    assert.equal(await audio.getAttribute("aria-pressed"),"true");
+    const checks = await stage.evaluate(async () => ({
+      audio: window.__giftAudio, phase:(await import(new URL("./app.js",location.href))).inspection().transformation.phase
+    }));
+    assert(checks.audio.tracks.some(track=>track.duration>2.5 && track.duration<2.8),"main-open sound");
+    assert.equal(checks.audio.tracks.filter(track=>track.duration>20).length,1,"finale continues on the same timeline");
+    assert(checks.audio.gains.includes(0) && checks.audio.gains.includes(.8));
+    proof.mainOnly = { ornaments:0, mainImmediatelyAvailable:true, counterHidden:true, audio:checks.audio };
+    await scene.locator('#stage[data-finale="lift"], #stage[data-finale="swirl"], #stage[data-finale="settle"]').first().waitFor({timeout:30000});
+  }
   await scene.locator('#stage[data-finale="complete"], #giftReplay:not([hidden])').first().waitFor({timeout:55000});
+  if (mainOnly) {
+    const final = await scene.locator("#stage").evaluate(async () =>
+      (await import(new URL("./app.js",location.href))).inspection());
+    assert.equal(final.transformation.mode,"complete");
+    assert(final.topperGlow > 0);
+    assert.equal(final.ornaments.filter(item=>item.paintGlow > 0).length,7);
+    await scene.locator("#giftShake").click();
+    await scene.locator('#stage[data-finale-motion="full"]').waitFor();
+    await scene.locator("#giftReplay").waitFor({state:"visible",timeout:45000});
+    const durations = await scene.locator("#stage").evaluate(()=>window.__giftAudio.tracks.map(track=>track.duration));
+    assert(durations.some(duration=>duration>2.2 && duration<2.4),"shake sound");
+    await recipient.screenshot({path:out+"/recipient-finale.png"});
+    proof.mainOnly.finale = { completed:true, litOrnaments:7, topper:final.topperGlow, durations };
+    if (recordVideo) {
+      await receiver.close();
+      await recipient.video().saveAs(out+"/main-letter-recipient.webm");
+    }
+  }
   log("Recipient opened all ornaments and finished");
   proof.flow = "home → product → draft → photo → letters → preview → restored browser → magic link → second browser"
     + (paid ? " → mock checkout → publication → recipient" : " → test recipient");
@@ -277,7 +381,7 @@ try {
   await hiddenDevTools(catalog);
   await catalog.screenshot({path:out+"/catalog-mobile.png",fullPage:true});
   if (recordVideo) {
-    await receiver.close();
+    if (!mainOnly) await receiver.close();
     await second.close();
     await buyer.close();
   }

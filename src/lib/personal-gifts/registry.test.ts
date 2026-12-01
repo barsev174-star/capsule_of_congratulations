@@ -44,4 +44,22 @@ describe("personal gift preview", () => {
     expect(product.validateDraft({ ...draft, notes: [note, note] })).toBe(false);
     expect(product.validateDraft({ ...draft, notes: [{ ...note, body: "я".repeat(501) }] })).toBe(false);
   });
+
+  it("uses the same content rule for every number of filled ornaments", () => {
+    vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "1");
+    const product = getPersonalGiftProduct("snezhnyy-shar")!;
+    const base = { recipient: "Маша", sender: "Андрей", title: "Тепло зимы", theme: "dawn" };
+    const main = { enabled: true, title: "", body: "  Тёплое письмо  " };
+    for (let count = 0; count <= 7; count++) {
+      const notes = Array.from({ length: count }, (_, index) => ({ toy: index + 1, title: "", body: "Послание" }));
+      expect(product.validateDraft({ ...base, notes, main: null })).toBe(true);
+      expect(product.isReady({ ...base, notes, main: null }), `${count} toy letters`).toBe(count >= 3);
+      expect(product.isReady({ ...base, notes, main }), `main and ${count} toy letters`).toBe(true);
+      expect(product.isReady({ ...base, notes, main: { ...main, body: " \n\t " } })).toBe(count >= 3);
+      expect(product.isReady({ ...base, notes, main: { ...main, enabled: false } })).toBe(count >= 3);
+    }
+    const notes = [1, 2, 3].map((toy) => ({ toy, title: "Заголовок", body: " \n\t " }));
+    expect(product.isReady({ ...base, notes, main: null })).toBe(false);
+    expect(product.isReady({ ...base, notes: [], main, title: "  " })).toBe(false);
+  });
 });

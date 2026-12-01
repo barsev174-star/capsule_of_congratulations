@@ -39,6 +39,8 @@ assert.match(results["/"].body, /249(?: |\u00a0|\u202f)₽/);
 assert.match(results["/"].body, /Создание и предпросмотр бесплатны/);
 assert.match(results["/podarki"].body, /href="\/account"/);
 assert.match(results[product].body, /Снежный шар/);
+assert(results[product].body.includes("Вы сами выбираете, чем наполнить подарок"));
+assert(results[product].body.includes("Можно ли подарить шар с одним главным письмом?"));
 assert.match(results[product].body, /property="og:image" content="[^"]*landscape\.webp"/);
 assert.match(results["/sitemap.xml"].body, /https:\/\/slovesto\.ru\/podarki<\/loc>/);
 assert(results["/sitemap.xml"].body.includes(canonical + product + "</loc>"));

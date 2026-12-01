@@ -54,11 +54,13 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-async function checkout() {
+async function checkout(mainOnly = false) {
   const creation = randomUUID();
   const guest = personalGuestSecret(creation);
   const gift = (await createPersonalGift(product, creation, guest, buyer, buildAdvertisingSnapshot()))!;
-  await savePersonalGift(product, gift.edit, buyer, undefined, 0, randomUUID(), draft, null, null);
+  const content = mainOnly ? { ...draft, notes: [], main: { enabled: true, title: "", body: "Тестовое письмо" } } : draft;
+  await savePersonalGift(product, gift.edit, buyer, undefined, 0, randomUUID(), content, null, null);
+  if (mainOnly) await getPostgresPool().query("UPDATE personal_gifts SET readiness='INCOMPLETE' WHERE id=$1", [gift.id]);
   const url = new URL(await createPersonalGiftCheckout({
     giftId: gift.id, product, email: buyer, offerAccepted: true, privacyAccepted: true
   }));
@@ -69,7 +71,7 @@ async function checkout() {
 }
 
 it.skipIf(!stage)("publishes atomically after confirmation, emails scoped links, and revokes after a verified refund", async () => {
-  const { gift, payment } = await checkout();
+  const { gift, payment } = await checkout(true);
   expect(await publishPersonalGift(gift.manage, buyer)).toBeNull();
   expect(await findPersonalGift(gift.edit, "edit", "other@example.test")).toBeNull();
   expect(await getPersonalGiftHandoff(gift.id, buyer)).toBeNull();

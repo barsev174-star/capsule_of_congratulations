@@ -30,12 +30,12 @@ export async function createPersonalGiftCheckout(input: {
   const amount = product.priceKopecks;
 
   return withPersonalGiftTransaction(async (client) => {
-    const { rows: [gift] } = await client.query<{ draft: unknown; readiness: string }>(
-      `SELECT draft, readiness FROM personal_gifts WHERE id=$1 AND buyer_email=$2 AND product_type=$3
+    const { rows: [gift] } = await client.query<{ draft: unknown }>(
+      `SELECT draft FROM personal_gifts WHERE id=$1 AND buyer_email=$2 AND product_type=$3
          AND template_version=$4 AND expires_at>now() AND payment_status='UNPAID' FOR UPDATE`,
       [giftId, email, product.type, product.templateVersion]
     );
-    if (!gift || gift.readiness !== "READY" || !product.isReady(gift.draft)) {
+    if (!gift || !product.isReady(gift.draft)) {
       throw new PersonalGiftPaymentError("Сохраните готовый подарок перед оплатой.");
     }
 

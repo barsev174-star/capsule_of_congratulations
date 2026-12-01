@@ -1,3 +1,5 @@
+import { letterReadiness } from "../../../gift-runtime/snow-globe/v1/draft-letters.js";
+
 type Letter = { toy: number; title: string; body: string };
 type SnowGlobeDraft = {
   recipient: string;
@@ -29,5 +31,5 @@ export function isSnowGlobeDraft(value: unknown): value is SnowGlobeDraft {
 
 export function isSnowGlobeReady(value: unknown) {
   return isSnowGlobeDraft(value) && Boolean(value.recipient.trim() && value.sender.trim() && value.title.trim())
-    && value.notes.filter((note) => note.body.trim()).length >= 3;
+    && letterReadiness(value).ready;
 }

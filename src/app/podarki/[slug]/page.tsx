@@ -6,6 +6,7 @@ import { FaqSection } from "../../_home/faq-section";
 import { PricingSection } from "../../_home/pricing-section";
 import { createGiftLabel, GiftProductActions, GiftProductImage, GiftSite } from "../gift-site";
 import { GiftVideo } from "../gift-video";
+import { snowGlobeContentDescription } from "@/lib/personal-gifts/snow-globe-marketing";
 import styles from "../gift-site.module.css";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -41,6 +42,10 @@ export default async function PersonalGiftProduct({ params }: Props) {
   const retention = `${personalGiftRetention.paidMonthsSincePayment} месяцев с момента оплаты`;
   const questions = [
     ...marketing.questions.slice(0, 1),
+    {
+      question: "Можно ли подарить шар с одним главным письмом?",
+      answer: "Да. Можно написать только главное письмо, дополнить его любым количеством посланий в игрушках или заполнить от трёх до семи игрушек без главного письма. Цена во всех случаях одинакова."
+    },
     {
       question: "Можно ли сначала посмотреть готовый подарок?",
       answer: `Оформление и полный предпросмотр бесплатны. ${salesOpen ? "Оплата нужна перед вручением." : launchStatus}`
@@ -111,9 +116,9 @@ export default async function PersonalGiftProduct({ params }: Props) {
         description: "Оплата нужна только перед вручением готового подарка",
         price,
         before: {
-          description: "Оформите подарок и посмотрите, как его увидит близкий человек.",
+          description: snowGlobeContentDescription,
           features: [
-            "Создание без регистрации", "От трёх до семи посланий", "Необязательное главное письмо",
+            "Создание без регистрации",
             "Личная фотография и надпись", "Выбор атмосферы", "Полный интерактивный предпросмотр"
           ]
         },
@@ -135,7 +140,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
         <h2 className="slv-heading-2">Создать и подарить — просто</h2>
         <ol>
           <li className="slv-card"><h3 className="slv-heading-3">Оформите подарок</h3><p>Напишите, для кого шар, и выберите атмосферу.</p></li>
-          <li className="slv-card"><h3 className="slv-heading-3">Добавьте послания</h3><p>Разложите ваши слова по ёлочным игрушкам.</p></li>
+          <li className="slv-card"><h3 className="slv-heading-3">Наполните подарок</h3><p>Напишите главное письмо, спрячьте послания в игрушках или сделайте и то и другое.</p></li>
           <li className="slv-card"><h3 className="slv-heading-3">Посмотрите результат</h3><p>Пройдите весь подарок в бесплатном предпросмотре.</p></li>
           <li className="slv-card"><h3 className="slv-heading-3">Оплатите и вручите</h3><p>{salesOpen
             ? "Отправьте личную ссылку или подарочную QR-карточку."

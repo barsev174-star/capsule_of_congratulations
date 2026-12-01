@@ -796,7 +796,8 @@ async function loadTree(id) {
 function projectHits() {
   if (preview || (!tests.root.visible && (!decor.visible || (!gift && pose.zoom > .34)))) return [];
   const rect = renderer.domElement.getBoundingClientRect();
-  const targets = tests.root.visible ? tests.targets : ornaments.ornaments.map(({ group }) => group);
+  const targets = tests.root.visible ? tests.targets : ornaments.ornaments.map(({ group }) => group)
+    .filter(group => !gift || gift.hasLetter(group.userData.ornamentId));
   return targets.map((object) => {
     const position = object.getWorldPosition(new THREE.Vector3()).project(camera);
     return { label: object.name, id: object.userData.ornamentId, x: rect.left + (.5 + position.x / 2) * rect.width,

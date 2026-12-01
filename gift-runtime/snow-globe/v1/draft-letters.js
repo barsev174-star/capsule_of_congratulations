@@ -6,6 +6,11 @@ export const minLetters = 3, maxLetters = toys.length;
 export const textLength = value => Array.from(value).length;
 export const limitLetter = (value, limit) => Array.from(value).slice(0,limit).join('');
 export const hasText = note => Boolean(note.body.trim());
+export function letterReadiness({notes, main}) {
+  const filled = notes.filter(hasText).length;
+  const hasMain = Boolean(main?.enabled && hasText(main));
+  return {filled, hasMain, ready:hasMain || filled >= minLetters};
+}
 export const nextToy = notes => placement.find(toy => notes.every(note=>note.toy!==toy));
 export const newNote = (toy, position) => ({
   id:Array.from(crypto.getRandomValues(new Uint32Array(4)),value=>value.toString(16).padStart(8,'0')).join(''),
@@ -22,6 +27,6 @@ export function sharedLetters(model) {
   });
   return {
     letters:model.notes.filter(hasText).map(note => [note.toy,content(note)]).sort((a,b)=>a[0]-b[0]),
-    main:model.main.enabled && hasText(model.main) ? content(model.main) : null,
+    main:model.main?.enabled && hasText(model.main) ? content(model.main) : null,
   };
 }

@@ -18,7 +18,6 @@ type GiftRow = {
   revision: number;
   last_mutation_id: string | null;
   draft: unknown;
-  readiness: "INCOMPLETE" | "READY";
   payment_status: string;
   publication_status: "DRAFT" | "PUBLISHED";
   photo_id: string | null;
@@ -62,7 +61,7 @@ export function giftSnapshot(row: GiftRow, includeManagement = true) {
   const links = giftLinks(row.id);
   const product = getPersonalGiftTemplate(row.product_type, row.template_version);
   return {
-    id: row.id, revision: row.revision, draft: row.draft, ready: row.readiness === "READY",
+    id: row.id, revision: row.revision, draft: row.draft, ready: product?.isReady(row.draft) ?? false,
     linked: Boolean(row.buyer_email), expiresAt: row.expires_at,
     photo: row.photo_id && row.photo_crop ? { id: row.photo_id, crop: row.photo_crop } : null,
     edit: links.edit,
@@ -155,7 +154,8 @@ export async function publishPersonalGiftTest(token: string, email?: string, gue
   if (!testGiftHandoffEnabled()) return null;
   return withPersonalGiftTransaction(async (client) => {
     const gift = await authorizedGift(token, "manage", email, guest, client);
-    if (!gift || gift.readiness !== "READY") return null;
+    const product = gift && getPersonalGiftTemplate(gift.product_type, gift.template_version);
+    if (!gift || !product?.isReady(gift.draft)) return null;
     const existing = await client.query<{ id: string }>(
       "SELECT id FROM personal_gift_publications WHERE gift_id=$1 AND revision=$2 AND kind='TEST' AND expires_at>now()",
       [gift.id, gift.revision]

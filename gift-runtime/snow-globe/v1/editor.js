@@ -90,7 +90,7 @@ function showRun() {
   ui.startRun.hidden = !full || !!sampleToy || !runReady();
   ui.playBar.hidden = !full || !!sampleToy || runReady();
   const missing = missingFields();
-  ui.runHint.textContent = missing.length ? 'Заполните основные сведения о подарке.' : 'Для прохождения нужны три заполненных послания.';
+  ui.runHint.textContent = missing.length ? 'Заполните основные сведения о подарке.' : 'Заполните главное письмо или не менее трёх посланий в игрушках.';
   ui.completeDraft.textContent = missing.length ? 'К оформлению' : 'К посланиям';
 }
 

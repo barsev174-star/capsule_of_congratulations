@@ -93,18 +93,20 @@
           <section id="messages" hidden>
             <section class="card letter-intro">
               <div class="letter-overview"><h2>Послания</h2><output id="letterCount"></output></div>
+              <p class="hint">Напишите одно большое письмо, спрячьте несколько посланий в ёлочных игрушках или совместите оба варианта.</p>
               <progress id="letterProgress" aria-labelledby="letterCount"></progress>
               <p id="letterRequirement" class="hint"></p>
+              <button type="button" class="text-button" id="writeMainOnly">Написать только главное письмо</button>
             </section>
             <div id="noteList"></div>
             <button id="addLetter" class="slv-button slv-button--secondary" type="button">＋ Добавить послание</button>
             <section class="card main-letter">
               <div class="main-header">
                 <span class="main-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h18v4H3zM5 12v9h14v-9M12 8v13m0-13C6 8 5 3 8 3c2 0 4 5 4 5Zm0 0c6 0 7-5 4-5-2 0-4 5-4 5Z"/></svg></span>
-                <div><h2>Главное письмо</h2><span class="optional">Необязательно</span></div>
+                <h2>Главное письмо</h2>
                 <button class="text-button chevron" id="expandMain" type="button" aria-label="Раскрыть главное письмо" aria-controls="mainFields" aria-expanded="false" hidden></button>
               </div>
-              <p class="hint" id="mainHint">Получатель откроет его после коротких посланий.</p>
+              <p class="hint" id="mainHint">Получатель откроет письмо сразу или после посланий, если вы их добавите.</p>
               <div id="mainFields" hidden>
                 <button id="addMainTitle" type="button" class="text-button subtle">＋ Добавить заголовок</button>
                 <label class="field slv-field" id="mainTitleField" hidden>Заголовок <input id="mainTitle" placeholder="До 50 символов"></label>

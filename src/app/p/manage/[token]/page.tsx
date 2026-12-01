@@ -139,7 +139,7 @@ export default async function ManageGift({ params, searchParams }: Props) {
       {canCheckout && <section style={{ marginBlock: 24 }}>
         <h2 className="slv-heading-3">Оплата подарка</h2>
         {!gift.buyer_email ? <p>Подтвердите email выше, чтобы перейти к оплате.</p> : !item.ready
-          ? <p>Заполните обязательные поля и сохраните подарок с тремя посланиями.</p> :
+          ? <p>Заполните обязательные поля, добавьте главное письмо или не менее трёх посланий в игрушках и сохраните подарок.</p> :
           <form action={checkout.bind(null, token)}>
             <p><label><input name="offer" type="checkbox" required /> Принимаю <Link href="/p/payment/terms">условия покупки личного подарка</Link> и <Link href="/refunds">правила возврата</Link></label></p>
             <p><label><input name="privacy" type="checkbox" required /> Принимаю <Link href="/privacy">политику обработки данных</Link></label></p>

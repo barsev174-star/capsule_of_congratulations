@@ -1,11 +1,10 @@
-import {emptyLetters, hasText, limitLetter, mainLimit, maxLetters, minLetters, newNote, nextToy, shortLimit, textLength, titleLimit, toys} from './draft-letters.js';
+import {emptyLetters, hasText, letterReadiness, limitLetter, mainLimit, maxLetters, minLetters, newNote, nextToy, shortLimit, textLength, titleLimit, toys} from './draft-letters.js';
 
 export function lettersEditor(ui, {save, sample, saveOpen}) {
   let model, choosing, pendingRemoval, returnFocus, expanded, mainOpen, missingAttempt;
   const revealedTitles = new Set();
   const toyNames = toys.map((name, i) => ({1:'Снежинка',3:'Оленёнок',6:'Колокольчик'})[i] ?? name);
   const image = (img,toy) => { img.loading='lazy';img.src=`assets/ornament-thumb-${toy}.webp`; };
-  const getCount = () => model.notes.filter(hasText).length;
   const cardFor = id => ui.noteList.querySelector(`[data-note-id="${id}"]`);
   const counter = (output,text,limit) => { output.textContent=`${textLength(text)} / ${limit}`; };
   function copyInput(input,note,key,limit,update) {
@@ -21,12 +20,13 @@ export function lettersEditor(ui, {save, sample, saveOpen}) {
     input.addEventListener('compositionend',onEdit);
   }
   function updateProgress() {
-    const count = getCount();
-    ui.letterCount.textContent = `Заполнено ${count} из ${model.notes.length}`;
-    ui.letterProgress.max = model.notes.length;
-    ui.letterProgress.value = count;
-    ui.letterRequirement.textContent = count >= minLetters ? 'Послания готовы к просмотру' : 'Для просмотра нужно три заполненных послания';
-    ui.letterRequirement.classList.toggle('error', missingAttempt && count < minLetters);
+    const {filled, hasMain, ready} = letterReadiness(model);
+    ui.letterCount.textContent = `В игрушках: ${filled} из ${maxLetters}`;
+    ui.letterProgress.max = minLetters;
+    ui.letterProgress.value = ready ? minLetters : filled;
+    ui.letterRequirement.textContent = hasMain ? 'Главное письмо готово. Послания в игрушках можно добавить по желанию.'
+      : ready ? 'Послания готовы к просмотру.' : 'Для предпросмотра заполните главное письмо или не менее трёх посланий в игрушках.';
+    ui.letterRequirement.classList.toggle('error', missingAttempt && !ready);
   }
   function change() {
     updateProgress();
@@ -105,7 +105,7 @@ export function lettersEditor(ui, {save, sample, saveOpen}) {
     ui.expandMain.setAttribute('aria-expanded', String(mainOpen));
     ui.expandMain.setAttribute('aria-label', mainOpen ? 'Свернуть главное письмо' : 'Раскрыть главное письмо');
     ui.toggleMain.hidden = enabled && !mainOpen;
-    ui.toggleMain.className = enabled ? 'text-button subtle' : 'secondary';
+    ui.toggleMain.className = enabled ? 'text-button subtle' : 'slv-button slv-button--secondary';
     ui.toggleMain.textContent = enabled ? 'Отключить главное письмо' :
       title || body ? 'Вернуть главное письмо' : 'Добавить главное письмо';
     ui.mainSafe.hidden = enabled || !(title || body);
@@ -181,6 +181,13 @@ export function lettersEditor(ui, {save, sample, saveOpen}) {
     if (model.main.enabled) ui.mainBody.focus();
     else ui.toggleMain.focus();
   });
+  ui.writeMainOnly.addEventListener('click', () => {
+    model.main.enabled = true;
+    mainOpen = true;
+    renderMain();
+    change();
+    ui.mainBody.focus();
+  });
   ui.expandMain.addEventListener('click', () => { mainOpen=!mainOpen;renderMain(); });
   ui.addMainTitle.addEventListener('click', () => {
     revealedTitles.add('main');
@@ -206,14 +213,20 @@ export function lettersEditor(ui, {save, sample, saveOpen}) {
       renderMain();
     },
     get model() { return model; },
-    get ready() { return getCount()>=minLetters; },
+    get ready() { return letterReadiness(model).ready; },
     focusCurrent() { cardFor(expanded)?.querySelector('[data-note="toggle"]').focus({preventScroll:true}); },
     showMissing() {
       missingAttempt=true;
       updateProgress();
+      if (model.main.enabled && !hasText(model.main)) {
+        mainOpen = true;
+        renderMain();
+        ui.mainBody.focus();
+        return;
+      }
       const empty=model.notes.find(note=>!hasText(note));
       if (empty) setExpanded(empty.id,true);
-      (empty ? cardFor(empty.id).querySelector('textarea') : ui.addLetter).focus();
+      (empty ? cardFor(empty.id).querySelector('textarea') : ui.writeMainOnly).focus();
     },
   };
 }
