@@ -36,7 +36,7 @@ const products: readonly PersonalGiftProduct[] = [
     templateVersion: "v1",
     priceKopecks: 24_900,
     availability: "local-preview",
-    releaseAssets: { marketing: true, runtime: false },
+    releaseAssets: { marketing: true, runtime: true },
     marketing: snowGlobeMarketing,
     runtime: { editor: "editor.html", scene: "scene.html" },
     validateDraft: isSnowGlobeDraft,

@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 
 const origin = new URL(process.argv[2] || "https://slovesto.ru");
+const preview = process.argv[3] === "--preview";
 const canonical = "https://slovesto.ru";
 const product = "/podarki/snezhnyy-shar";
 const api = "/api/personal-gifts/snezhnyy-shar";
 const synthetic = "x".repeat(43);
 const expected = {
   "/": 200, "/podarki": 200, [product]: 200, "/sitemap.xml": 200, "/robots.txt": 200,
-  "/example": 200, "/manage/new": 200, [product + "/create"]: 404, [product + "/demo"]: 404,
+  "/example": 200, "/manage/new": 200, [product + "/create"]: preview ? 200 : 404, [product + "/demo"]: preview ? 200 : 404,
   ["/p/" + synthetic]: 404, ["/p/edit/" + synthetic]: 404, ["/p/manage/" + synthetic]: 404,
   [api + "/runtime/v1/media/landscape.webp"]: 200,
   [api + "/runtime/v1/assets/audio/g/main_open.mp3"]: 404,
-  [api + "/runtime/v1/assets/audio/g4/main_open.mp3"]: 404,
+  [api + "/runtime/v1/assets/audio/g4/main_open.mp3"]: preview ? 200 : 404,
   [api + "/server?role=recipient&photo=1"]: 404
 };
 const entries = await Promise.all(Object.entries(expected).map(async ([path, status]) => {
@@ -41,6 +42,15 @@ assert.match(results["/podarki"].body, /href="\/account"/);
 assert.match(results[product].body, /Снежный шар/);
 assert(results[product].body.includes("Вы сами выбираете, чем наполнить подарок"));
 assert(results[product].body.includes("Можно ли подарить шар с одним главным письмом?"));
+if (preview) {
+  const { body } = results[product];
+  assert(body.includes(`href="${product}/create"`) && body.includes(`href="${product}/demo"`));
+  assert(body.includes("Вручение пока недоступно"));
+  assert.match(results[product + "/create"].body, /<meta name="robots" content="noindex, nofollow"/);
+  assert.match(results[product + "/create"].body, /editor\.html#server=new/);
+  assert.match(results[product + "/demo"].response.headers.get("x-robots-tag") ?? "", /noindex/);
+  assert.match(results[product + "/demo"].body, /<base href="[^"]+\/runtime\/v1\/"/);
+}
 assert.match(results[product].body, /property="og:image" content="[^"]*landscape\.webp"/);
 assert.match(results["/sitemap.xml"].body, /https:\/\/slovesto\.ru\/podarki<\/loc>/);
 assert(results["/sitemap.xml"].body.includes(canonical + product + "</loc>"));

@@ -33,6 +33,25 @@ describe("personal gift preview", () => {
     expect(getPersonalGiftActions(getPersonalGiftProduct("snezhnyy-shar")!)).toEqual({ create: null, demo: null, salesOpen: false });
   });
 
+  it("can open production demo and free creation independently of sales", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("SLOVESTO_GIFTS_PUBLIC", "1");
+    vi.stubEnv("SLOVESTO_GIFT_RUNTIME_CLEARED", "1");
+    vi.stubEnv("SLOVESTO_GIFT_DEMO", "1");
+    vi.stubEnv("SLOVESTO_GIFT_CREATE", "1");
+    vi.stubEnv("SLOVESTO_GIFT_CHECKOUT", "1");
+    vi.stubEnv("ROBOKASSA_MODE", "live");
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("PERSONAL_GIFT_TOKEN_SECRET", "");
+    const product = getPersonalGiftProduct("snezhnyy-shar")!;
+    expect(getPersonalGiftActions(product)).toEqual({ create: null, demo: "/podarki/snezhnyy-shar/demo", salesOpen: false });
+    vi.stubEnv("DATABASE_URL", "postgres://isolated-test");
+    vi.stubEnv("PERSONAL_GIFT_TOKEN_SECRET", "test-only-personal-gift-token-secret");
+    expect(getPersonalGiftActions(product)).toEqual({
+      create: "/podarki/snezhnyy-shar/create", demo: "/podarki/snezhnyy-shar/demo", salesOpen: false
+    });
+  });
+
   it("validates the draft independently of photo and checks readiness", () => {
     vi.stubEnv("SLOVESTO_LOCAL_GIFT_PREVIEW", "1");
     const product = getPersonalGiftProduct("snezhnyy-shar")!;

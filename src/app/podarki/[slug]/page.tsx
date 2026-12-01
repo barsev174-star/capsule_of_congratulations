@@ -69,7 +69,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
           <div className={styles.heroPrice}><strong className="slv-price">{price}</strong><span>за один подарок</span></div>
           <GiftProductActions product={product} />
           {create && <ul className={styles.chips} aria-label="Условия создания подарка">
-            {["Без регистрации", "Бесплатный предпросмотр", "Оплата перед вручением"].map((item) => (
+            {["Без регистрации", "Бесплатный предпросмотр", salesOpen ? "Оплата перед вручением" : "Вручение пока недоступно"].map((item) => (
               <li key={item} className="slv-chip">{item}</li>
             ))}
           </ul>}
