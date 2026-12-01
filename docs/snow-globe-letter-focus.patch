@@ -1,0 +1,23 @@
+diff --git a/tmp/slovesto-3d/snow-globe/gift.js b/tmp/slovesto-3d/snow-globe/gift.js
+--- a/tmp/slovesto-3d/snow-globe/gift.js
++++ b/tmp/slovesto-3d/snow-globe/gift.js
+@@ -187,7 +187,6 @@
+       dialog.showModal();
+       scroll.scrollTop=0;
+       scrollEdges();
+-      scroll.focus({preventScroll:true});
+       setPhase(reduced()?'reading':'opening');
+       if (!reduced()) run('opening',undefined,740);
+     },
+diff --git a/tmp/slovesto-3d/snow-globe/index.html b/tmp/slovesto-3d/snow-globe/index.html
+--- a/tmp/slovesto-3d/snow-globe/index.html
++++ b/tmp/slovesto-3d/snow-globe/index.html
+@@ -150,7 +150,7 @@
+   </main>
+   <dialog class="gift-dialog" id="giftLetter" aria-labelledby="letterTitle">
+     <span class="flight-seal" aria-hidden="true">✦</span>
+-    <div class="letter-top"><button id="letterSound" class="sound-toggle letter-sound" type="button" aria-label="Звук" aria-pressed="true" hidden></button><span class="letter-flourish" aria-hidden="true">✦</span><button class="gift-close" id="closeLetter" type="button" aria-label="Закрыть письмо">×</button></div>
++    <div class="letter-top"><button id="letterSound" class="sound-toggle letter-sound" type="button" aria-label="Звук" aria-pressed="true" hidden></button><span class="letter-flourish" aria-hidden="true">✦</span><button class="gift-close" id="closeLetter" type="button" autofocus aria-label="Закрыть письмо">×</button></div>
+     <div class="letter-scroll" id="letterScroll" tabindex="0">
+       <p class="letter-address" id="letterAddress"></p>
+       <h2 id="letterTitle"></h2>
