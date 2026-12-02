@@ -1,3 +1,4 @@
+import { configuredProduct } from "@/lib/personal-gifts/product-settings";
 import { ADVERTISING_COOKIE, parseBrowserAttribution } from "@/lib/advertising/attribution";
 import { GiftProductImage } from "@/app/podarki/gift-site";
 import { cookies } from "next/headers";
@@ -32,7 +33,7 @@ async function readManage(token: string) {
   const [session, jar] = await Promise.all([getOrganizerSession(), cookies()]);
   const guest = jar.get(giftGuestCookie)?.value;
   const gift = await findPersonalGift(token, "manage", session?.email, guest);
-  const product = gift && getPersonalGiftTemplate(gift.product_type, gift.template_version);
+  const product = gift && await configuredProduct(getPersonalGiftTemplate(gift.product_type, gift.template_version));
   if (!gift || !product || !personalGiftCreateEnabled(product)) notFound();
   return { gift, product, email: session?.email, guest };
 }
@@ -84,8 +85,8 @@ async function checkout(token: string, form: FormData) {
 
 async function publish(token: string, form: FormData) {
   "use server";
-  const { email, product } = await readManage(token);
-  if (!email || !personalGiftCommercialHandoffEnabled(product)) notFound();
+  const { email, product, gift:current } = await readManage(token);
+  if (!email || !personalGiftCommercialHandoffEnabled(product,Boolean(current.free_granted_at))) notFound();
   const recipient = form.get("confirm") === "on" && await publishPersonalGift(token, email);
   if (recipient) {
     const { gift } = await readManage(token);
@@ -101,6 +102,7 @@ async function emailLink(token: string, form: FormData) {
   const kind = form.get("kind");
   if (kind !== "manage" && kind !== "recipient" && kind !== "paid" && kind !== "ready") notFound();
   const recipient = String(form.get("recipient") ?? "").trim();
+  if (kind === "recipient" && form.get("confirmRecipient") !== "on") redirect(personalGiftPaths.manage(token)+"?status=confirm");
   if (kind === "recipient" && (recipient.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))) {
     redirect(personalGiftPaths.manage(token) + "?status=email");
   }
@@ -118,6 +120,7 @@ async function trackShare(token: string) {
 }
 
 const statusText = {
+  confirm: "Подтвердите адрес получателя перед отправкой.",
   email: "Укажите действующий email.",
   sent: "Отправили одноразовую ссылку. Она действует 15 минут.",
   limited: "Ссылку уже отправляли несколько раз. Попробуйте позже.",
@@ -141,10 +144,10 @@ export default async function ManageGift({ params, searchParams }: Props) {
   const { status, preview, view } = await searchParams;
   const item = giftSnapshot(gift);
   const test = testGiftHandoffEnabled();
-  const editable = gift.publication_status === "DRAFT" && ["UNPAID", "PAID"].includes(gift.payment_status);
-  const canCheckout = gift.payment_status === "UNPAID" && personalGiftCheckoutEnabled(product);
+  const editable = !gift.access_revoked_at && gift.publication_status === "DRAFT" && (item.freeAccess || ["UNPAID", "PAID"].includes(gift.payment_status));
+  const canCheckout = !item.freeAccess && !item.revoked && gift.payment_status === "UNPAID" && personalGiftCheckoutEnabled(product);
   const latestOrder = canCheckout && email ? await latestPersonalGiftOrder(gift.id, email) : undefined;
-  const canPublish = gift.payment_status === "PAID" && editable && personalGiftCommercialHandoffEnabled(product);
+  const canPublish = (item.freeAccess || gift.payment_status === "PAID") && editable && personalGiftCommercialHandoffEnabled(product,item.freeAccess);
   const delivery = email && gift.publication_status === "PUBLISHED" && await getPersonalGiftHandoff(gift.id, email);
   const draft = isSnowGlobeDraft(item.draft) ? item.draft : null;
   const notes = draft?.notes.filter(note => note.body.trim()).length ?? 0;
@@ -160,18 +163,19 @@ export default async function ManageGift({ params, searchParams }: Props) {
   }
   return (
     <main className={styles.page}>
+      <Link href="/account">Мои подарки</Link>
       <div className={styles.hero}>
         <GiftProductImage product={product} eager />
         <div><h1 className="slv-heading-1">{delivery ? "Ваш подарок готов!" : gift.payment_status === "PAID" ? "Подарок оплачен" : "Ваш подарок"}</h1>
           <p>{delivery ? "Осталось вручить его близкому человеку" : canPublish ? "Посмотрите подарок ещё раз и подготовьте его к вручению." : product.marketing.name}</p>
           <strong>{product.marketing.name}{draft?.recipient && " · " + draft.recipient}</strong>
           <p>{[notes > 0 && `Посланий в игрушках — ${notes}`, main && "Главное письмо", item.photo && "Личная фотография"].filter(Boolean).join(" · ")}</p>
-          <p>{delivery ? "Доступен" : "Хранится"} до {gift.expires_at.toLocaleDateString("ru-RU", {dateStyle:"long", timeZone:"Europe/Moscow"})}.</p>
+          <p>{delivery ? "Доступен" : "Хранится"} до {gift.expires_at.toLocaleDateString("ru-RU", {dateStyle:"long", timeZone:"Europe/Moscow"})}</p>
         </div>
       </div>
-      {editable && <p>{gift.payment_status === "PAID" ? "Оплата подтверждена" : formatPersonalGiftPrice(product)} · {item.ready ? "Подарок заполнен" : "Добавьте " + missing.join(", ") + "."}</p>}
-      {gift.payment_status === "REFUNDED" && <p>Средства возвращены. Вручение недоступно.</p>}
-      {gift.payment_status === "REVOKED" && <p>Доступ к вручению отозван.</p>}
+      {editable && <p>{item.freeAccess ? "Вручение предоставлено бесплатно" : gift.payment_status === "PAID" ? "Оплата подтверждена" : formatPersonalGiftPrice(product)} · {item.ready ? "Подарок заполнен" : "Добавьте " + missing.join(", ") + "."}</p>}
+      {!item.freeAccess && gift.payment_status === "REFUNDED" && <p>Средства возвращены. Вручение недоступно.</p>}
+      {(item.revoked || gift.payment_status === "REVOKED") && <p>Доступ к вручению отозван.</p>}
       {item.ready && (editable || delivery) && <Link className="slv-button slv-button--secondary" href={previewHref} prefetch={false}>{delivery ? "Посмотреть готовый подарок" : "Полный предпросмотр"}</Link>}
       {status !== "published" && status && Object.hasOwn(statusText, status)
         && <p role="status">{statusText[status as keyof typeof statusText]}</p>}
@@ -208,18 +212,19 @@ export default async function ManageGift({ params, searchParams }: Props) {
       {delivery && <section style={{ marginBlock: 24 }}>
         <h2 className="slv-heading-3">Отправьте персональную ссылку</h2>
         <CopyGiftLink trackShare={trackShare.bind(null, token)} url={new URL(delivery.path, process.env.NEXT_PUBLIC_SITE_URL || "https://slovesto.ru").href} />
-        <form action={emailLink.bind(null, token)} style={{ marginBlock: 16, maxWidth: 380 }}>
+        <details><summary>Отправить по email</summary><form action={emailLink.bind(null, token)} style={{ marginBlock: 16, maxWidth: 380 }}>
           <input type="hidden" name="kind" value="recipient" />
           <label className="slv-field">Email получателя<input name="recipient" type="email" maxLength={254} required /></label>
+          <label><input type="checkbox" required name="confirmRecipient"/> Подтверждаю отправку на этот адрес</label>
           <button type="submit" className="slv-button slv-button--secondary">Отправить ссылку получателю</button>
-        </form>
+        </form></details>
       </section>}
       {delivery && <GiftCardDownload path={personalGiftPaths.manage(token) + "/card"} />}
-      {gift.buyer_email && <form action={emailLink.bind(null, token)}>
+      {gift.buyer_email && <details><summary>Письма и уведомления</summary><form action={emailLink.bind(null, token)}>
         <button type="submit" name="kind" value="manage" className="slv-button slv-button--secondary">Отправить ссылку управления на мой email</button>
         {delivery && <button type="submit" name="kind" value="ready" className="slv-button slv-button--secondary">Повторить письмо о вручении</button>}
         {gift.payment_status === "PAID" && <button type="submit" name="kind" value="paid" className="slv-button slv-button--secondary">Повторить письмо об оплате</button>}
-      </form>}
+      </form></details>}
       {test && editable && (
         <section style={{ marginTop: 32 }}>
           <h2 className="slv-heading-3">Тестовое вручение</h2>

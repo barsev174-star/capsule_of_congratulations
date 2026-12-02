@@ -1,15 +1,16 @@
+import { configuredCatalog } from "@/lib/personal-gifts/product-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { listPersonalGiftProducts, personalGiftMarketingMediaEnabled, personalGiftPaths, personalGiftPublicEnabled } from "@/lib/personal-gifts/registry";
+import { personalGiftMarketingMediaEnabled, personalGiftPaths, personalGiftPublicEnabled } from "@/lib/personal-gifts/registry";
 import { GiftProductImage, GiftSite } from "./gift-site";
 import styles from "./gift-site.module.css";
 
 const description = "Интерактивные подарки Slovesto, которые можно оформить для одного близкого человека.";
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
-  const visible = listPersonalGiftProducts();
+export async function generateMetadata(): Promise<Metadata> {
+  const visible = (await configuredCatalog());
   const product = visible[0];
   return {
     title: { absolute: "Личные интерактивные подарки — Slovesto" },
@@ -25,8 +26,8 @@ export function generateMetadata(): Metadata {
   };
 }
 
-export default function PersonalGiftCatalog() {
-  const products = listPersonalGiftProducts();
+export default async function PersonalGiftCatalog() {
+  const products = (await configuredCatalog());
   if (!products.length) notFound();
   return (
     <GiftSite>

@@ -41,7 +41,7 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pro
         <div className={styles.detailGrid}>
           <div className={styles.detailField}>
             <span>{order.cardId ? "Получатель" : "Личный подарок"}</span>
-            <strong>{order.recipientName}</strong>
+            <strong>{order.recipientName==="snow-globe-v1"?"Снежный шар":order.recipientName}</strong>
           </div>
           <div className={styles.detailField}>
             <span>Сумма</span>
@@ -77,11 +77,11 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pro
           {["PAID","PARTIALLY_REFUNDED"].includes(order.status) && <form action={revokePaymentOrderAction} className={styles.filters}>
             <input type="hidden" name="orderId" value={order.id} />
             <select name="reason" defaultValue="OTHER" className={styles.statusSelect}>
-              <option value="CHARGEBACK">Chargeback</option>
-              <option value="PROVIDER_REVERSAL">Provider reversal</option>
-              <option value="FRAUD">Fraud</option>
-              <option value="ERRONEOUS_ENTITLEMENT">Erroneous entitlement</option>
-              <option value="OTHER">Other</option>
+              <option value="CHARGEBACK">Оспаривание платежа</option>
+              <option value="PROVIDER_REVERSAL">Отмена провайдером</option>
+              <option value="FRAUD">Мошенничество</option>
+              <option value="ERRONEOUS_ENTITLEMENT">Доступ предоставлен по ошибке</option>
+              <option value="OTHER">Другая причина</option>
             </select>
             <input name="comment" required placeholder="Причина отзыва" className={styles.searchInput} />
             <AdminConfirmDialog message="Отозвать оплаченный доступ? Это действие не возвращает деньги.">Отозвать доступ</AdminConfirmDialog>
@@ -114,8 +114,8 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pro
         { key:"amount",label:"Сумма",render:(a) => formatMoney(a.amount,a.currency) },
         { key:"date",label:"Дата",render:(a) => formatAdminDate(a.createdAt,true) }
       ]} /><Link href={`/admin/payments?order=${order.id}`} className={styles.detailLink}>Все попытки с пагинацией</Link></AdminDetailPanel>
-      <AdminDetailPanel title="События платежа"><AdminDataTable rows={events} label="События платежа" columns={[
-        {key:"event",label:"Событие",render:e=>e.event_type},{key:"provider",label:"Источник",render:e=>e.provider},
+      <div id="payment-events"/><AdminDetailPanel title="События платежа"><AdminDataTable rows={events} label="События платежа" columns={[
+        {key:"event",label:"Событие",render:e=><span title={e.event_type}>{({personal_gift_payment_succeeded:"Оплата подарка подтверждена",personal_gift_revoked:"Право на вручение отозвано",payment_succeeded:"Оплата подтверждена"} as Record<string,string>)[e.event_type] ?? e.event_type}</span>},{key:"provider",label:"Источник",render:e=>e.provider},
         {key:"date",label:"Время",render:e=>formatAdminDate(e.at,true)}
       ]}/></AdminDetailPanel>
       <AdminDetailPanel title="Возвраты"><AdminDataTable rows={finance.refunds} label="Возвраты заказа" columns={[

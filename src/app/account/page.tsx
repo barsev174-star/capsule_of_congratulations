@@ -1,10 +1,12 @@
+import {configuredProduct} from "@/lib/personal-gifts/product-settings";
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { redirect } from "next/navigation";
 import { listCardDraftsByOrganizerEmail } from "@/lib/cards/repository";
 import { getCardLifecycleLabel } from "@/lib/cards/lifecycle";
 import { getOrganizerSession } from "@/lib/organizer/session";
-import { deleteOrganizerCardAction, logoutOrganizerAction, restoreOrganizerCardAction } from "./actions";
+import { templateRegistry } from "@/lib/templates/registry";
+import { deletePersonalDraft, deleteOrganizerCardAction, logoutOrganizerAction, restoreOrganizerCardAction } from "./actions";
 import { startCardFromShowcaseAction } from "@/app/home-actions";
 import styles from "./account.module.css";
 import { listPersonalGiftDrafts } from "@/lib/personal-gifts/repository";
@@ -67,6 +69,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               return (
                 <article key={card.id} className={`${styles.card} ${isDeleted ? styles.deletedCard : ""}`}>
                   <div className={styles.cardTop}><span>{isDeleted ? "Удалена" : getCardLifecycleLabel(lifecycle)}</span><time>{new Date(card.updatedAt).toLocaleDateString("ru-RU")}</time></div>
+                  <img src={templateRegistry.get(card.templateId ?? "")?.catalog?.preview ?? "/brand/og-default-1200x630.png"} alt="Обложка открытки" width="320" height="130"/>
                   <h2>{card.recipientName || "Новая открытка"}</h2>
                   <p>{isDeleted && (card.purgeAt ?? card.purgeAfter)
                     ? `Скрыта. Можно восстановить до ${new Date(card.purgeAt ?? card.purgeAfter ?? "").toLocaleDateString("ru-RU")}.`
@@ -96,22 +99,22 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   );
 }
 
-function PersonalCard({ gift }: { gift: Awaited<ReturnType<typeof listPersonalGiftDrafts>>[number] }) {
-  const product = getPersonalGiftTemplate(gift.productType, gift.templateVersion);
+async function PersonalCard({ gift }: { gift: Awaited<ReturnType<typeof listPersonalGiftDrafts>>[number] }) {
+  const product = await configuredProduct(getPersonalGiftTemplate(gift.productType, gift.templateVersion));
   const draft = isSnowGlobeDraft(gift.draft) ? gift.draft : null;
   const expired = gift.expiresAt <= new Date();
-  const accessClosed = expired || ["REFUNDED", "REVOKED"].includes(gift.paymentStatus);
+  const accessClosed = expired || gift.revoked || !gift.freeAccess && ["REFUNDED", "REVOKED"].includes(gift.paymentStatus);
   const published = gift.publicationStatus === "PUBLISHED";
   const paid = gift.paymentStatus === "PAID";
-  const canPay = !paid && gift.ready && product && personalGiftCheckoutEnabled(product);
-  const edit = !accessClosed && !published && !paid && !canPay;
-  const state = expired ? "Срок хранения истёк" : gift.paymentStatus === "REFUNDED" ? "Возврат выполнен"
+  const canPay = !gift.freeAccess && !accessClosed && !paid && gift.ready && product && personalGiftCheckoutEnabled(product);
+  const edit = !accessClosed && !published && !paid && !gift.freeAccess && !canPay;
+  const state = expired ? "Срок хранения истёк" : gift.revoked ? "Доступ отозван" : !gift.freeAccess && gift.paymentStatus === "REFUNDED" ? "Возврат выполнен"
     : gift.paymentStatus === "REVOKED" ? "Доступ отозван" : published ? "Готов к вручению"
-      : paid ? "Оплачен" : gift.ready ? "Черновик готов" : "Черновик";
-  const label = accessClosed || published ? "Управлять подарком" : paid ? "Подготовить к вручению"
+      : gift.freeAccess ? "Бесплатное вручение" : paid ? "Оплачен" : gift.ready ? "Черновик готов" : "Черновик";
+  const label = accessClosed || published ? "Управлять подарком" : paid || gift.freeAccess ? "Подготовить к вручению"
     : canPay ? "Оплатить" : "Продолжить оформление";
   return <article className={styles.card}>
-    <div className={styles.cardTop}><span>{state}</span><time dateTime={gift.updatedAt.toISOString()}>{gift.updatedAt.toLocaleDateString("ru-RU")}</time></div>
+    <div className={styles.cardTop}><span data-ready={gift.ready && !accessClosed}>{state}</span><time dateTime={gift.updatedAt.toISOString()}>{gift.updatedAt.toLocaleDateString("ru-RU")}</time></div>
     {product && <GiftProductImage product={product} />}
     <h2>{product?.marketing.name ?? "Личный подарок"}</h2>
     {draft?.recipient && <p>{draft.recipient}</p>}
@@ -122,5 +125,8 @@ function PersonalCard({ gift }: { gift: Awaited<ReturnType<typeof listPersonalGi
       {!accessClosed && !published && !edit && <Link href={personalGiftPaths.edit(gift.edit)} prefetch={false}
         className="slv-button slv-button--secondary">Редактировать</Link>}
     </div>
+    {!gift.freeAccess && gift.paymentStatus==="UNPAID" && !published && <details><summary>Удалить черновик</summary><form action={deletePersonalDraft}>
+      <input type="hidden" name="id" value={gift.id}/><label><input type="checkbox" name="confirm" required/> Удалить содержимое без восстановления</label>
+      <button type="submit">Удалить</button></form></details>}
   </article>;
 }

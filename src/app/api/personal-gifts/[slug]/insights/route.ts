@@ -20,10 +20,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const event = query.get("event");
   const jar = await cookies();
   const token = request.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1] ?? "";
-  if (event === "opened" || event === "completed") {
+  if (/bot|crawler|spider|preview|facebookexternalhit/i.test(request.headers.get("user-agent") ?? "")) return reject(204);
+  if (event==="opened" || event==="completed" || event==="scene" || event==="read" || event==="finaleEnd") {
+    if (event!=="opened" && event!=="completed" && !buildAdvertisingSnapshot(jar.get(ADVERTISING_COOKIE)?.value).consentObserved) return reject(204);
     const gift = await findPersonalGiftRecipient(token);
     const session = await getOrganizerSession();
-    if (!gift || gift.kind !== "PAID" || gift.product_type !== product.type || (session && session.email === gift.owner_email)) return reject(404);
+    if (!gift || gift.kind === "TEST" || gift.product_type !== product.type || (session && session.email === gift.owner_email)) return reject(404);
     await recordGiftMilestone(gift.gift_id, event);
     return reject(204);
   }
@@ -38,7 +40,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   }
   const visit = query.get("visit") ?? "";
   if (!giftUuidPattern.test(visit) || !["visit", "demo", "create"].includes(event ?? "")) return reject(400);
-  if (process.env.NODE_ENV === "production" && process.env.SLOVESTO_TEST_HANDOFF !== "1") {
+  if (process.env.NODE_ENV === "production" && process.env.SLOVESTO_TEST_HANDOFF !== "1" && process.env.ROBOKASSA_MODE !== "test") {
     await getPostgresPool().query(`INSERT INTO personal_gift_visits(visit_key,product_type,attribution,device,demo_at,create_at)
       VALUES($1,$2,$3,$4,CASE WHEN $5='demo' THEN now() END,CASE WHEN $5='create' THEN now() END)
       ON CONFLICT(visit_key,product_type) DO UPDATE SET demo_at=COALESCE(personal_gift_visits.demo_at,EXCLUDED.demo_at),

@@ -2,7 +2,7 @@ import { AdminStatusBadge, type AdminStatusTone } from "./admin-ui";
 
 const domains: Record<string, Record<string, [string, AdminStatusTone]>> = {
   collection: { DRAFT: ["Черновик", "neutral"], OPEN: ["Сбор открыт", "info"], CLOSED: ["Сбор закрыт", "neutral"] },
-  payment: { UNPAID: ["Не оплачено", "neutral"], PAID: ["Оплачено", "success"], REFUNDED: ["Возврат", "neutral"], REVOKED: ["Доступ отозван", "neutral"] },
+  payment: { PENDING:["Ожидает оплаты","warning"], UNPAID: ["Не оплачено", "neutral"], PAID: ["Оплачено", "success"], REFUNDED: ["Возврат", "neutral"], REVOKED: ["Доступ отозван", "neutral"] },
   delivery: { PREPARING: ["Подготавливается", "info"], DELIVERED: ["Передана", "success"] },
   order: { CREATED: ["Ожидает оплаты", "warning"], PAID: ["Оплачен", "success"], PARTIALLY_REFUNDED: ["Частичный возврат", "warning"], REFUNDED: ["Возврат", "neutral"], CANCELED: ["Отменён", "neutral"], REVOKED: ["Доступ отозван", "neutral"] },
   attempt: { PENDING: ["Ожидает оплаты", "warning"], SUCCEEDED: ["Оплачено", "success"], CANCELED: ["Отменено", "neutral"], EXPIRED: ["Срок истёк", "neutral"] },

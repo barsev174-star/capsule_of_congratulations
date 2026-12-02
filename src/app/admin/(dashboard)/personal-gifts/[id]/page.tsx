@@ -3,17 +3,21 @@ import { notFound } from "next/navigation";
 import { requireAdminRole } from "@/lib/admin/session";
 import { getAdminPersonalGift } from "@/lib/admin/personal-gifts";
 import { formatAdminDate, formatMoney } from "@/lib/admin/format";
-import { resendPersonalGiftAdminAction } from "../../../actions-phase2";
+import { freeReasons, giftOperations } from "@/lib/personal-gifts/access";
+import { getPersonalGiftTemplate } from "@/lib/personal-gifts/registry";
+import { inspectGiftAction, administerGiftAction, resendPersonalGiftAdminAction } from "../../../actions-phase2";
 import { AdminDataTable, AdminDetailPanel, AdminPageHeader } from "../../../components/admin-ui";
 import { AdminConfirmDialog } from "../../../components/admin-confirm-dialog";
+import { AdminCopyValue } from "../../../components/admin-copy-value";
 import { AdminStatus } from "../../../components/admin-status";
 import styles from "../../../admin.module.css";
 
-export default async function PersonalGiftAdminDetail({ params }: { params: Promise<{id:string}> }) {
+export default async function PersonalGiftAdminDetail({ params,searchParams }: { params: Promise<{id:string}>;searchParams:Promise<{result?:string}> }) {
   await requireAdminRole("admin");
   const result = await getAdminPersonalGift((await params).id);
   if (!result) notFound();
   const { gift, orders, email, actions } = result;
+  const notice=(await searchParams).result;
   const states = [
     ["Создан", gift.created_at], ["Начато заполнение", gift.started_at], ["Основные сведения", gift.basics_at],
     ["Содержимое впервые готово", gift.ready_at], ["Оплачен", gift.paid_at], ["Версия зафиксирована", gift.published_at],
@@ -21,18 +25,33 @@ export default async function PersonalGiftAdminDetail({ params }: { params: Prom
   ] as const;
   const deliveries = { paid: "Подтверждение оплаты", ready: "Готовность к вручению", manage: "Восстановление доступа", recipient: "Получателю" } as const;
   return <>
-    <AdminPageHeader title={`Личный подарок #${gift.id.slice(0,8)}`} description={`${gift.product_type} · ${gift.template_version}${gift.is_test ? " · Тест" : ""}`}>
+    <AdminPageHeader title={`${getPersonalGiftTemplate(gift.product_type,gift.template_version)?.marketing.name ?? "Личный подарок"} #${gift.id.slice(0,8)}`} description={`${gift.product_type} · ${gift.template_version}${gift.is_test ? " · Тест" : ""}`}>
       <Link href="/admin/personal-gifts">К списку</Link>
     </AdminPageHeader>
+    {notice && <p role="status">{notice==="ok"?"Действие выполнено":notice==="forbidden"?"Полномочие на просмотр отсутствует":"Действие недоступно при текущем состоянии подарка"}</p>}
     <AdminDetailPanel title="Состояние и наполнение">
       <dl className={styles.detailGrid}>{[
-        ["ID",gift.id],["Владелец",gift.buyer_email ?? "—"],["Срок",formatAdminDate(gift.expires_at,true)],
+        ["ID",<AdminCopyValue key="uuid" value={gift.id}/>],["Владелец",gift.buyer_email ?? "—"],["Срок",formatAdminDate(gift.expires_at,true)],
         ["Заполнение",gift.readiness === "READY" ? "Готов" : "Не завершено"],
-        ["Оплата", <AdminStatus key="payment" domain="payment" value={gift.payment_status} />],
-        ["Публикация",gift.publication_status === "PUBLISHED" ? "Зафиксирован" : "Черновик"],
+        ["Оплата", <AdminStatus key="payment" domain="payment" value={gift.pending && gift.payment_status==="UNPAID"?"PENDING":gift.payment_status} />],
+        ["Право на вручение",gift.expired?"Истекло":gift.access_revoked_at?"Отозвано":gift.free_granted_at?"Предоставлено бесплатно":gift.payment_status==="PAID"?"После оплаты":"Не предоставлено"],
+        ["Вручение",gift.completed_at?"Пройден получателем":gift.opened_at?"Открыт получателем":gift.publication_status === "PUBLISHED" ? "Зафиксирован" : "Черновик"],
         ["Личная фотография",gift.has_photo ? "Добавлена" : "—"],
         ["Заполнено игрушек",gift.content?.notes ?? "—"],["Главное письмо",gift.content?.main ? "Добавлено" : "—"]
       ].map(([label,value])=><div key={String(label)} className={styles.detailField}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </AdminDetailPanel>
+    <AdminDetailPanel title="Управление подарком">
+      <form action={inspectGiftAction} className={styles.filters}>
+        <input type="hidden" name="giftId" value={gift.id}/><label>Основание просмотра <input required name="reason" maxLength={240} placeholder="Номер обращения или другое основание"/></label>
+        <button name="view" value="content">Посмотреть заполнение</button><button name="view" value="scene">Посмотреть подарок</button>
+      </form>
+      {Object.entries(giftOperations).map(([operation,label])=><details key={operation}><summary>{label}</summary>
+        <form action={administerGiftAction} className={styles.filters}>
+          <input type="hidden" name="giftId" value={gift.id}/><input type="hidden" name="operation" value={operation}/>
+          {operation==="grant" && <select name="reason" aria-label="Причина выдачи">{Object.entries(freeReasons).map(([key,text])=><option key={key} value={key}>{text}</option>)}</select>}
+          <label>Комментарий <input name="comment" required maxLength={240}/></label>
+          <AdminConfirmDialog danger={["delete","rotate","revoke"].includes(operation)} message={operation==="rotate"?"После замены прежняя ссылка и QR-карточка перестанут работать.":label+"?"}>{label}</AdminConfirmDialog>
+        </form></details>)}
     </AdminDetailPanel>
     <AdminDetailPanel title="История подарка"><ol>{states.filter(([,date]) => date).map(([label,date])=><li key={label}>{label} · {formatAdminDate(date,true)}</li>)}</ol></AdminDetailPanel>
     <AdminDetailPanel title="Заказы и платежи"><AdminDataTable rows={orders} label="Заказы" columns={[
@@ -54,7 +73,7 @@ export default async function PersonalGiftAdminDetail({ params }: { params: Prom
         <select name="kind" aria-label="Письмо владельцу" className={styles.statusSelect}>
           <option value="manage">{deliveries.manage}</option>
           {gift.payment_status === "PAID" && <option value="paid">{deliveries.paid}</option>}
-          {gift.payment_status === "PAID" && gift.published_at && <option value="ready">{deliveries.ready}</option>}
+          {(gift.payment_status === "PAID" || gift.free_granted_at) && gift.published_at && <option value="ready">{deliveries.ready}</option>}
         </select>
         <input type="text" name="reason" required maxLength={240} placeholder="Основание отправки" aria-label="Основание отправки" className={styles.searchInput} />
         <AdminConfirmDialog danger={false} message="Повторно отправить письмо владельцу подарка?">Отправить</AdminConfirmDialog>
@@ -62,7 +81,7 @@ export default async function PersonalGiftAdminDetail({ params }: { params: Prom
     </AdminDetailPanel>
     <AdminDetailPanel title="Действия администратора">
       <AdminDataTable label="Журнал действий" rows={actions} columns={[
-        {key:"action",label:"Действие",render:e=>e.action},{key:"date",label:"Время",render:e=>formatAdminDate(e.created_at,true)},
+        {key:"action",label:"Действие",render:e=><span title={e.action}>{giftOperations[e.action.replace(/^gift\./,"") as keyof typeof giftOperations] ?? e.action}</span>},{key:"date",label:"Время",render:e=>formatAdminDate(e.created_at,true)},
         {key:"result",label:"Результат",render:e=>e.result==="succeeded"?"Успешно":"Не выполнено"},
         {key:"actor",label:"Администратор",render:e=>e.actor_id},
         {key:"reason",label:"Основание",render:e=>e.reason ?? "—"}

@@ -8,3 +8,17 @@
 .page input[readonly], .page textarea { display: block; width: 100%; padding: 12px; border: 1px solid #8a9099; border-radius: 8px; }
 .experience { display: block; border: 0; width: 100%; height: 100dvh; }
 @media (max-width: 600px) { .hero { grid-template-columns: 1fr; gap: 12px; } .hero img { max-height: 168px; object-fit: cover; } }
+.page section, .page > details { background:#fff; border:1px solid #e2e5e9; border-radius:16px; padding:16px; }
+.page details summary { cursor:pointer; padding-block:8px; }
+.page .hero img { object-fit:contain; }
+@media (min-width:601px) {
+  .page section[data-qr-card] { display:grid; grid-template-columns:186px 1fr; column-gap:20px; align-items:start; }
+  .page section[data-qr-card] > img { grid-column:1; grid-row:1 / span 6; margin:0; }
+  .page section[data-qr-card] > :not(img) { grid-column:2; justify-self:start; }
+}
+@media (max-width:600px) {
+  .page { margin-block:16px; }
+  .hero {grid-template-columns: minmax(72px,24%) 1fr;}
+  .page h1 {font-size:1.75rem;}
+  .hero p {margin-block:5px;}
+}

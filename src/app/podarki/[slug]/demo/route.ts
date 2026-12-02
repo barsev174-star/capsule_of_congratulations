@@ -1,11 +1,12 @@
+import { configuredBySlug } from "@/lib/personal-gifts/product-settings";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getPersonalGiftProduct, personalGiftDemoEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
+import { personalGiftDemoEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
 
 type Context = { params: Promise<{ slug: string }> };
 
 export async function GET(_request: Request, { params }: Context) {
-  const product = getPersonalGiftProduct((await params).slug);
+  const product = await configuredBySlug((await params).slug);
   const headers = {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "private, no-store",

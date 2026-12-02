@@ -1,12 +1,13 @@
 import { framePhoto, fullPhoto, openPhotoBitmap } from './photo-layout.js';
 import { sharedLetters } from './draft-letters.js';
 
-export async function receiveGift(token, ownerPreview = false) {
+export async function receiveGift(token, ownerPreview = false, inspecting = false) {
   const request = {headers:{Authorization:'Bearer '+token},cache:'no-store',referrerPolicy:'no-referrer'};
-  const endpoint = location.pathname.replace(/\/runtime\/.*$/, '/server')+(ownerPreview ? '?role=owner' : '?role=recipient');
+  const endpoint = inspecting ? '/admin/personal-gifts/'+encodeURIComponent(token)+'/inspect/data?view=scene' : location.pathname.replace(/\/runtime\/.*$/, '/server')+(ownerPreview ? '?role=owner' : '?role=recipient');
   const response = await fetch(endpoint,request);
   if (!response.ok) throw new Error('Подарок недоступен.');
-  const {id,draft,photo} = await response.json();
+  const {id,draft:stored,photo} = await response.json();
+  const draft = {recipient:"",sender:"",title:"",notes:[],main:null,...stored};
   const {letters,main} = sharedLetters({...draft,main:draft.main ?? {enabled:false}});
   const config = {
     id, recipient:draft.recipient, address:draft.recipient, sender:draft.sender, senderLine:draft.sender,

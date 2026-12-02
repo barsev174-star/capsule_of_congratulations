@@ -30,4 +30,10 @@ if [[ "$RUN_HEALTHCHECK_AFTER_BACKUP" == "1" ]]; then
   bash "$ROOT_DIR/infra/scripts/check-production-health.sh"
 fi
 
+read -r free_kib used_percent < <(df -Pk "$ROOT_DIR" | awk 'NR==2 {gsub(/%/,"",$5);print $4,$5}')
+docker compose --env-file "$ROOT_DIR/.env.production" -f "$ROOT_DIR/docker-compose.prod.yml" exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<SQL
+INSERT INTO gift_resource_status(singleton,checked_at,free_kib,used_percent,backup_at)
+VALUES(true,now(),$free_kib,$used_percent,now()) ON CONFLICT(singleton) DO UPDATE
+SET checked_at=now(),free_kib=excluded.free_kib,used_percent=excluded.used_percent,backup_at=now();
+SQL
 echo "Nightly backup job completed"

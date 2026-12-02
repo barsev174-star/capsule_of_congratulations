@@ -12,6 +12,7 @@ export type PersonalGiftProduct = {
   templateVersion: string;
   priceKopecks: number;
   availability: GiftAvailability;
+  settings?: {catalog:boolean;demo:boolean;creation:boolean;checkout:boolean;months:number};
   releaseAssets: { marketing: boolean; runtime: boolean };
   marketing: {
     name: string;
@@ -59,7 +60,7 @@ export const personalGiftRuntimeEnabled = (product: PersonalGiftProduct) =>
   isPersonalGiftPreviewEnabled() || (personalGiftPublicEnabled() && product.releaseAssets.runtime
     && process.env.SLOVESTO_GIFT_RUNTIME_CLEARED === "1");
 export const personalGiftDemoEnabled = (product: PersonalGiftProduct) =>
-  isPersonalGiftPreviewEnabled() || (personalGiftRuntimeEnabled(product) && process.env.SLOVESTO_GIFT_DEMO === "1");
+  product.settings?.demo!==false && (isPersonalGiftPreviewEnabled() || (personalGiftRuntimeEnabled(product) && process.env.SLOVESTO_GIFT_DEMO === "1"));
 export const personalGiftCreateEnabled = (product?: PersonalGiftProduct): boolean =>
   isPersonalGiftPreviewEnabled() || (Boolean(product ? personalGiftRuntimeEnabled(product) : products.some(personalGiftRuntimeEnabled))
     && process.env.SLOVESTO_GIFT_CREATE === "1"
@@ -90,7 +91,7 @@ export const personalGiftPaths = {
 
 export const getPersonalGiftActions = (product: PersonalGiftProduct) => ({
   demo: personalGiftDemoEnabled(product) ? personalGiftPaths.demo(product.slug) : null,
-  create: product.availability === "demo" || !personalGiftCreateEnabled(product) ? null : personalGiftPaths.create(product.slug),
+  create: product.settings?.creation===false || product.availability === "demo" || !personalGiftCreateEnabled(product) ? null : personalGiftPaths.create(product.slug),
   salesOpen: personalGiftCheckoutEnabled(product)
 });
 
@@ -99,7 +100,7 @@ const isCommercialPersonalGift = (product: PersonalGiftProduct) =>
   || process.env.NODE_ENV === "development" && process.env.ROBOKASSA_MODE === "test";
 
 export const personalGiftCheckoutEnabled = (product: PersonalGiftProduct) =>
-  personalGiftCreateEnabled(product) && isCommercialPersonalGift(product) && process.env.SLOVESTO_GIFT_CHECKOUT === "1";
+  product.settings?.checkout!==false && personalGiftCreateEnabled(product) && isCommercialPersonalGift(product) && process.env.SLOVESTO_GIFT_CHECKOUT === "1";
 
-export const personalGiftCommercialHandoffEnabled = (product: PersonalGiftProduct) =>
-  personalGiftRuntimeEnabled(product) && isCommercialPersonalGift(product) && process.env.SLOVESTO_GIFT_HANDOFF === "1";
+export const personalGiftCommercialHandoffEnabled = (product: PersonalGiftProduct,freeAccess=false) =>
+  personalGiftRuntimeEnabled(product) && (freeAccess || isCommercialPersonalGift(product)) && process.env.SLOVESTO_GIFT_HANDOFF === "1";

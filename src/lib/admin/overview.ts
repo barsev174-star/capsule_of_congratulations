@@ -1,3 +1,4 @@
+import {provenLiveRobokassaSql} from "@/lib/payments/analytics";
 import { getPostgresPool, isPostgresConfigured } from "@/lib/db/postgres";
 import type { AdminUserRole } from "./types";
 import { formatMoney, type AdminPeriod } from "./format";
@@ -23,7 +24,7 @@ export type Overview = {
 export const overviewSql = `
 WITH bounds AS (SELECT $1::timestamptz AS since, $2::timestamptz AS until, $3::timestamptz AS previous),
 business AS MATERIALIZED (SELECT id, created_at, delivered_at, collection_status, delivery_status, deleted_at, purged_at FROM cards WHERE is_test = false),
-live_orders AS MATERIALIZED (SELECT o.* FROM payment_orders o JOIN business c ON c.id = o.card_id WHERE $4::boolean AND o.currency = 'RUB' AND o.paid_at IS NOT NULL AND ${livePaymentProof}),
+live_orders AS MATERIALIZED (SELECT o.* FROM payment_orders o JOIN business c ON c.id = o.card_id WHERE $4::boolean AND o.currency = 'RUB' AND o.paid_at IS NOT NULL AND ${provenLiveRobokassaSql}),
 windows AS (SELECT 'current' AS name, since AS start, until AS finish FROM bounds UNION ALL SELECT 'previous', previous, since FROM bounds WHERE previous IS NOT NULL),
 metrics AS (SELECT w.name, jsonb_build_object(
   'created', (SELECT count(*) FROM business c WHERE (w.start IS NULL OR c.created_at >= w.start) AND c.created_at < w.finish),
@@ -39,6 +40,19 @@ events AS (
   UNION ALL (SELECT r.id::text, 'Получена заявка', '/admin/reminders/' || r.id, r.created_at, jsonb_build_object('occasion',r.occasion_text,'eventDate',r.event_date) FROM event_reminders r WHERE $4 AND NOT EXISTS(SELECT 1 FROM cards c WHERE c.id = r.source_card_id AND c.is_test) ORDER BY r.created_at DESC LIMIT 7)
   UNION ALL (SELECT t.id::text, 'Ошибка отправки', CASE WHEN r.id IS NOT NULL THEN '/admin/reminders/' || r.id END, t.created_at, jsonb_build_object('occasion',r.occasion_text) FROM telemetry_events t LEFT JOIN event_reminders r ON r.id::text=t.context->>'reminderId' WHERE $4 AND t.kind='critical' AND t.context->>'operation'='event_reminder' ORDER BY t.created_at DESC LIMIT 7)
   UNION ALL (SELECT id::text, 'Новое обращение', '/admin/support?request=' || id, created_at, jsonb_build_object('category',category) FROM support_requests ORDER BY created_at DESC LIMIT 7)
+  UNION ALL (SELECT f.gift_id::text||v.label,v.label,'/admin/personal-gifts/'||f.gift_id,v.at,'{}'::jsonb
+    FROM personal_gift_facts f CROSS JOIN LATERAL (VALUES ('Создан личный подарок',f.created_at),
+    ('Подготовлен к вручению',f.published_at),('Получатель открыл подарок',f.opened_at)) v(label,at)
+    WHERE $4 AND NOT f.is_test AND v.at IS NOT NULL ORDER BY v.at DESC LIMIT 7)
+  UNION ALL (SELECT e.id::text,CASE e.action WHEN 'gift.grant' THEN 'Предоставлен бесплатный доступ' ELSE 'Доступ отозван' END,
+    '/admin/personal-gifts/'||e.object_id,e.created_at,'{}'::jsonb FROM admin_action_events e JOIN personal_gift_facts f ON f.gift_id::text=e.object_id
+    WHERE $4 AND NOT f.is_test AND e.action IN ('gift.grant','gift.revoke') AND e.result='succeeded' ORDER BY e.created_at DESC LIMIT 7)
+  UNION ALL (SELECT o.id::text,'Оплачен личный подарок','/admin/orders/'||o.id,o.provider_confirmed_at,'{}'::jsonb FROM payment_orders o
+    JOIN personal_gift_facts f ON f.gift_id=o.personal_gift_reference WHERE $4 AND NOT f.is_test AND o.confirmed_payment_mode='live'
+    AND o.provider_confirmed_at IS NOT NULL ORDER BY o.provider_confirmed_at DESC LIMIT 7)
+  UNION ALL (SELECT r.id::text,'Возврат за личный подарок','/admin/orders/'||o.id,r.completed_at,'{}'::jsonb FROM payment_refunds r
+    JOIN payment_orders o ON o.id=r.order_id JOIN personal_gift_facts f ON f.gift_id=o.personal_gift_reference
+    WHERE $4 AND NOT f.is_test AND r.status='SUCCEEDED' AND o.confirmed_payment_mode='live' ORDER BY r.completed_at DESC LIMIT 7)
 ), latest AS (SELECT * FROM events WHERE date <= $2 ORDER BY date DESC, id LIMIT 7)
 SELECT jsonb_build_object(
   'current', (SELECT value FROM metrics WHERE name = 'current'), 'previous', (SELECT value FROM metrics WHERE name = 'previous'),

@@ -14,7 +14,7 @@ export function GiftCommerceReport({ report, tab }: { report: Report; tab: strin
     return <AdminDetailPanel title="Источники личных подарков">
       <p className={styles.analyticsNote}>Визиты и когорты черновиков показаны рядом. Конверсия в покупку рассчитана от созданных подарков. Данные о расходах для этого отчёта отсутствуют.</p>
       <AdminDataTable label="Источники личных подарков" rows={sources} columns={[
-        {key:"source",label:"Источник / UTM",render:s=><>{s.source} · {s.medium} · {s.campaign}<span className={styles.cellSecondary}>{s.content} · {s.term}</span></>},
+        {key:"source",label:"Источник / UTM",render:s=><>{s.source==="direct"?"Прямой вход":s.source==="unknown"?"Источник не определён":s.source==="no-consent"?"Нет данных о согласии":s.source} · {s.medium} · {s.campaign}<span className={styles.cellSecondary}>{s.content} · {s.term}</span></>},
         {key:"entry",label:"Первый вход / устройство",render:s=>s.landing+" · "+s.device},
         {key:"visits",label:"Визиты",render:s=>s.visits},
         {key:"draft",label:"Создано / начато / готово",render:s=>[s.created,s.started,s.ready].join(" / ")},
@@ -44,6 +44,9 @@ export function GiftCommerceReport({ report, tab }: { report: Report; tab: strin
       <div className={styles.statsGrid}><AdminStatCard label="Оплачено заказов" value={sales.orders}/><AdminStatCard label="Выручка" value={formatMoney(sales.gross)}/>
         <AdminStatCard label="Возвраты" value={formatMoney(sales.refunds)}/><AdminStatCard label="Чистая выручка" value={formatMoney(sales.gross-sales.refunds)}/></div>
     </AdminDetailPanel>
+    <AdminDetailPanel title="Бесплатные подарки"><div className={styles.statsGrid}>
+      {[["Предоставлено",counts.free],["Подготовлено",counts.freeReady],["Открыто",counts.freeOpened],["Финал завершён",counts.freeCompleted],["Отозвано",counts.freeRevoked]].map(([label,n])=><AdminStatCard key={label} label={String(label)} value={n}/>)}</div></AdminDetailPanel>
+    <AdminDetailPanel title="Действия получателя"><p>Загружена сцена — {counts.scene} · Первое взаимодействие оплаченных подарков — {counts.opened} · Всё прочитано — {counts.read} · Завершена анимация — {counts.finaleEnd}</p><p>Загрузка, прочтение и завершение анимации учитываются при согласии. Исторический показатель прохождения фиксирует запуск финала.</p></AdminDetailPanel>
     <AdminDetailPanel title="Визиты личных подарков">
       <p className={styles.analyticsNote}>Сессии с согласием. Открытие создания сравнивается с визитами независимо от демо.</p>
       <Funnel rows={marketing} base={visits.visits} />

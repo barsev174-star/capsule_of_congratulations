@@ -50,6 +50,8 @@
   overflow-wrap: anywhere;
 }
 
+.gift-loading button[hidden] { display: none; }
+
 .gift-loading button { font-family: var(--slv-body-font); }
 
 .gift-loading-spinner {

@@ -1,4 +1,5 @@
 "use server";
+import { giftUuidPattern,withPersonalGiftTransaction } from "@/lib/personal-gifts/repository";
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -79,5 +80,16 @@ export async function restoreOrganizerCardAction(formData: FormData) {
   if (!card?.deletedAt) return;
   const restored = await restoreDeletedCard(card.id);
   if (restored) logger.info("card.restored", "Card restored during recovery window", { cardId: card.id });
+  revalidatePath("/account");
+}
+
+export async function deletePersonalDraft(form:FormData) {
+  const session=await getOrganizerSession();
+  const id=String(form.get("id"));
+  if(!session || form.get("confirm")!=="on" || !giftUuidPattern.test(id)) return;
+  await withPersonalGiftTransaction(async db=>{
+    const locked=await db.query("SELECT id FROM personal_gifts WHERE id=$1 AND buyer_email=$2 AND payment_status='UNPAID' AND free_granted_at IS NULL AND publication_status='DRAFT' FOR UPDATE",[id,session.email]);
+    if(locked.rowCount) await db.query("DELETE FROM personal_gifts WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM payment_orders WHERE personal_gift_reference=$1 AND status IN ('CREATED','PAID'))",[id]);
+  });
   revalidatePath("/account");
 }

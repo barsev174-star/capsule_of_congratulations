@@ -1114,3 +1114,5 @@
 .adaptiveFilters .filterField { flex-basis: 136px; }
 .filterActions { display: flex; gap: 10px; flex: 0 0 auto; order: 2; }
 @media (max-width: 768px) { .filterActions { order: 0; } }
+
+.responsiveTable th, .responsiveTable .badge {overflow-wrap:normal;word-break:normal;}

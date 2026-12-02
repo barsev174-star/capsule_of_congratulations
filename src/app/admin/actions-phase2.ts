@@ -1,4 +1,5 @@
 "use server";
+import { getAdminPersonalGift } from "@/lib/admin/personal-gifts";
 
 import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
@@ -244,4 +245,32 @@ export async function reconcilePaymentAdminAction(formData: FormData) {
   await recordAdminAction({email:session.email,action:"payment.reconcile."+result,objectType:"order",objectId:orderId,reason,
     result:["unavailable","error"].includes(result) ? "failed" : "succeeded"});
   redirect("/admin/orders/"+orderId+"?reconcile="+result);
+}
+
+export async function administerGiftAction(form:FormData) {
+  const session=await requireAdminRole("admin");
+  if(form.get("adminConfirmed")!=="yes") return;
+  const id=String(form.get("giftId"));
+  if(!giftUuidPattern.test(id)) return;
+  const operation=String(form.get("operation"));
+  const {administerGift,giftOperations}=await import("@/lib/personal-gifts/access");
+  if(!Object.hasOwn(giftOperations,operation)) return;
+  const success=await administerGift(id,operation as keyof typeof giftOperations,session.email,String(form.get("comment")??"").trim(),String(form.get("reason")??""));
+  revalidatePath("/admin/personal-gifts");
+  redirect(success && operation==="delete"?"/admin/personal-gifts":"/admin/personal-gifts/"+id+"?result="+(success?"ok":"unavailable"));
+}
+
+export async function inspectGiftAction(form:FormData) {
+  const session=await requireAdminRole("admin");
+  const id=String(form.get("giftId"));
+  const reason=String(form.get("reason")??"").trim();
+  const mode=form.get("view");
+  if(!giftUuidPattern.test(id) || !reason || reason.length>240 || (mode!=="scene" && mode!=="content")) return;
+  const {beginInspection,mayInspectGift}=await import("@/lib/personal-gifts/inspection");
+  const record=await mayInspectGift(session) ? await getAdminPersonalGift(id) : null;
+  const allowed=Boolean(record && !record.gift.expired);
+  await recordAdminAction({email:session.email,action:"gift.inspect."+mode,objectType:"personal_gift",objectId:id,reason,result:allowed?"succeeded":"failed"});
+  if(!allowed) redirect("/admin/personal-gifts/"+id+"?result=forbidden");
+  await beginInspection(session,id);
+  redirect("/admin/personal-gifts/"+id+"/inspect?view="+mode);
 }

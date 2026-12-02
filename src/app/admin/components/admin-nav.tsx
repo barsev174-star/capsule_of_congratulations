@@ -10,6 +10,7 @@ const navItems: { href: string; label: string; minRole: AdminUserRole }[] = [
   { href: "/admin", label: "Обзор", minRole: "support" },
   { href: "/admin/analytics", label: "Аналитика", minRole: "admin" },
   { href: "/admin/personal-gifts", label: "Личные подарки", minRole: "admin" },
+  { href: "/admin/products", label: "Продукты", minRole: "admin" },
   { href: "/admin/cards", label: "Открытки", minRole: "moderator" },
   { href: "/admin/contributions", label: "Поздравления", minRole: "support" },
   { href: "/admin/reminders", label: "Напоминания", minRole: "admin" },

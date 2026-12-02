@@ -12,7 +12,7 @@ export default async function EditGift({ params }: { params: Promise<{ token: st
   const gift = await findPersonalGift(token, "edit", session?.email, jar.get(giftGuestCookie)?.value);
   const product = gift && getPersonalGiftTemplate(gift.product_type, gift.template_version);
   if (!gift || !product || !personalGiftCreateEnabled(product)) notFound();
-  if (gift.publication_status === "PUBLISHED" || !["UNPAID", "PAID"].includes(gift.payment_status)) {
+  if (gift.access_revoked_at || gift.publication_status === "PUBLISHED" || (!gift.free_granted_at && !["UNPAID", "PAID"].includes(gift.payment_status))) {
     redirect(personalGiftPaths.manage(giftLinks(gift.id).manage));
   }
   return <GiftEditor product={product} server={token} />;

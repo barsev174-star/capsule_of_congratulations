@@ -1,3 +1,4 @@
+import {calendarCondition,type ReportRange} from "./report-range";
 import { getPostgresPool, isPostgresConfigured } from "@/lib/db/postgres";
 import { provenLiveRobokassaSql } from "@/lib/payments/analytics";
 import { analyticsLandings } from "./acquisition-analytics";
@@ -97,9 +98,9 @@ FROM facts`;
 
 export const cardJourneyPageSize = 20;
 
-export async function getCardJourney(days: AdminPeriod): Promise<CardJourneyCounts | null> {
+export async function getCardJourney(days: AdminPeriod,range?:ReportRange): Promise<CardJourneyCounts | null> {
   if (!isPostgresConfigured()) return null;
-  const { rows } = await getPostgresPool().query<CardJourneyCounts>(cardJourneyCountsSql, [days]);
+  const { rows } = await getPostgresPool().query<CardJourneyCounts>(range?cardJourneyCountsSql.replace(periodFilter,periodFilter+" AND "+calendarCondition("c.created_at",range)):cardJourneyCountsSql, [range?null:days]);
   return rows[0];
 }
 
@@ -212,10 +213,10 @@ CROSS JOIN LATERAL (VALUES ('creation_path', creation_path), ('first_landing', f
   ('ad_source', ad_source)) AS fields(dimension, value)
 GROUP BY dimension, value ORDER BY dimension, value IS NULL, count DESC, value`;
 
-export async function getCardAttribution(days: AdminPeriod): Promise<CardAttributionGroup[] | null> {
+export async function getCardAttribution(days: AdminPeriod,range?:ReportRange): Promise<CardAttributionGroup[] | null> {
   if (!isPostgresConfigured()) return null;
-  const { rows } = await getPostgresPool().query<CardAttributionGroup>(cardAttributionSql, [
-    days, creationPaths, landingPaths, landingTypes
+  const { rows } = await getPostgresPool().query<CardAttributionGroup>(range?cardAttributionSql.replace(periodFilter,periodFilter+" AND "+calendarCondition("c.created_at",range)):cardAttributionSql, [
+    range?null:days, creationPaths, landingPaths, landingTypes
   ]);
   return rows;
 }

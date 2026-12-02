@@ -1,12 +1,18 @@
+import {calendarCondition,type ReportRange} from "./report-range";
 import { getPostgresPool, isPostgresConfigured } from "@/lib/db/postgres";
 import { provenLiveRobokassaSql } from "@/lib/payments/analytics";
 import type { AdminPeriod } from "./format";
 
 const since = (column: string) => `(${column} <= now() AND ($1::int IS NULL OR ${column} >= now()-$1*interval '1 day'))`;
-const cohort = `
+const giftSource=(field:string)=>`CASE WHEN ${field} IS NULL THEN 'no-consent' ELSE COALESCE(${field}->'firstTouch'->>'utm_source','unknown') END`;
+const cohortSql = (since:(column:string)=>string) => `
 WITH cohort AS MATERIALIZED (
-  SELECT f.*, p.paid_at, COALESCE(p.checkout,false) AS checkout
-  FROM personal_gift_facts f
+  SELECT f.*, grant_history.granted_at AS free_granted_at,g.access_revoked_at,p.paid_at, COALESCE(p.checkout,false) AS checkout
+  FROM personal_gift_facts f LEFT JOIN personal_gifts g ON g.id=f.gift_id
+  LEFT JOIN LATERAL (
+    SELECT min(e.created_at) AS granted_at FROM admin_action_events e
+    WHERE e.object_type='personal_gift' AND e.object_id=f.gift_id::text AND e.action='gift.grant' AND e.result='succeeded'
+  ) grant_history ON true
   LEFT JOIN LATERAL (
     SELECT min(o.provider_confirmed_at) FILTER(WHERE ${provenLiveRobokassaSql}) AS paid_at,
       bool_or(EXISTS(SELECT 1 FROM payment_attempts a WHERE a.order_id=o.id AND a.checkout_mode='live')) AS checkout
@@ -14,11 +20,11 @@ WITH cohort AS MATERIALIZED (
   ) p ON true
   WHERE NOT f.is_test AND ${since("f.created_at")}
     AND ($2::text IS NULL OR f.product_type=$2)
-    AND ($3::text IS NULL OR COALESCE(f.attribution->'firstTouch'->>'utm_source', 'unknown')=$3)
+    AND ($3::text IS NULL OR ${giftSource("f.attribution")}=$3)
 ), visits AS MATERIALIZED (
   SELECT v.* FROM personal_gift_visits v WHERE ${since("v.visited_at")}
     AND ($2::text IS NULL OR v.product_type=$2)
-    AND ($3::text IS NULL OR COALESCE(v.attribution->'firstTouch'->>'utm_source','unknown')=$3)
+    AND ($3::text IS NULL OR ${giftSource("v.attribution")}=$3)
 )`;
 export const giftStages = [
   ["created","Серверный черновик"],["started","Начато заполнение"],["basics","Заполнена основа"],
@@ -26,19 +32,27 @@ export const giftStages = [
   ["published","Подготовлен к вручению"],["opened","Первое открытие"],["completed","Полное прохождение"]
 ] as const;
 type Stage = typeof giftStages[number][0];
-type Counts = Record<Stage, number> & { downloads: number; shares: number; hoursToPublish: number | null; hoursToOpen: number | null };
+type Counts = Record<Stage, number> & { allOpened:number;allPublished:number; free:number; freeReady:number; freeOpened:number; freeCompleted:number; freeRevoked:number; scene:number; read:number; finaleEnd:number; downloads: number; shares: number; hoursToPublish: number | null; hoursToOpen: number | null };
 type Visits = { visits: number; demos: number; creates: number };
 type Sales = { orders: number; gross: number; refunds: number };
 type Shape = { id: string; group: "ready" | "paid"; notes: number; main: boolean; photo: boolean; title: boolean; theme: string; count: number };
 type Source = Visits & { id: string; source: string; medium: string; campaign: string; content: string; term: string; landing: string;
   device: string; started: number; ready: number; created: number; paid: number; gross: number; refunds: number };
 
-export async function getGiftCommerceAnalytics(days: AdminPeriod, product: string | null, source?: string) {
+export async function getGiftCommerceAnalytics(days: AdminPeriod, product: string | null, source?: string, range?: ReportRange) {
   if (!isPostgresConfigured()) return null;
   const db = getPostgresPool();
-  const args = [days, product, source || null];
+  const filter = (col:string) => since(col) + (range ? " AND "+calendarCondition(col,range) : "");
+  const cohort=cohortSql(filter);
+  const args = [range ? null : days, product, source || null];
   const [counts, visits, sales, shapes, sources] = await Promise.all([
     db.query<Counts>(cohort+` SELECT count(*)::int AS created,
+      count(opened_at)::int AS "allOpened",count(published_at)::int AS "allPublished",
+      count(free_granted_at)::int AS free,count(*) FILTER(WHERE free_granted_at IS NOT NULL AND published_at IS NOT NULL)::int AS "freeReady",
+      count(*) FILTER(WHERE free_granted_at IS NOT NULL AND opened_at IS NOT NULL)::int AS "freeOpened",
+      count(*) FILTER(WHERE free_granted_at IS NOT NULL AND finale_end_at IS NOT NULL)::int AS "freeCompleted",
+      count(*) FILTER(WHERE free_granted_at IS NOT NULL AND access_revoked_at IS NOT NULL)::int AS "freeRevoked",
+      count(scene_at)::int AS scene,count(read_at)::int AS read,count(finale_end_at)::int AS "finaleEnd",
       count(started_at)::int AS started, count(basics_at)::int AS basics, count(ready_at)::int AS ready,
       count(previewed_at)::int AS preview, count(*) FILTER(WHERE checkout)::int AS checkout,
       count(paid_at)::int AS paid, count(*) FILTER(WHERE paid_at IS NOT NULL AND published_at IS NOT NULL)::int AS published,
@@ -55,11 +69,11 @@ export async function getGiftCommerceAnalytics(days: AdminPeriod, product: strin
       LEFT JOIN personal_gift_facts f ON f.gift_id=o.personal_gift_reference
       WHERE o.personal_gift_reference IS NOT NULL AND o.currency='RUB' AND ${provenLiveRobokassaSql}
         AND COALESCE(f.is_test,false)=false AND ($2::text IS NULL OR f.product_type=$2)
-        AND ($3::text IS NULL OR COALESCE(f.attribution->'firstTouch'->>'utm_source','unknown')=$3))
-     SELECT count(*) FILTER(WHERE ${since("provider_confirmed_at")})::int AS orders,
-       COALESCE(sum(payable_amount) FILTER(WHERE ${since("provider_confirmed_at")}),0)::float8 AS gross,
+        AND ($3::text IS NULL OR ${giftSource("f.attribution")}=$3))
+     SELECT count(*) FILTER(WHERE ${filter("provider_confirmed_at")})::int AS orders,
+       COALESCE(sum(payable_amount) FILTER(WHERE ${filter("provider_confirmed_at")}),0)::float8 AS gross,
        (SELECT COALESCE(sum(r.amount),0)::float8 FROM payment_refunds r JOIN live p ON p.id=r.order_id
-         WHERE r.status='SUCCEEDED' AND ${since("r.completed_at")}) AS refunds FROM live`,args),
+         WHERE r.status='SUCCEEDED' AND ${filter("r.completed_at")}) AS refunds FROM live`,args),
     db.query<Shape>(cohort+`, samples AS (
       SELECT 'ready' AS "group",content AS shape FROM cohort WHERE current_ready AND paid_at IS NULL
       UNION ALL SELECT 'paid',paid_content FROM cohort WHERE paid_at IS NOT NULL
@@ -75,7 +89,7 @@ export async function getGiftCommerceAnalytics(days: AdminPeriod, product: strin
       CROSS JOIN LATERAL (SELECT COALESCE(sum(o.payable_amount),0) AS gross, COALESCE(sum(o.total_refunded_amount),0) AS refunds
         FROM payment_orders o WHERE o.personal_gift_reference=c.gift_id AND ${provenLiveRobokassaSql}) p
      ), dimensions AS (
-       SELECT COALESCE(attribution->'firstTouch'->>'utm_source','unknown') AS source,
+       SELECT ${giftSource("attribution")} AS source,
         COALESCE(attribution->'firstTouch'->>'utm_medium','—') AS medium,
         COALESCE(attribution->'firstTouch'->>'utm_campaign',attribution->'firstTouch'->>'direct_campaign_id','—') AS campaign,
         COALESCE(attribution->'firstTouch'->>'utm_content','—') AS content,
@@ -93,14 +107,15 @@ export async function getGiftCommerceAnalytics(days: AdminPeriod, product: strin
   return { counts:counts.rows[0],visits:visits.rows[0],sales:sales.rows[0],shapes:shapes.rows,sources:sources.rows };
 }
 
-export async function getCollectiveCashPeriod(days: AdminPeriod) {
+export async function getCollectiveCashPeriod(days: AdminPeriod,range?:ReportRange) {
   if (!isPostgresConfigured()) return null;
+  const filter=(col:string)=>since(col)+(range?" AND "+calendarCondition(col,range):"");
   const { rows } = await getPostgresPool().query<Sales>(`WITH live AS (
     SELECT o.id,COALESCE(o.provider_confirmed_at,o.paid_at) AS paid_at,o.payable_amount FROM payment_orders o
     JOIN cards c ON c.id=o.card_id WHERE NOT c.is_test AND o.currency='RUB' AND ${provenLiveRobokassaSql})
-    SELECT count(*) FILTER(WHERE ${since("paid_at")})::int AS orders,
-      COALESCE(sum(payable_amount) FILTER(WHERE ${since("paid_at")}),0)::float8 AS gross,
+    SELECT count(*) FILTER(WHERE ${filter("paid_at")})::int AS orders,
+      COALESCE(sum(payable_amount) FILTER(WHERE ${filter("paid_at")}),0)::float8 AS gross,
       (SELECT COALESCE(sum(r.amount),0)::float8 FROM payment_refunds r JOIN live p ON p.id=r.order_id
-       WHERE r.status='SUCCEEDED' AND ${since("r.completed_at")}) AS refunds FROM live`,[days]);
+       WHERE r.status='SUCCEEDED' AND ${filter("r.completed_at")}) AS refunds FROM live`,[range?null:days]);
   return rows[0];
 }

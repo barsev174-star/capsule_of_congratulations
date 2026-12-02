@@ -1,3 +1,4 @@
+import {calendarRange} from "@/lib/admin/report-range";
 import Link from "next/link";
 import { requireAdminRole } from "@/lib/admin/session";
 import { getCollectiveCashPeriod, getGiftCommerceAnalytics } from "@/lib/admin/gift-commerce-analytics";
@@ -20,31 +21,44 @@ import { AdminAnalyticsTabs } from "../../components/admin-analytics-tabs";
 import { AdminCopyValue } from "../../components/admin-copy-value";
 import styles from "../../admin.module.css";
 const labels: Record<string,string> = { "critical.ai":"ИИ", "critical.database":"База данных", "critical.email":"Email", "critical.media":"Фото", "critical.publication":"Публикация", "client.unhandled_error":"Браузер" };
-export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ days?: string; tab?: string; product?: string; source?: string }> }) {
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ period?:string;from?:string;to?:string;days?: string; tab?: string; product?: string; source?: string }> }) {
   await requireAdminRole("admin");
   const params=await searchParams, days=parsePeriod(params.days);
   const tab=["funnel","sources","reminders","ai","technical"].includes(params.tab ?? "") ? params.tab! : "funnel";
+  const range=calendarRange(params.period,params.from,params.to);
   const productOptions = [["all","Все продукты"],["collective","Коллективные открытки"],["personal","Личные подарки"],
     ...listPersonalGiftTemplates().map(g=>[g.type,g.marketing.name])];
   const product = productOptions.some(([id])=>id===params.product) ? params.product! : "all";
+  const direction=product==="collective" || product==="all"?product:"personal";
   const source = /^[a-z0-9][a-z0-9_.-]{0,63}$/i.test(params.source ?? "") ? params.source : undefined;
   const commerceTab = tab==="funnel" || tab==="sources";
   const collective = product==="all" || product==="collective";
   const [acquisition, journey, attribution, gifts, collectiveCash] = await Promise.all([
-    collective && commerceTab ? getAcquisitionAnalytics(days) : null,
-    collective && tab === "funnel" ? getCardJourney(days) : null,
-    collective && tab === "sources" ? getCardAttribution(days) : null,
-    commerceTab && product!=="collective" ? getGiftCommerceAnalytics(days,product==="all" || product==="personal" ? null : product,source) : null,
-    product==="all" && tab==="funnel" ? getCollectiveCashPeriod(days) : null
+    collective && commerceTab ? getAcquisitionAnalytics(days,range) : null,
+    collective && tab === "funnel" ? getCardJourney(days,range) : null,
+    collective && tab === "sources" ? getCardAttribution(days,range) : null,
+    commerceTab && product!=="collective" ? getGiftCommerceAnalytics(days,product==="all" || product==="personal" ? null : product,source,range) : null,
+    product==="all" && tab==="funnel" ? getCollectiveCashPeriod(days,range) : null
   ]);
   const summary=tab==="ai" || tab==="technical" ? await getTelemetrySummary(days) : null;
   const reminders=tab==="reminders" ? await getAdminReminderAnalytics(days) : null;
   return <>
     <AdminPageHeader title="Аналитика" description="Бизнес-показатели и работа сервиса по темам."><AdminPeriodSwitch pathname="/admin/analytics" days={days} params={{tab,product,...(source ? {source} : {})}} /></AdminPageHeader>
+    {commerceTab && <form method="get" className={styles.filters}>
+      <input type="hidden" name="product" value={product}/><input type="hidden" name="tab" value={tab}/>
+      <button name="period" value="today">Сегодня</button><button name="period" value="yesterday">Вчера</button>
+      <label>С <input type="date" name="from" defaultValue={range?.from}/></label>
+      <label>По <input type="date" name="to" defaultValue={range?.to}/></label><button name="period" value="custom">Применить даты</button>
+      {range && <strong>{range.from} — {range.to} · Екатеринбург</strong>}
+    </form>}
     <AdminAnalyticsTabs tab={tab} days={days} product={product} source={source} />
     {commerceTab && <nav aria-label="Продукт" className={styles.periodSwitch}>
-      {productOptions.map(([id,label])=><Link aria-current={product===id?"page":undefined} className={product===id?styles.periodActive:undefined} key={id}
+      {productOptions.slice(0,3).map(([id,label])=><Link aria-current={direction===id?"page":undefined} className={direction===id?styles.periodActive:undefined} key={id}
         href={"/admin/analytics?"+new URLSearchParams({product:id,tab,days:String(days ?? "all")})}>{label}</Link>)}
+    </nav>}
+    {commerceTab && !collective && <nav aria-label="Личный подарок" className={styles.periodSwitch}>
+      {productOptions.slice(2).map(([id,label])=><Link aria-current={product===id?"page":undefined} className={product===id?styles.periodActive:undefined} key={id}
+        href={"/admin/analytics?"+new URLSearchParams({product:id,tab,days:String(days ?? "all")})}>{id==="personal"?"Все личные подарки":label}</Link>)}
     </nav>}
     {product==="all" && tab==="funnel" && gifts && acquisition && collectiveCash && !source && <AdminDetailPanel title="Slovesto за выбранный период">
       <div className={styles.statsGrid}>
@@ -66,8 +80,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <GiftCommerceReport report={gifts} tab={tab} />
     </>}
     {tab === "sources" && acquisition && <AdvertisingExportForm key={days ?? "all"} days={days} />}
-    {tab === "sources" && <CardAttributionReport groups={attribution} />}
-    {(tab==="funnel" || tab==="sources") && <AcquisitionReport report={acquisition} days={days} mode={tab}
+    {collective && tab === "sources" && <CardAttributionReport groups={attribution} />}
+    {collective && commerceTab && <AcquisitionReport report={acquisition} days={days} mode={tab}
       journey={tab === "funnel" ? <CardJourneyReport counts={journey} days={days} /> : undefined} />}
     {tab==="reminders" && <AdminDetailPanel title="Статистика напоминаний">{reminders ? <>
       <div className={`${styles.statsGrid} ${styles.compactKpis}`}><AdminStatCard label="Заявки за период" value={reminders.requests} /><AdminStatCard label="Предусмотрена отправка" value={reminders.scheduled} /><AdminStatCard label="Передано почтовому сервису" value={reminders.sent} tone="success" /><AdminStatCard label="Ожидают отправки" value={reminders.pending} tone="warning" /><AdminStatCard label="Ошибки" value={reminders.failed} tone="error" /></div>

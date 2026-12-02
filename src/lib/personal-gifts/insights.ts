@@ -4,6 +4,7 @@ export const giftDevice = (agent: string) => /iPad|Tablet|Android(?!.*Mobile)/i.
   : /Mobile|iPhone|Android/i.test(agent) ? "mobile" : "desktop";
 
 const milestones = {
+  scene:"scene_at",read:"read_at",finaleEnd:"finale_end_at",
   preview: "previewed_at", opened: "opened_at", completed: "completed_at",
   download: "qr_downloaded_at", share: "shared_at"
 } as const;

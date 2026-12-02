@@ -1,7 +1,8 @@
+import { configuredBySlug } from "@/lib/personal-gifts/product-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatPersonalGiftPrice, getPersonalGiftActions, getPersonalGiftProduct, personalGiftCommercialHandoffEnabled, personalGiftMarketingMediaEnabled, personalGiftPaths, personalGiftPublicEnabled, personalGiftRetention } from "@/lib/personal-gifts/registry";
+import { formatPersonalGiftPrice, getPersonalGiftActions, personalGiftCommercialHandoffEnabled, personalGiftMarketingMediaEnabled, personalGiftPaths, personalGiftPublicEnabled, personalGiftRetention } from "@/lib/personal-gifts/registry";
 import { FaqSection } from "../../_home/faq-section";
 import { PricingSection } from "../../_home/pricing-section";
 import { createGiftLabel, GiftProductActions, GiftProductImage, GiftSite } from "../gift-site";
@@ -13,7 +14,7 @@ import styles from "../gift-site.module.css";
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const product = getPersonalGiftProduct((await params).slug);
+  const product = await configuredBySlug((await params).slug);
   if (!product) notFound();
   const { title, description, image, video } = product.marketing;
   const url = personalGiftPaths.product(product.slug);
@@ -33,14 +34,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function PersonalGiftProduct({ params }: Props) {
-  const product = getPersonalGiftProduct((await params).slug);
+  const product = await configuredBySlug((await params).slug);
   if (!product) notFound();
   const { marketing } = product;
   const { salesOpen, create, demo } = getPersonalGiftActions(product);
   const media = personalGiftMarketingMediaEnabled(product);
   const launchStatus = create ? "Создание и предпросмотр уже доступны." : demo ? "Пока можно открыть демоподарок." : "Редактор готовится к открытию.";
   const price = formatPersonalGiftPrice(product);
-  const retention = `${personalGiftRetention.paidMonthsSincePayment} месяцев с момента оплаты`;
+  const retention = `${product.settings?.months ?? personalGiftRetention.paidMonthsSincePayment} месяцев с момента оплаты`;
   const questions = [
     ...marketing.questions.slice(0, 1),
     {

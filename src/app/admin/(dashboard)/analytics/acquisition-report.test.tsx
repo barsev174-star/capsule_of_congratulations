@@ -67,7 +67,7 @@ describe("acquisition report UI", () => {
     pageMocks.acquisition.mockResolvedValue(report);
     pageMocks.summary.mockResolvedValue(emptySummary);
     render(await AnalyticsPage({ searchParams: Promise.resolve({ days: "30" }) }));
-    expect(pageMocks.acquisition).toHaveBeenCalledWith(30);
+    expect(pageMocks.acquisition).toHaveBeenCalledWith(30,undefined);
     expect(pageMocks.summary).not.toHaveBeenCalled();
     expect(screen.getByRole("link", { name: "30 дней" })).toHaveAttribute("aria-current", "page");
   });

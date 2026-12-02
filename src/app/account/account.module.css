@@ -47,3 +47,9 @@
 .dashboardShell .card, .dashboardShell .emptyCard { background:#fff; box-shadow:0 0 0 1px #e2e5e9, 0 10px 24px rgba(0,0,0,.06); overflow-wrap:anywhere; }
 .dashboardShell .cardGrid { grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); }
 .dashboardShell .card > img { display:block; width:100%; height:130px; margin-top:12px; object-fit:cover; border-radius:12px; }
+.dashboardShell .card { display:flex; flex-direction:column; }
+.dashboardShell .cardActions { margin-top:auto; padding-top:16px; }
+.dashboardShell .card > img { object-fit:contain; }
+.dashboardShell .cardTop span { color:#5f6368; }
+.dashboardShell .cardTop span[data-ready="true"] { color:#18733d; }
+@media(max-width:640px){.accountFilters {gap:4px}.accountFilters a {padding-inline:8px;font-size:.82rem}}

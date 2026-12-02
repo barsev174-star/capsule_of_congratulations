@@ -112,6 +112,11 @@ it.skipIf(!stage)("publishes atomically after confirmation, emails scoped links,
   expect(await publishPersonalGift(gift.manage, buyer)).toBeNull();
   expect((await confirmPersonalGiftPayment(payment)).newlyPaid).toBe(false);
   expect(await findPersonalGiftRecipient(token)).toBeNull();
+  const {administerGift}=await import("./access");
+  expect(await administerGift(gift.id,"restore",buyer,"После полного возврата","")).toBe(false);
+  expect(await administerGift(gift.id,"grant",buyer,"Отдельная компенсация","compensation")).toBe(true);
+  expect(await findPersonalGiftRecipient(token)).not.toBeNull();
+  expect((await getPostgresPool().query("SELECT status FROM payment_orders WHERE id=$1",[confirmed.orderId])).rows[0].status).toBe("REFUNDED");
 });
 
 it.skipIf(!stage)("closes expired, revoked and development-only publications", async () => {
@@ -132,4 +137,57 @@ it.skipIf(!stage)("closes expired, revoked and development-only publications", a
   expect(await findPersonalGiftRecipient(token)).toBeNull();
   expect(await getPersonalGiftHandoff(gift.id, buyer)).toBeNull();
   expect(await publishPersonalGift(gift.manage, buyer)).toBeNull();
+});
+
+it.skipIf(!stage)("grants and rotates a free handoff while preserving a later confirmed invoice", async()=>{
+  const {administerGift}=await import("./access");
+  const {gift,payment}=await checkout();
+  const operate=(action:Parameters<typeof administerGift>[1])=>administerGift(gift.id,action,buyer,"Контрольная проверка","invitation");
+  expect(await operate("grant")).toBe(true);
+  expect(await operate("grant")).toBe(false);
+  expect(await getPersonalGiftHandoff(gift.id,buyer)).toBeNull();
+  const db=getPostgresPool();
+  const state=async()=> (await db.query("SELECT payment_status,publication_status,expires_at,access_revoked_at FROM personal_gifts WHERE id=$1",[gift.id])).rows[0];
+  expect(await state()).toMatchObject({payment_status:"UNPAID",publication_status:"DRAFT"});
+  expect(await sendPersonalGiftEmail(gift.id,"paid")).toBe("unavailable");
+  const token=(await publishPersonalGift(gift.manage,buyer))!;
+  expect((await findPersonalGiftRecipient(token))?.kind).toBe("FREE");
+  expect(await operate("revoke")).toBe(true);
+  expect(await findPersonalGiftRecipient(token)).toBeNull();
+  expect(await operate("restore")).toBe(true);
+  expect(await findPersonalGiftRecipient(token)).not.toBeNull();
+  const expiry=(await state()).expires_at;
+  expect(await operate("extend")).toBe(true);
+  expect((await state()).expires_at.getTime()).toBeGreaterThan(expiry.getTime());
+  expect(await operate("rotate")).toBe(true);
+  expect(await findPersonalGiftRecipient(token)).toBeNull();
+  expect((await getPersonalGiftHandoff(gift.id,buyer))?.path).not.toEqual("/p/"+token);
+  expect((await confirmPersonalGiftPayment(payment)).newlyPaid).toBe(true);
+  expect((await confirmPersonalGiftPayment(payment)).newlyPaid).toBe(false);
+  expect(await operate("revoke")).toBe(true);
+  expect((await state()).payment_status).toBe("PAID");
+  expect((await db.query("SELECT status FROM payment_orders WHERE personal_gift_reference=$1",[gift.id])).rows).toEqual([{status:"PAID"}]);
+});
+
+it.skipIf(!stage)("honours product restrictions without changing issued links or existing invoices",async()=>{
+  const {configuredBySlug}=await import("./product-settings");
+  const {getPersonalGiftActions}=await import("./registry");
+  const {administerGift}=await import("./access");
+  const {gift,payment}=await checkout();
+  await administerGift(gift.id,"grant",buyer,"Тест условий продукта","invitation");
+  const token=(await publishPersonalGift(gift.manage,buyer))!;
+  const db=getPostgresPool();
+  const prior=(await db.query("SELECT * FROM gift_product_settings WHERE product_type=$1",[product.type])).rows[0];
+  try {
+    await db.query("INSERT INTO gift_product_settings VALUES($1,false,false,false,false,31900,6) ON CONFLICT(product_type) DO UPDATE SET catalog=false,demo=false,creation=false,checkout=false,price_kopecks=31900,retention_months=6",[product.type]);
+    const configured=(await configuredBySlug(product.slug))!;
+    expect(getPersonalGiftActions(configured)).toEqual({demo:null,create:null,salesOpen:false});
+    expect(await findPersonalGiftRecipient(token)).not.toBeNull();
+    expect((await db.query("SELECT payable_amount FROM payment_orders WHERE personal_gift_reference=$1",[gift.id])).rows[0].payable_amount).toBe(24900);
+    expect((await confirmPersonalGiftPayment(payment)).newlyPaid).toBe(true);
+    expect(await findPersonalGiftRecipient(token)).not.toBeNull();
+  } finally{
+    if(prior) await db.query("UPDATE gift_product_settings SET catalog=$2,demo=$3,creation=$4,checkout=$5,price_kopecks=$6,retention_months=$7 WHERE product_type=$1",[product.type,prior.catalog,prior.demo,prior.creation,prior.checkout,prior.price_kopecks,prior.retention_months]);
+    else await db.query("DELETE FROM gift_product_settings WHERE product_type=$1",[product.type]);
+  }
 });

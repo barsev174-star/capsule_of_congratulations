@@ -34,10 +34,10 @@ export const revokePaymentOrder = async (input: { orderId: string; adminEmail: s
     if (order.status !== "PAID" && order.status !== "PARTIALLY_REFUNDED") {
       throw new CardLifecycleConflictError("Отозвать можно только оплаченный заказ.");
     }
-    await client.query(`UPDATE payment_orders SET status = 'REVOKED', revoked_at = now(), revoked_reason_code = $2,
+    await client.query(`UPDATE payment_orders SET status = CASE WHEN personal_gift_reference IS NULL THEN 'REVOKED' ELSE status END, revoked_at = now(), revoked_reason_code = $2,
        revoked_comment = $3, revoked_by_admin_id = $4, updated_at = now() WHERE id = $1`, [input.orderId, input.reason, input.comment, adminId]);
     if (order.personal_gift_reference) {
-      await client.query(`UPDATE personal_gifts SET payment_status='REVOKED',active_paid_order_id=NULL,updated_at=now()
+      await client.query(`UPDATE personal_gifts SET access_revoked_at=now()
         WHERE id=$1 AND active_paid_order_id=$2`, [order.personal_gift_reference, input.orderId]);
       await client.query(`INSERT INTO payment_events (id,order_id,provider,event_type,payload,processed_at)
         VALUES ($1,$2,'admin','personal_gift_revoked',$3::jsonb,now())`,

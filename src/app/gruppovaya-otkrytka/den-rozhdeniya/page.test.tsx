@@ -6,10 +6,10 @@ import { birthdayExampleCardModel } from "@/lib/birthday-example";
 import sitemap from "@/app/sitemap";
 
 describe("birthday landing", () => {
-  it("publishes a dedicated canonical and sitemap entry", () => {
+  it("publishes a dedicated canonical and sitemap entry", async () => {
     expect(metadata.alternates?.canonical).toBe("/gruppovaya-otkrytka/den-rozhdeniya");
     expect(metadata.title).toEqual({ absolute: "Групповая онлайн-открытка на день рождения — Slovesto" });
-    expect(sitemap().some((entry) => entry.url === "https://slovesto.ru/gruppovaya-otkrytka/den-rozhdeniya")).toBe(true);
+    expect((await sitemap()).some((entry) => entry.url === "https://slovesto.ru/gruppovaya-otkrytka/den-rozhdeniya")).toBe(true);
   });
 
   it("renders indexable content and FAQ schema matching the visible answers", () => {

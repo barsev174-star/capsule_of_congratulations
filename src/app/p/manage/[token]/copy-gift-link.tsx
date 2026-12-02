@@ -26,7 +26,7 @@ export function CopyGiftLink({ url, trackShare }: { url: string; trackShare: () 
       setMessage("Выделите и скопируйте текст.");
     }
   }
-  return <><input aria-label="Персональная ссылка получателя" readOnly value={url} onFocus={e => e.target.select()} />
+  return <>
     <button className="slv-button slv-button--secondary" type="button" onClick={() => share(false)}>Скопировать ссылку</button>
     <button className="slv-button slv-button--primary" type="button" onClick={() => share(true)}>Поделиться подарком</button>
     <span role="status">{message}</span>
@@ -36,7 +36,7 @@ export function CopyGiftLink({ url, trackShare }: { url: string; trackShare: () 
 export function GiftCardDownload({ path }: { path: string }) {
   const [named, setNamed] = useState(false);
   const card = path + "?name=" + Number(named);
-  return <section><h2>Вручите подарок лично</h2>
+  return <section data-qr-card><h2>Вручите подарок лично</h2>
     <p>Распечатайте карточку для личного вручения. Если отправляете её в мессенджере, приложите ссылку на подарок.</p>
     {/* The PNG is private and already generated at its print resolution. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}

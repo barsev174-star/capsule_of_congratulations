@@ -1,3 +1,4 @@
+import {consumePublicRateLimit} from "@/lib/security/public-rate-limit";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { hasConfiguredEmailTransport, sendTransactionalEmail } from "@/lib/email/transport";
 import { personalGiftPaths } from "./registry";
@@ -23,6 +24,12 @@ export async function sendPersonalGiftEmail(giftId: string, kind: Delivery, opti
   if (!gift || (options.email && gift.buyer_email !== options.email) || (kind === "paid" && gift.payment_status !== "PAID")) return "unavailable";
   const handoff = (kind === "recipient" || kind === "ready") && await getPersonalGiftHandoff(giftId, gift.buyer_email);
   if (kind === "recipient" && (!handoff || !options.recipient)) return "unavailable";
+  if(kind==="recipient") {
+    const address=options.recipient!.trim();
+    if(address.length>254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(address)) return "unavailable";
+    if(!consumePublicRateLimit({scope:"gift-email-owner",clientKey:gift.buyer_email,limit:10,windowMs:86400000}).allowed) return "limited";
+    if(!consumePublicRateLimit({scope:"gift-email-recipient",clientKey:address.toLowerCase(),limit:5,windowMs:86400000}).allowed) return "limited";
+  }
   if (kind === "ready" && !handoff) return "unavailable";
   const claim = await pool.query(`INSERT INTO personal_gift_email_deliveries(gift_id,kind) VALUES($1,$2)
     ON CONFLICT(gift_id,kind) DO UPDATE SET last_attempt_at=now()

@@ -1,3 +1,4 @@
+import { configuredCatalog } from "@/lib/personal-gifts/product-settings";
 import {
   HomeHeader,
   HeroSection,
@@ -16,7 +17,7 @@ import type { Metadata } from "next";
 import styles from "./page.module.css";
 import { HomePageTracker } from "./_home/home-page-tracker";
 import { SeasonalGifts } from "./_home/seasonal-gifts";
-import { listPersonalGiftProducts } from "@/lib/personal-gifts/registry";
+
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const gifts = listPersonalGiftProducts();
+  const gifts = (await configuredCatalog());
   return (
     <div className={styles.page}>
       <HomePageTracker />

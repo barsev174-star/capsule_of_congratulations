@@ -22,19 +22,24 @@ const requested = new URLSearchParams(location.search);
 const inEditor = requested.get('mode') === 'editor' && window.parent !== window;
 const access = new URLSearchParams(location.hash.slice(1));
 const ownerPreview = access.has('owner');
-const recipientToken = access.get(ownerPreview ? 'owner' : 'recipient');
-const handoff = recipientToken ? await receiveGift(recipientToken, ownerPreview).catch(error => {
+const inspecting = access.has('inspection');
+const recipientToken = access.get(inspecting ? 'inspection' : ownerPreview ? 'owner' : 'recipient');
+const handoff = recipientToken ? await receiveGift(recipientToken, ownerPreview, inspecting).catch(error => {
   ui.stage.dataset.giftState = 'error';
   ui.giftLoading.querySelector('[role="status"]').textContent = error.message;
   throw error;
 }) : null;
 const reportGift = event => {
-  if (!handoff || (ownerPreview && event !== 'preview')) return Promise.resolve(false);
+  if (inspecting || !handoff || (ownerPreview && event !== 'preview')) return Promise.resolve(false);
   const endpoint = location.pathname.replace(/\/runtime\/.*$/, '/insights');
   return fetch(endpoint+'?event='+event,{method:'POST',headers:{Authorization:'Bearer '+recipientToken},
     keepalive:true,referrerPolicy:'strict-origin'}).then(response => response.ok,()=>false);
 };
 let opening;
+const optionalMilestone = event => {
+  if(handoff && !inspecting && !ownerPreview && document.cookie.split('; ').some(c=>c.startsWith('slv_advertising_touch='))) void reportGift(event);
+};
+document.addEventListener('gift-runtime:first-frame',()=>optionalMilestone('scene'),{once:true});
 if (ownerPreview && document.cookie.split('; ').some(cookie=>cookie.startsWith('slv_advertising_touch='))) document.addEventListener('gift-runtime:first-frame',()=>reportGift('preview'),{once:true});
 const query = new URLSearchParams({ shot: 'wide', theme: handoff?.theme ?? (requested.get('theme') === 'dawn' ? 'dawn' : 'evening') });
 const singleTree = query.get('view') === 'tree';
@@ -542,9 +547,9 @@ function freezeCamera() {
 const resumeCamera = () => motion.release(performance.now());
 let editorPhoto, editorPhotoVersion = 0;
 const gift = giftConfig ? wireGift({config:giftConfig, ui, ornaments, recipient, draft:inEditor,
-  progressStorage:inEditor || ownerPreview ? undefined : browserGiftProgress(handoff ? 'recipient' : 'demo'), reduced:()=>reduceMotion,
+  progressStorage:inEditor || ownerPreview || inspecting ? undefined : browserGiftProgress(handoff ? 'recipient' : 'demo'), reduced:()=>reduceMotion,
   onOpen:()=>{ if (handoff && !ownerPreview) opening ??= reportGift('opened'); },
-  onCompleted:async()=>{ if (handoff && !ownerPreview && (await opening || await reportGift('opened'))) await reportGift('completed'); },
+  onCompleted:async()=>{ optionalMilestone("read"); if (handoff && !ownerPreview && (await opening || await reportGift('opened'))) await reportGift('completed'); },
   startFinale, mayInteract:()=>warmed && (transformation.mode !== 'playing' ||
     transformation.elapsed >= (transformation.kind==='shake' ? 2.6 : 6.75)),
   freezeCamera,
@@ -990,6 +995,7 @@ renderer.setAnimationLoop((now) => {
   const previous=transformation;
   const quiet = finaleQuiet();
   transformation=finale.step(Math.min(span/1000,.66),quiet);
+  if(previous.mode==='playing' && transformation.mode==='complete' && transformation.kind==='full') optionalMilestone('finaleEnd');
   const oldRead = readLight;
   readLight = reduceMotion || Math.abs(readLight-readTarget)<.004 ? readTarget :
     THREE.MathUtils.damp(readLight,readTarget,4.1,span/1000);

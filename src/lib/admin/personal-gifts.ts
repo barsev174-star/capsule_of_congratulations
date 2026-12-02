@@ -5,6 +5,7 @@ import type { AdminPeriod } from "./format";
 type Shape = { notes: number; main: boolean; photo: boolean; title: boolean; theme: string };
 type GiftSummary = {
   id: string; product_type: string; template_version: string; buyer_email: string | null;
+  free_granted_at: Date | null; access_revoked_at: Date | null; pending: boolean;
   readiness: string; payment_status: string; publication_status: string; is_test: boolean; amount: number | null;
   expired: boolean; created_at: Date; updated_at: Date; expires_at: Date; opened_at: Date | null;
 };
@@ -13,12 +14,13 @@ type Details = GiftSummary & {
   ready_at: Date | null; basics_at: Date | null; content: Shape | null; has_photo: boolean;
 };
 const fields = `g.id,g.product_type,g.template_version,g.buyer_email,g.readiness,g.payment_status,g.publication_status,g.is_test,
+  g.free_granted_at,g.access_revoked_at,EXISTS(SELECT 1 FROM payment_orders o WHERE o.personal_gift_reference=g.id AND o.status='CREATED') AS pending,
   g.created_at,g.updated_at,g.expires_at,g.expires_at<=now() AS expired,f.opened_at,
   (SELECT po.payable_amount FROM payment_orders po WHERE po.personal_gift_reference=g.id AND po.provider_confirmed_at IS NOT NULL
     ORDER BY po.provider_confirmed_at DESC LIMIT 1) AS amount`;
 
 export async function listAdminPersonalGifts(input: { search?: string; days: AdminPeriod; product?: string; readiness?: string;
-  payment?: string; publication?: string; refund?: string; expiry?: string; offset: number }) {
+  mode?: string; access?: string; payment?: string; publication?: string; refund?: string; expiry?: string; offset: number }) {
   if (!isPostgresConfigured()) return [];
   const search = input.search?.trim().slice(0, 120);
   return (await getPostgresPool().query<GiftSummary>(`
@@ -34,9 +36,12 @@ export async function listAdminPersonalGifts(input: { search?: string; days: Adm
       AND ($7::boolean IS NULL OR (g.expires_at<=now())=$7)
       AND ($8::text IS NULL OR EXISTS (SELECT 1 FROM payment_orders po JOIN payment_refunds r ON r.order_id=po.id
         WHERE po.personal_gift_reference=g.id AND r.status=$8))
+    AND ($10::boolean IS NULL OR g.is_test=$10)
+      AND ($11::text IS NULL OR CASE WHEN g.access_revoked_at IS NOT NULL THEN 'revoked' WHEN g.free_granted_at IS NOT NULL THEN 'free'
+        WHEN g.payment_status='PAID' THEN 'paid' ELSE 'none' END=$11)
     ORDER BY g.created_at DESC,g.id LIMIT 21 OFFSET $9`,
   [search ? "%" + search + "%" : null,input.days,input.product || null,input.readiness || null,
-    input.payment || null,input.publication || null,input.expiry ? input.expiry === "expired" : null,input.refund || null,input.offset])).rows;
+    input.payment || null,input.publication || null,input.expiry ? input.expiry === "expired" : null,input.refund || null,input.offset,input.mode==="test"?true:input.mode==="real" || (!input.mode && process.env.NODE_ENV==="production")?false:null,input.access || null])).rows;
 }
 
 export async function getAdminPersonalGift(id: string) {

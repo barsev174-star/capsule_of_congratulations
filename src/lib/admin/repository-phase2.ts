@@ -78,6 +78,7 @@ const mapPaymentOrder = (row: PaymentOrderRow): PaymentOrder => ({
 });
 
 export type ListPaymentOrdersOptions = {
+  mode?: string;
   days?: number | null;
   problem?: "refund";
   status?: PaymentOrderStatus | null;
@@ -88,12 +89,14 @@ export type ListPaymentOrdersOptions = {
 
 export const listPaymentOrders = async (
   options: ListPaymentOrdersOptions = {}
-): Promise<(PaymentOrder & { recipientName: string; organizerEmail: string })[]> => {
+): Promise<(PaymentOrder & { recipientName: string; organizerEmail: string; mode?:string })[]> => {
   const { status, search, limit = 50, offset = 0, days, problem } = options;
 
   if (isPostgresConfigured()) {
     const conditions: string[] = [];
     const params: (string | PaymentOrderStatus | number)[] = [];
+    const modeSql="COALESCE(po.confirmed_payment_mode,(SELECT a.checkout_mode FROM payment_attempts a WHERE a.order_id=po.id ORDER BY a.created_at DESC LIMIT 1))";
+    if(options.mode==="live" || options.mode==="test") {params.push(options.mode);conditions.push(modeSql+"=$"+params.length);}
     if (days) { params.push(days); conditions.push(`po.created_at >= now() - ($${params.length} * interval '1 day')`); }
     if (problem === "refund") conditions.push("EXISTS (SELECT 1 FROM payment_refunds r WHERE r.order_id = po.id AND r.status = 'CANCELED')");
 
@@ -121,6 +124,7 @@ export const listPaymentOrders = async (
         po.id,
         po.card_id,
         po.personal_gift_reference,
+        ${modeSql} AS mode,
         po.payable_amount,
         po.currency,
         po.status,
@@ -139,13 +143,13 @@ export const listPaymentOrders = async (
     `;
     params.push(limit, offset);
 
-    const result = await getPostgresPool().query<PaymentOrderRow & { recipientName: string; organizerEmail: string }>(
+    const result = await getPostgresPool().query<PaymentOrderRow & { recipientName: string; organizerEmail: string; mode?:string }>(
       query,
       params
     );
 
     return result.rows.map((row) => ({
-      ...mapPaymentOrder(row),
+      ...mapPaymentOrder(row),mode:row.mode,
       recipientName: row.recipientName,
       organizerEmail: row.organizerEmail
     }));

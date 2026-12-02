@@ -1,3 +1,4 @@
+import { configuredProduct } from "./product-settings";
 import { randomUUID } from "node:crypto";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
@@ -19,7 +20,8 @@ export async function createPersonalGiftCheckout(input: {
   offerAccepted: boolean;
   privacyAccepted: boolean;
 }) {
-  const { giftId, email, product } = input;
+  const { giftId, email } = input;
+  const product = (await configuredProduct(input.product))!;
   if (!personalGiftCheckoutEnabled(product) || !input.offerAccepted || !input.privacyAccepted) {
     throw new PersonalGiftPaymentError("Подтвердите условия оплаты и обработки данных.");
   }
@@ -32,7 +34,7 @@ export async function createPersonalGiftCheckout(input: {
   return withPersonalGiftTransaction(async (client) => {
     const { rows: [gift] } = await client.query<{ draft: unknown }>(
       `SELECT draft FROM personal_gifts WHERE id=$1 AND buyer_email=$2 AND product_type=$3
-         AND template_version=$4 AND expires_at>now() AND payment_status='UNPAID' FOR UPDATE`,
+         AND template_version=$4 AND expires_at>now() AND payment_status='UNPAID' AND free_granted_at IS NULL AND access_revoked_at IS NULL FOR UPDATE`,
       [giftId, email, product.type, product.templateVersion]
     );
     if (!gift || !product.isReady(gift.draft)) {
@@ -119,7 +121,9 @@ export async function confirmPersonalGiftPayment(input: {
       confirmed_payment_mode=$2,updated_at=now() WHERE id=$1`, [orderId, input.mode]);
     if (gift) {
       await client.query(`UPDATE personal_gifts SET payment_status='PAID',active_paid_order_id=$2,
-        paid_at=now(),expires_at=now()+interval '12 months',is_test=is_test OR $3='test',updated_at=now() WHERE id=$1`, [giftId, orderId, input.mode]);
+        paid_at=now(),free_granted_at=NULL,expires_at=greatest(expires_at,now()+make_interval(months=>retention_months)),is_test=is_test OR $3='test',updated_at=now() WHERE id=$1`, [giftId, orderId, input.mode]);
+      await client.query(`UPDATE personal_gift_publications p SET expires_at=g.expires_at FROM personal_gifts g
+        WHERE g.id=$1 AND p.gift_id=g.id AND p.kind<>'TEST'`,[giftId]);
     }
     await client.query(`INSERT INTO payment_events (id,order_id,attempt_id,provider,provider_event_id,event_type,payload,processed_at)
       VALUES ($1,$2,$3,'robokassa',$4,'personal_gift_payment_succeeded',$5::jsonb,now())`,

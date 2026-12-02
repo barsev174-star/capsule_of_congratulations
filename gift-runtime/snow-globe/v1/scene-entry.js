@@ -11,7 +11,7 @@ if (editorPreview) {
     }
   });
   window.parent.postMessage({ type: "globe-editor:loading-mount" }, location.origin);
-} else {
+} else if (!location.hash) {
   loading.setAddress(testGift("7").address);
 }
 document.addEventListener("gift-runtime:first-frame", () => {

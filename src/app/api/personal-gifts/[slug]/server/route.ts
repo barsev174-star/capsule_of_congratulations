@@ -1,8 +1,9 @@
+import { configuredBySlug } from "@/lib/personal-gifts/product-settings";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { ADVERTISING_COOKIE, buildAdvertisingSnapshot } from "@/lib/advertising/attribution";
 import { getOrganizerSession } from "@/lib/organizer/session";
-import { getPersonalGiftProduct, personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
+import { personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
 import { giftDevice } from "@/lib/personal-gifts/insights";
 import { maxPhotoBytes, parseGiftCrop, prepareGiftPhoto } from "@/lib/personal-gifts/photo";
 import { consumePublicRateLimit, getPublicClientKey, rateLimitHeaders } from "@/lib/security/public-rate-limit";
@@ -59,7 +60,7 @@ async function boundedBody(request: Request, limit: number) {
 }
 
 export async function GET(request: Request, { params }: Context) {
-  const product = getPersonalGiftProduct((await params).slug);
+  const product = await configuredBySlug((await params).slug);
   if (!product || !personalGiftServerEnabled()) return missing();
   const query = new URL(request.url).searchParams;
   const token = bearer(request);
@@ -75,11 +76,11 @@ export async function GET(request: Request, { params }: Context) {
   if (!gift || gift.product_type !== product.type || gift.template_version !== product.templateVersion) return missing();
   if (query.has("photo")) return sendPhoto(gift.photo_id);
   if (query.get("role") === "owner") {
-    const snapshot = giftSnapshot(gift);
-    if (!snapshot.ready || !["PAID", "UNPAID"].includes(gift.payment_status)) return missing();
+    const snapshot = giftSnapshot(gift,true,product);
+    if (!snapshot.ready || snapshot.revoked || (!snapshot.freeAccess && !["PAID", "UNPAID"].includes(gift.payment_status))) return missing();
     return reply({ id: gift.id, draft: gift.draft, photo: snapshot.photo });
   }
-  return reply(giftSnapshot(gift));
+  return reply(giftSnapshot(gift,true,product));
 }
 
 async function sendPhoto(id: string | null) {
@@ -92,8 +93,8 @@ async function sendPhoto(id: string | null) {
 }
 
 export async function POST(request: Request, { params }: Context) {
-  const product = getPersonalGiftProduct((await params).slug);
-  if (!product || !personalGiftCreateEnabled(product) || !personalGiftServerEnabled() || !sameOrigin(request)) return missing();
+  const product = await configuredBySlug((await params).slug);
+  if (!product || product.settings?.creation===false || !personalGiftCreateEnabled(product) || !personalGiftServerEnabled() || !sameOrigin(request)) return missing();
   const limited = mutationLimit(request, "personal-gift-create", 12, 3_600_000);
   if (limited) return limited;
   const body = await boundedBody(request, 2048);
@@ -112,14 +113,14 @@ export async function POST(request: Request, { params }: Context) {
 }
 
 export async function PUT(request: Request, { params }: Context) {
-  const product = getPersonalGiftProduct((await params).slug);
+  const product = await configuredBySlug((await params).slug);
   if (!product || !personalGiftCreateEnabled(product) || !personalGiftServerEnabled() || !sameOrigin(request)) return missing();
   const token = bearer(request);
   const [session, jar] = await Promise.all([getOrganizerSession(), cookies()]);
   const guest = jar.get(giftGuestCookie)?.value;
   const gift = await findPersonalGift(token, "edit", session?.email, guest);
   if (!gift || gift.product_type !== product.type) return missing();
-  if (gift.publication_status === "PUBLISHED" || !["UNPAID", "PAID"].includes(gift.payment_status)) {
+  if (gift.access_revoked_at || gift.publication_status === "PUBLISHED" || (!gift.free_granted_at && !["UNPAID", "PAID"].includes(gift.payment_status))) {
     return reply({ error: "Содержимое подарка зафиксировано." }, 409);
   }
   const multipart = request.headers.get("content-type")?.startsWith("multipart/form-data;");
@@ -142,7 +143,7 @@ export async function PUT(request: Request, { params }: Context) {
   } catch { return invalid(); }
   if (!payload || !Number.isSafeInteger(payload.revision) || payload.revision < 0
     || typeof payload.mutation !== "string" || !giftUuidPattern.test(payload.mutation) || !product.validateDraft(payload.draft)) return invalid();
-  if (gift.revision === payload.revision + 1 && gift.last_mutation_id === payload.mutation) return reply(giftSnapshot(gift, false));
+  if (gift.revision === payload.revision + 1 && gift.last_mutation_id === payload.mutation) return reply(giftSnapshot(gift, false,product));
   if (gift.revision !== payload.revision) return reply({ conflict: true, revision: gift.revision }, 409);
   const crop = parseGiftCrop(payload.photo?.crop);
   const photoId = payload.photo?.id;

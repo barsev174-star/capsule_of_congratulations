@@ -11,10 +11,11 @@ const attemptFields = `a.id,a.order_id AS "orderId",a.amount,a.currency,a.provid
   COALESCE(o.confirmed_payment_mode,a.checkout_mode) AS mode`;
 const attemptJoin = `FROM payment_attempts a JOIN payment_orders o ON o.id=a.order_id
   LEFT JOIN personal_gift_facts f ON f.gift_id=o.personal_gift_reference`;
-export async function listAdminPaymentAttempts(input: { status?: string; search?: string; days?: number | null; orderId?: string; product?: string; limit?: number; offset?: number } = {}): Promise<AdminPaymentAttempt[]> {
+export async function listAdminPaymentAttempts(input: { mode?:string; status?: string; search?: string; days?: number | null; orderId?: string; product?: string; limit?: number; offset?: number } = {}): Promise<AdminPaymentAttempt[]> {
   if (!isPostgresConfigured()) return [];
   const conditions: string[] = [], values: (string | number)[] = [];
   const add = (sql: string, value: string | number) => { values.push(value); conditions.push(sql.replaceAll("?", `$${values.length}`)); };
+  if(input.mode==="live" || input.mode==="test") add("COALESCE(o.confirmed_payment_mode,a.checkout_mode) = ?",input.mode);
   if (input.status) add("a.status = ?", input.status);
   if (input.search) add("(a.id::text ILIKE ? OR a.order_id::text ILIKE ? OR a.provider_payment_id ILIKE ? OR o.provider_order_id ILIKE ?)", `%${input.search}%`);
   if (input.days) add("a.created_at >= now() - (? * interval '1 day')", input.days);

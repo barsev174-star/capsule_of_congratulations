@@ -1,11 +1,12 @@
+import { configuredCatalog } from "@/lib/personal-gifts/product-settings";
 import type { MetadataRoute } from "next";
 import { NEW_YEAR_LANDING_PATH } from "@/lib/landing-attribution";
-import { listPersonalGiftProducts, personalGiftPaths, personalGiftPublicEnabled } from "@/lib/personal-gifts/registry";
+import { personalGiftPaths, personalGiftPublicEnabled } from "@/lib/personal-gifts/registry";
 
 export const dynamic = "force-dynamic";
 const siteUrl = "https://slovesto.ru";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: siteUrl, changeFrequency: "weekly", priority: 1 },
     { url: `${siteUrl}/gruppovaya-otkrytka/uchitelyu`, changeFrequency: "monthly", priority: 0.8 },
@@ -16,7 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${siteUrl}/example`, changeFrequency: "monthly", priority: 0.7 },
     ...(personalGiftPublicEnabled() ? [
       { url: siteUrl + personalGiftPaths.catalog },
-      ...listPersonalGiftProducts().map((gift) => ({ url: siteUrl + personalGiftPaths.product(gift.slug) }))
+      ...(await configuredCatalog()).map((gift) => ({ url: siteUrl + personalGiftPaths.product(gift.slug) }))
     ] : [])
   ];
 }
