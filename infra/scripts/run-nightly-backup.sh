@@ -71,6 +71,16 @@ tar -tzf "$staging/uploads.tar.gz" >/dev/null
   sha256sum postgres.sql.gz uploads.tar.gz link-secrets.env release.txt > SHA256SUMS
   sha256sum -c SHA256SUMS
 )
+# Docker start returns before Next.js has finished its startup and migrations.
+ready=false
+for attempt in {1..30}; do
+  if "${compose[@]}" exec -T web wget -T 2 -qO /dev/null http://127.0.0.1:3000/api/health; then
+    ready=true
+    break
+  fi
+  sleep 3
+done
+$ready || { echo "URGENT: web did not become ready after backup" >&2; exit 1; }
 if [[ "${RUN_HEALTHCHECK_AFTER_BACKUP:-0}" == 1 ]]; then
   bash "$ROOT_DIR/infra/scripts/check-production-health.sh"
 fi
