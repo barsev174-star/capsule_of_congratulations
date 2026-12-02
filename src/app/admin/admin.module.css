@@ -1116,3 +1116,19 @@
 @media (max-width: 768px) { .filterActions { order: 0; } }
 
 .responsiveTable th, .responsiveTable .badge {overflow-wrap:normal;word-break:normal;}
+
+.overviewGrid,.directionStats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.directionStats {grid-template-columns:repeat(2,minmax(0,1fr))}
+.directionMetrics {margin:0 0 12px}
+.directionMetrics > div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:5px 0}
+.directionMetrics dd {font-weight:700;margin:0}
+.noWrap {white-space:nowrap}
+.settingsGroup {margin:0 0 16px;padding:0;border:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.settingsGroup legend {font-weight:700;margin-bottom:8px}
+.settingsGroup input[type=checkbox] {accent-color:var(--a-accent);width:18px;height:18px;vertical-align:middle}
+@media(max-width:850px){.overviewGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.directionStats{grid-template-columns:1fr}}
+
+.giftFacts {gap:8px 14px;margin:0}
+.giftFacts dd {margin:2px 0 0;font-weight:600}
+.giftFacts dt {color:var(--a-muted);font-size:.875rem}

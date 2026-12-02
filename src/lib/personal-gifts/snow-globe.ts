@@ -1,3 +1,4 @@
+export { toys } from "../../../gift-runtime/snow-globe/v1/draft-letters.js";
 import { letterReadiness } from "../../../gift-runtime/snow-globe/v1/draft-letters.js";
 
 type Letter = { toy: number; title: string; body: string };

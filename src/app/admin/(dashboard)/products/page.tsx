@@ -7,6 +7,7 @@ import {withPersonalGiftTransaction} from "@/lib/personal-gifts/repository";
 import {configuredProduct} from "@/lib/personal-gifts/product-settings";
 import {AdminConfirmDialog} from "../../components/admin-confirm-dialog";
 import {AdminDetailPanel,AdminPageHeader} from "../../components/admin-ui";
+import styles from "../../admin.module.css";
 async function save(form:FormData) {
   "use server";
   const session=await requireAdminRole("admin");
@@ -27,10 +28,10 @@ export default async function Products() {
   await requireAdminRole("admin");
   const products=await Promise.all(listPersonalGiftTemplates().map(configuredProduct));
   return <><AdminPageHeader title="Продукты"/><AdminDetailPanel title="Коллективные открытки"><Link href="/admin/templates">Шаблоны коллективных открыток</Link></AdminDetailPanel>
-    {products.map(p=>p && <AdminDetailPanel key={p.type} title={p.marketing.name}><p>Личный подарок · {p.templateVersion} · {personalGiftCheckoutEnabled(p)?"Оплата доступна":"Продажи закрыты"}</p>
+    {products.map(p=>p && <AdminDetailPanel key={p.type} title={p.marketing.name}><p>Личный подарок · {p.templateVersion} · {personalGiftCheckoutEnabled(p)?"Оплата доступна":p.settings?.checkout===false?"Оплата продукта отключена":"Оплата продукта разрешена. Продажи закрыты общими настройками."}</p>
       <form action={save}><input type="hidden" name="type" value={p.type}/>
-        {([["catalog","В каталоге"],["demo","Демо"],["creation","Новые подарки"],["checkout","Разрешить оплату"]] as const).map(([k,label])=><p key={k}><label><input type="checkbox" name={k} defaultChecked={p.settings?.[k]??true}/> {label}</label></p>)}
-        <p><label>Цена, ₽ <input name="price" type="number" step=".01" min=".01" required defaultValue={p.priceKopecks/100}/></label></p>
-        <p><label>Хранение новых подарков, мес. <input name="months" type="number" min="1" max="120" required defaultValue={p.settings?.months??12}/></label></p>
+        <fieldset className={styles.settingsGroup}><legend>Доступность</legend>{([["catalog","В каталоге"],["demo","Демо"],["creation","Новые подарки"],["checkout","Разрешить оплату"]] as const).map(([k,label])=><label key={k}><input type="checkbox" name={k} defaultChecked={p.settings?.[k]??true}/> {label}</label>)}</fieldset>
+        <fieldset className={styles.settingsGroup}><legend>Коммерческие условия</legend><label className={styles.filterField}>Цена, ₽ <input className={styles.searchInput} name="price" type="number" step=".01" min=".01" required defaultValue={p.priceKopecks/100}/></label>
+        <label className={styles.filterField}>Хранение новых подарков, мес. <input className={styles.searchInput} name="months" type="number" min="1" max="120" required defaultValue={p.settings?.months??12}/></label></fieldset>
         <AdminConfirmDialog message="Сохранить параметры продукта?" danger={false}>Сохранить</AdminConfirmDialog></form></AdminDetailPanel>)}</>;
 }

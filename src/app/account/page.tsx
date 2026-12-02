@@ -115,7 +115,7 @@ async function PersonalCard({ gift }: { gift: Awaited<ReturnType<typeof listPers
     : canPay ? "Оплатить" : "Продолжить оформление";
   return <article className={styles.card}>
     <div className={styles.cardTop}><span data-ready={gift.ready && !accessClosed}>{state}</span><time dateTime={gift.updatedAt.toISOString()}>{gift.updatedAt.toLocaleDateString("ru-RU")}</time></div>
-    {product && <GiftProductImage product={product} />}
+    {product && <GiftProductImage product={product} image={product.type === "snow-globe" ? { file:"media/loading.webp", alt:"Снежный шар у зимнего окна", width:420, height:240 } : undefined} />}
     <h2>{product?.marketing.name ?? "Личный подарок"}</h2>
     {draft?.recipient && <p>{draft.recipient}</p>}
     <p>{expired ? "Срок истёк" : "Доступен"} {expired ? "" : "до "}{gift.expiresAt.toLocaleDateString("ru-RU", {timeZone:"Europe/Moscow"})}</p>

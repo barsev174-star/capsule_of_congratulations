@@ -66,6 +66,7 @@ export function GiftEditor({ product, server }: { product: Product; server?: str
   return (
     <main>
       <iframe
+        key={server ?? document}
         className={styles.experience}
         title={`Редактор подарка «${product.marketing.name}»`}
         src={server ? `${document}#server=${encodeURIComponent(server)}` : document}

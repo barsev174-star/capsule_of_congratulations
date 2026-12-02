@@ -24,6 +24,10 @@ const access = new URLSearchParams(location.hash.slice(1));
 const ownerPreview = access.has('owner');
 const inspecting = access.has('inspection');
 const recipientToken = access.get(inspecting ? 'inspection' : ownerPreview ? 'owner' : 'recipient');
+const isPublicDemo = /^\/podarki\/[a-z0-9-]+\/demo\/?$/.test(location.pathname);
+if (!recipientToken && (!isPublicDemo && !inEditor || inspecting || ownerPreview || access.has('recipient'))) {
+  throw new Error('Подарок недоступен.');
+}
 const handoff = recipientToken ? await receiveGift(recipientToken, ownerPreview, inspecting).catch(error => {
   ui.stage.dataset.giftState = 'error';
   ui.giftLoading.querySelector('[role="status"]').textContent = error.message;
@@ -49,7 +53,7 @@ const objectView = query.get('view') === 'winter';
 const preview = singleTree || ornamentView || topperView || objectView;
 const recipient = !preview && query.get('mode') !== 'dev';
 const draftGift = inEditor ? {id:'editor-session',address:'Снежный шар',sender:'',senderLine:'',letters:new Map(),main:null} : null;
-const giftConfig = handoff?.config ?? (draftGift || (recipient || (!preview && query.has('gift')) ? testGift(query.get('gift'),query.get('main')) : null));
+const giftConfig = handoff?.config ?? draftGift ?? (isPublicDemo ? testGift(query.get('gift'),query.get('main')) : null);
 const soundTools = false;
 const sound = !preview ? createSound({preference:'slovesto-snow-audio-muted'}) : null;
 let editorVisible = true, editorTitle = '', sampleRequest;

@@ -8,6 +8,6 @@ export default async function GiftRecipient({ params }: { params: Promise<{ toke
   const gift = await findPersonalGiftRecipient(token);
   const product = gift && getPersonalGiftTemplate(gift.product_type, gift.template_version);
   if (!product) notFound();
-  return <main><iframe className={styles.experience} title="Личный подарок Slovesto" referrerPolicy="no-referrer"
+  return <main><iframe key={token} className={styles.experience} title="Личный подарок Slovesto" referrerPolicy="no-referrer"
     allow="autoplay" src={personalGiftPaths.runtime(product, product.runtime.scene) + "#recipient=" + token} /></main>;
 }

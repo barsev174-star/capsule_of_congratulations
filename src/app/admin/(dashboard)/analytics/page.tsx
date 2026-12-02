@@ -32,6 +32,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const direction=product==="collective" || product==="all"?product:"personal";
   const source = /^[a-z0-9][a-z0-9_.-]{0,63}$/i.test(params.source ?? "") ? params.source : undefined;
   const commerceTab = tab==="funnel" || tab==="sources";
+  const calendarParams:Record<string,string> = range && params.period ? {period:params.period,from:range.from,to:range.to} : {};
   const collective = product==="all" || product==="collective";
   const [acquisition, journey, attribution, gifts, collectiveCash] = await Promise.all([
     collective && commerceTab ? getAcquisitionAnalytics(days,range) : null,
@@ -43,23 +44,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const summary=tab==="ai" || tab==="technical" ? await getTelemetrySummary(days) : null;
   const reminders=tab==="reminders" ? await getAdminReminderAnalytics(days) : null;
   return <>
-    <AdminPageHeader title="Аналитика" description="Бизнес-показатели и работа сервиса по темам."><AdminPeriodSwitch pathname="/admin/analytics" days={days} params={{tab,product,...(source ? {source} : {})}} /></AdminPageHeader>
-    {commerceTab && <form method="get" className={styles.filters}>
-      <input type="hidden" name="product" value={product}/><input type="hidden" name="tab" value={tab}/>
-      <button name="period" value="today">Сегодня</button><button name="period" value="yesterday">Вчера</button>
-      <label>С <input type="date" name="from" defaultValue={range?.from}/></label>
-      <label>По <input type="date" name="to" defaultValue={range?.to}/></label><button name="period" value="custom">Применить даты</button>
-      {range && <strong>{range.from} — {range.to} · Екатеринбург</strong>}
-    </form>}
-    <AdminAnalyticsTabs tab={tab} days={days} product={product} source={source} />
+    <AdminPageHeader title="Аналитика" description="Бизнес-показатели и работа сервиса по темам."><AdminPeriodSwitch pathname="/admin/analytics" days={days} calendar={commerceTab?calendarParams:undefined} params={{tab,product,...(source ? {source} : {})}} /></AdminPageHeader>
+    <AdminAnalyticsTabs calendar={calendarParams} tab={tab} days={days} product={product} source={source} />
     {commerceTab && <nav aria-label="Продукт" className={styles.periodSwitch}>
       {productOptions.slice(0,3).map(([id,label])=><Link aria-current={direction===id?"page":undefined} className={direction===id?styles.periodActive:undefined} key={id}
-        href={"/admin/analytics?"+new URLSearchParams({product:id,tab,days:String(days ?? "all")})}>{label}</Link>)}
+        href={"/admin/analytics?"+new URLSearchParams({...calendarParams,...(source?{source}:{}),product:id,tab,days:String(days ?? "all")})}>{label}</Link>)}
     </nav>}
-    {commerceTab && !collective && <nav aria-label="Личный подарок" className={styles.periodSwitch}>
-      {productOptions.slice(2).map(([id,label])=><Link aria-current={product===id?"page":undefined} className={product===id?styles.periodActive:undefined} key={id}
-        href={"/admin/analytics?"+new URLSearchParams({product:id,tab,days:String(days ?? "all")})}>{id==="personal"?"Все личные подарки":label}</Link>)}
-    </nav>}
+    {commerceTab && !collective && <form className={styles.filters} method="get">
+      {Object.entries({...calendarParams,tab,days:String(days ?? "all"),...(source?{source}:{})}).map(([name,value])=><input type="hidden" key={name} name={name} value={value}/>)}
+      <label className={styles.filterField}>Личный подарок<select className={styles.statusSelect} name="product" defaultValue={product}>
+        {productOptions.slice(2).map(([id,label])=><option key={id} value={id}>{id==="personal"?"Все личные подарки":label}</option>)}</select></label>
+      <button className={styles.filterButton}>Выбрать продукт</button></form>}
     {product==="all" && tab==="funnel" && gifts && acquisition && collectiveCash && !source && <AdminDetailPanel title="Slovesto за выбранный период">
       <div className={styles.statsGrid}>
         <AdminStatCard label="Создано" value={acquisition.totals.created+gifts.counts.created}/>
@@ -74,6 +69,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     {gifts && <>
       <form className={styles.filters} method="get" aria-label="Источник личных подарков">
         <input type="hidden" name="tab" value={tab}/><input type="hidden" name="days" value={days ?? "all"}/><input type="hidden" name="product" value={product}/>
+        {Object.entries(calendarParams).map(([name,value])=><input type="hidden" key={name} name={name} value={value}/>)}
         <label className={styles.filterField}>Источник личных подарков <input className={styles.searchInput} name="source" placeholder="Например, yandex" defaultValue={source}/></label>
         <button className={styles.filterButton}>Применить</button>
       </form>

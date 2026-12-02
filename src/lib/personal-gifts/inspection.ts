@@ -6,7 +6,7 @@ import { getPostgresPool } from "@/lib/db/postgres";
 import { giftUuidPattern } from "./repository";
 
 export async function mayInspectGift(session:AdminSession|null) {
-  if(session?.role!=="admin") return false;
+  if(process.env.NODE_ENV==="production" || session?.role!=="admin") return false;
   return Boolean((await getPostgresPool().query("SELECT 1 FROM gift_content_reviewers WHERE admin_email=$1",[session.email.toLowerCase()])).rowCount);
 }
 const signature=(session:AdminSession,id:string,expires:number)=>createHmac("sha256",getAdminAuthEnv().sessionSecret)

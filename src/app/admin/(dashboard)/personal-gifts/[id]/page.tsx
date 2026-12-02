@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { requireAdminRole } from "@/lib/admin/session";
 import { getAdminPersonalGift } from "@/lib/admin/personal-gifts";
 import { formatAdminDate, formatMoney } from "@/lib/admin/format";
+import { mayInspectGift } from "@/lib/personal-gifts/inspection";
 import { freeReasons, giftOperations } from "@/lib/personal-gifts/access";
 import { getPersonalGiftTemplate } from "@/lib/personal-gifts/registry";
 import { inspectGiftAction, administerGiftAction, resendPersonalGiftAdminAction } from "../../../actions-phase2";
@@ -13,7 +14,7 @@ import { AdminStatus } from "../../../components/admin-status";
 import styles from "../../../admin.module.css";
 
 export default async function PersonalGiftAdminDetail({ params,searchParams }: { params: Promise<{id:string}>;searchParams:Promise<{result?:string}> }) {
-  await requireAdminRole("admin");
+  const canInspect=await mayInspectGift(await requireAdminRole("admin"));
   const result = await getAdminPersonalGift((await params).id);
   if (!result) notFound();
   const { gift, orders, email, actions } = result;
@@ -30,7 +31,7 @@ export default async function PersonalGiftAdminDetail({ params,searchParams }: {
     </AdminPageHeader>
     {notice && <p role="status">{notice==="ok"?"Действие выполнено":notice==="forbidden"?"Полномочие на просмотр отсутствует":"Действие недоступно при текущем состоянии подарка"}</p>}
     <AdminDetailPanel title="Состояние и наполнение">
-      <dl className={styles.detailGrid}>{[
+      <dl className={`${styles.detailGrid} ${styles.giftFacts}`}>{[
         ["ID",<AdminCopyValue key="uuid" value={gift.id}/>],["Владелец",gift.buyer_email ?? "—"],["Срок",formatAdminDate(gift.expires_at,true)],
         ["Заполнение",gift.readiness === "READY" ? "Готов" : "Не завершено"],
         ["Оплата", <AdminStatus key="payment" domain="payment" value={gift.pending && gift.payment_status==="UNPAID"?"PENDING":gift.payment_status} />],
@@ -41,15 +42,15 @@ export default async function PersonalGiftAdminDetail({ params,searchParams }: {
       ].map(([label,value])=><div key={String(label)} className={styles.detailField}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </AdminDetailPanel>
     <AdminDetailPanel title="Управление подарком">
-      <form action={inspectGiftAction} className={styles.filters}>
-        <input type="hidden" name="giftId" value={gift.id}/><label>Основание просмотра <input required name="reason" maxLength={240} placeholder="Номер обращения или другое основание"/></label>
-        <button name="view" value="content">Посмотреть заполнение</button><button name="view" value="scene">Посмотреть подарок</button>
-      </form>
-      {Object.entries(giftOperations).map(([operation,label])=><details key={operation}><summary>{label}</summary>
+      {canInspect && <form action={inspectGiftAction} className={styles.filters}>
+        <input type="hidden" name="giftId" value={gift.id}/><label className={styles.filterField}>Основание просмотра <input className={styles.searchInput} required name="reason" maxLength={240} placeholder="Номер обращения или другое основание"/></label>
+        <button className={styles.actionButton} name="view" value="content">Посмотреть заполнение</button><button className={styles.actionButton} name="view" value="scene">Посмотреть подарок</button>
+      </form>}
+      {Object.entries(giftOperations).map(([operation,label])=><details className={styles.disclosure} key={operation}><summary>{label}</summary>
         <form action={administerGiftAction} className={styles.filters}>
           <input type="hidden" name="giftId" value={gift.id}/><input type="hidden" name="operation" value={operation}/>
-          {operation==="grant" && <select name="reason" aria-label="Причина выдачи">{Object.entries(freeReasons).map(([key,text])=><option key={key} value={key}>{text}</option>)}</select>}
-          <label>Комментарий <input name="comment" required maxLength={240}/></label>
+          {operation==="grant" && <select className={styles.statusSelect} name="reason" aria-label="Причина выдачи">{Object.entries(freeReasons).map(([key,text])=><option key={key} value={key}>{text}</option>)}</select>}
+          <label className={styles.filterField}>Комментарий <input className={styles.searchInput} name="comment" required maxLength={240}/></label>
           <AdminConfirmDialog danger={["delete","rotate","revoke"].includes(operation)} message={operation==="rotate"?"После замены прежняя ссылка и QR-карточка перестанут работать.":label+"?"}>{label}</AdminConfirmDialog>
         </form></details>)}
     </AdminDetailPanel>

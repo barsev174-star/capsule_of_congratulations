@@ -15,7 +15,7 @@ const filters = [
   ["mode","Данные",[["all","Все записи"],["real","Реальные"],["test","Тестовые"]]],
   ["access","Право на вручение",[["none","Не предоставлено"],["free","Бесплатная выдача"],["paid","После оплаты"],["revoked","Отозвано"]]],
   ["payment", "Оплата", [["UNPAID","Не оплачен"],["PAID","Оплачен"],["REFUNDED","Возврат"],["REVOKED","Отозван"]]],
-  ["publication", "Вручение", [["DRAFT","Черновик"],["PUBLISHED","Зафиксирован"]]],
+  ["publication", "Вручение", [["DRAFT","Черновик"],["PUBLISHED","К вручению"]]],
   ["refund", "Возвраты", [["PROCESSING","В обработке"],["SUCCEEDED","Выполнены"],["CANCELED","Отменены"]]],
   ["expiry", "Срок", [["active","Действует"],["expired","Истёк"]]]
 ] as const;
@@ -37,13 +37,13 @@ export default async function PersonalGiftsAdmin({ searchParams }: { searchParam
     <section className={styles.panel}><AdminDataTable rows={rows.slice(0,20)} label="Личные подарки" columns={[
       { key:"id",label:"Подарок",mobilePrimary:true,render:g=><><Link href={path+"/"+g.id}>{getPersonalGiftTemplate(g.product_type,g.template_version)?.marketing.name ?? g.product_type} #{g.id.slice(0,8)}</Link><span className={styles.cellSecondary}>{g.template_version}{g.is_test && " · Тест"}</span></> },
       { key:"owner",label:"Владелец",render:g=>g.buyer_email ?? "—" },
-      { key:"dates",label:"Создан / изменён",render:g=><>{formatAdminDate(g.created_at,true)}<span className={styles.cellSecondary}>{formatAdminDate(g.updated_at,true)}</span></> },
+      { key:"dates",label:"Создан / изменён",render:g=><div className={styles.noWrap}>{formatAdminDate(g.created_at,true)}<span className={styles.cellSecondary}>{formatAdminDate(g.updated_at,true)}</span></div> },
       { key:"ready",label:"Заполнение",render:g=><AdminStatusBadge tone={g.readiness==="READY"?"success":"neutral"}>{g.readiness==="READY"?"Готов":"Черновик"}</AdminStatusBadge> },
       { key:"payment",label:"Оплата",render:g=><><AdminStatusBadge tone={g.payment_status==="PAID"?"success":g.pending?"warning":"neutral"}>{g.payment_status==="UNPAID" && g.pending?"Ожидает оплаты":paymentLabels[g.payment_status] ?? g.payment_status}</AdminStatusBadge>{g.amount !== null && <span className={styles.cellSecondary}>{formatMoney(g.amount)}</span>}</> },
       { key:"access",label:"Доступ",render:g=><AdminStatusBadge tone={g.expired || g.access_revoked_at?"error":"neutral"}>{g.expired?"Истёк":g.access_revoked_at?"Отозван":g.free_granted_at?"Бесплатная выдача":g.payment_status==="PAID"?"После оплаты":"Не предоставлен"}</AdminStatusBadge> },
-      { key:"publication",label:"Вручение",render:g=>g.publication_status === "PUBLISHED" ? "Зафиксирован" : "Черновик" },
-      { key:"opened",label:"Первое открытие",render:g=>formatAdminDate(g.opened_at,true) },
-      { key:"expiry",label:"Доступ до",render:g=><>{formatAdminDate(g.expires_at,true)}{g.expired && " · Истёк"}</> }
+      { key:"publication",label:"Вручение",render:g=>g.publication_status === "PUBLISHED" ? <span className={styles.noWrap}>К вручению</span> : "Черновик" },
+      { key:"opened",label:"Первое открытие",render:g=><span className={styles.noWrap}>{formatAdminDate(g.opened_at,true)}</span> },
+      { key:"expiry",label:"Доступ до",render:g=><span className={styles.noWrap}>{formatAdminDate(g.expires_at,true)}{g.expired && " · Истёк"}</span> }
     ]} /></section>
     <AdminPagination pathname={path} params={params} page={page} hasNext={rows.length>20} />
   </>;

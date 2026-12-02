@@ -158,7 +158,7 @@ export default async function ManageGift({ params, searchParams }: Props) {
   ].filter(Boolean);
   const previewHref = personalGiftPaths.manage(token) + "?view=preview";
   if (view === "preview" && item.ready && (editable || delivery)) {
-    return <main><iframe className={styles.experience} referrerPolicy="no-referrer" allow="autoplay"
+    return <main><iframe key={item.edit} className={styles.experience} referrerPolicy="no-referrer" allow="autoplay"
       title="Предпросмотр подарка" src={personalGiftPaths.runtime(product, product.runtime.scene) + "#owner=" + item.edit} /></main>;
   }
   return (

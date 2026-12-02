@@ -1,3 +1,4 @@
+export const toys: readonly string[];
 type LetterContent = { body: string };
 
 export function letterReadiness(draft: {
