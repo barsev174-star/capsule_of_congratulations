@@ -41,6 +41,23 @@ export default async function PersonalGiftProduct({ params }: Props) {
   const media = personalGiftMarketingMediaEnabled(product);
   const launchStatus = create ? "Создание и предпросмотр уже доступны." : demo ? "Пока можно открыть демоподарок." : "Редактор готовится к открытию.";
   const price = formatPersonalGiftPrice(product);
+  const site = "https://slovesto.ru";
+  const productUrl = new URL(personalGiftPaths.product(product.slug), site).href;
+  const structuredProduct = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: marketing.name,
+    description: marketing.description,
+    url: productUrl,
+    ...(media && { image: new URL(personalGiftPaths.runtime(product, marketing.image.file), site).href }),
+    offers: {
+      "@type": "Offer",
+      url: productUrl,
+      price: (product.priceKopecks / 100).toFixed(2),
+      priceCurrency: "RUB",
+      availability: salesOpen ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+    },
+  };
   const retention = `${product.settings?.months ?? personalGiftRetention.paidMonthsSincePayment} месяцев с момента оплаты`;
   const questions = [
     ...marketing.questions.slice(0, 1),
@@ -64,6 +81,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
   ];
   return (
     <GiftSite product={product}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredProduct).replace(/</g, "\\u003c") }} />
       {process.env.NODE_ENV !== "production" && <GiftProductInsights slug={product.slug} />}
       <section id="hero" className={`slv-container ${styles.hero} ${!media ? styles.withoutMedia : ""}`}>
         <div className={styles.heroBody}>

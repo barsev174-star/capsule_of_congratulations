@@ -2,7 +2,7 @@ import { configuredCatalog } from "@/lib/personal-gifts/product-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { personalGiftMarketingMediaEnabled, personalGiftPaths, personalGiftPublicEnabled } from "@/lib/personal-gifts/registry";
+import { formatPersonalGiftPrice, personalGiftMarketingMediaEnabled, personalGiftPaths, personalGiftPublicEnabled } from "@/lib/personal-gifts/registry";
 import { GiftProductImage, GiftSite } from "./gift-site";
 import styles from "./gift-site.module.css";
 
@@ -43,7 +43,7 @@ export default async function PersonalGiftCatalog() {
               <div className={styles.cardBody}>
               <h2 className="slv-heading-3">{product.marketing.name}</h2>
               <p>{product.marketing.description}</p>
-              <strong className={styles.cardPrice}>{product.priceKopecks / 100} ₽</strong>
+              <strong className={styles.cardPrice}>{formatPersonalGiftPrice(product)}</strong>
               <span className={styles.cardMore}>О подарке <span aria-hidden="true">→</span></span>
               </div>
             </Link>

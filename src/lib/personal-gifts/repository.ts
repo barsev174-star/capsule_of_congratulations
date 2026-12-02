@@ -10,6 +10,7 @@ type Purpose = "edit" | "manage" | "recipient";
 type Photo = { id: string; crop: GiftCrop } | null;
 type GiftRow = {
   is_test: boolean;
+  pending_price_kopecks?: number | null;
   id: string;
   product_type: string;
   template_version: string;
@@ -62,6 +63,7 @@ export async function withPersonalGiftTransaction<T>(work: (client: PoolClient) 
 
 export function giftSnapshot(row: GiftRow, includeManagement = true, product = getPersonalGiftTemplate(row.product_type, row.template_version)) {
   const links = giftLinks(row.id);
+  const checkoutPriceKopecks = product && (row.pending_price_kopecks ?? product.priceKopecks);
   return {
     id: row.id, revision: row.revision, draft: row.draft, ready: product?.isReady(row.draft) ?? false,
     linked: Boolean(row.buyer_email), expiresAt: row.expires_at,
@@ -69,8 +71,9 @@ export function giftSnapshot(row: GiftRow, includeManagement = true, product = g
     edit: links.edit,
     manage: includeManagement ? links.manage : undefined,
     freeAccess: Boolean(row.free_granted_at), revoked: Boolean(row.access_revoked_at),
-    checkoutLabel: !row.free_granted_at && !row.access_revoked_at && row.payment_status === "UNPAID" && product && personalGiftCheckoutEnabled(product)
-      ? `Оплатить и подготовить к вручению · ${formatPersonalGiftPrice(product)}` : null
+    checkoutPriceKopecks,
+    checkoutLabel: !row.free_granted_at && !row.access_revoked_at && row.payment_status === "UNPAID" && checkoutPriceKopecks && product && personalGiftCheckoutEnabled(product)
+      ? `Оплатить и подготовить к вручению · ${formatPersonalGiftPrice({ priceKopecks: checkoutPriceKopecks })}` : null
   };
 }
 
@@ -89,7 +92,7 @@ export async function createPersonalGift(product: PersonalGiftProduct, creationK
     const gift = result.rows[0];
     if (!gift) {
       const existing = (await client.query<GiftRow>(
-        `SELECT * FROM personal_gifts WHERE creator_key_hash = $1 AND product_type = $2 AND expires_at > now()
+        `SELECT g.*, ${pendingPrice} FROM personal_gifts g WHERE creator_key_hash = $1 AND product_type = $2 AND expires_at > now()
           AND (buyer_email = $3 OR (buyer_email IS NULL AND guest_hash = $4))`,
         [keyHash, product.type, email ?? null, guestHash]
       )).rows[0];
@@ -105,11 +108,17 @@ export async function createPersonalGift(product: PersonalGiftProduct, creationK
   });
 }
 
+// Only an existing checkout can retain a previous price. A draft uses today's product price.
+const pendingPrice = `(SELECT o.payable_amount FROM payment_orders o
+  WHERE o.personal_gift_reference=g.id AND o.status='CREATED' AND EXISTS (
+    SELECT 1 FROM payment_attempts a WHERE a.order_id=o.id AND a.status='PENDING'
+  ) ORDER BY o.created_at DESC,o.id DESC LIMIT 1) AS pending_price_kopecks`;
+
 async function authorizedGift(token: string, purpose: "edit" | "manage", email?: string, guest?: string, client?: PoolClient) {
   if (!giftTokenPattern.test(token)) return null;
   const guestHash = guest && giftTokenPattern.test(guest) ? hashGiftSecret(guest) : null;
   const result = await (client ?? getPostgresPool()).query<GiftRow>(
-    `SELECT g.* FROM personal_gifts g JOIN personal_gift_tokens t ON t.gift_id = g.id
+    `SELECT g.*, ${pendingPrice} FROM personal_gifts g JOIN personal_gift_tokens t ON t.gift_id = g.id
        WHERE t.token_hash = $1 AND t.purpose = $2 AND g.expires_at > now()
          AND (g.buyer_email = $3 OR (g.buyer_email IS NULL AND g.guest_hash = $4))
        ${client ? "FOR UPDATE OF g" : ""}`,
@@ -162,7 +171,7 @@ export async function savePersonalGift(product: PersonalGiftProduct, token: stri
       await client.query(`DELETE FROM personal_gift_media m WHERE m.id=$1
         AND NOT EXISTS (SELECT 1 FROM personal_gift_publications p WHERE p.photo_id=m.id)`, [gift.photo_id]);
     }
-    return { snapshot: giftSnapshot(result.rows[0], false,product) };
+    return { snapshot: giftSnapshot({ ...result.rows[0], pending_price_kopecks: gift.pending_price_kopecks }, false,product) };
   });
 }
 

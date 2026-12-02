@@ -117,7 +117,7 @@ export async function checkBrowserStyles(base, args) {
       });
       assert.equal((await style(design.locator('[aria-invalid="true"]'), ["borderColor"])).borderColor, rgb.error);
       assert.equal((await style(giftPrice, ["color"])).color, rgb.primary);
-      assert.match(await giftPrice.innerText(), /249\s*₽ единоразово/u);
+      assert.match(await giftPrice.innerText(), /349\s*₽ единоразово/u);
       assert.match(await gift.locator("#price").innerText(), args.includes("--test-checkout")
         ? /Все настройки входят в стоимость подарка/ : /Оплата и вручение пока недоступны/);
       assert.equal(await gift.locator("#price li").count(), 10);

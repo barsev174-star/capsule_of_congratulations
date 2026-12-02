@@ -36,7 +36,12 @@ for (const path of ["/", "/podarki", product]) {
 }
 assert(results["/"].body.includes('href="/podarki"'));
 assert(results["/"].body.includes('href="' + product + '"'));
-assert.match(results["/"].body, /249(?: |\u00a0|\u202f)₽/);
+for (const path of ["/", "/podarki", product]) assert.match(results[path].body, /349(?: |\u00a0|\u202f)₽/u);
+const jsonLd = [...results[product].body.matchAll(/<script type="application\/ld\+json">([^<]+)<\/script>/g)]
+  .map(([, json]) => JSON.parse(json)).find((item) => item["@type"] === "Product");
+assert.equal(jsonLd?.offers?.price, "349.00");
+assert.equal(jsonLd.offers.priceCurrency, "RUB");
+assert.equal(jsonLd.offers.availability, "https://schema.org/OutOfStock");
 assert.match(results["/"].body, /Создание и предпросмотр бесплатны/);
 assert.match(results["/podarki"].body, /href="\/account"/);
 assert.match(results[product].body, /Снежный шар/);

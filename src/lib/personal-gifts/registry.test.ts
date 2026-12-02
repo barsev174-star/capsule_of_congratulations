@@ -15,7 +15,7 @@ describe("personal gift preview", () => {
     vi.stubEnv("NODE_ENV", "development");
     const product = getPersonalGiftProduct("snezhnyy-shar")!;
     expect(getPersonalGiftProduct("zvezdnoe-nebo")).toBeUndefined();
-    expect(product.priceKopecks).toBe(24900);
+    expect(product.priceKopecks).toBe(34900);
     expect(getPersonalGiftActions(product)).toEqual({
       create: "/podarki/snezhnyy-shar/create",
       demo: "/podarki/snezhnyy-shar/demo",

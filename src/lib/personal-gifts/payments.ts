@@ -43,7 +43,8 @@ export async function createPersonalGiftCheckout(input: {
 
     const { rows: [existing] } = await client.query<{ confirmation_url: string; checkout_mode: string }>(
       `SELECT a.confirmation_url, a.checkout_mode FROM payment_orders o JOIN payment_attempts a ON a.order_id=o.id
-        WHERE o.personal_gift_reference=$1 AND o.status='CREATED' AND a.status='PENDING'`, [giftId]
+        WHERE o.personal_gift_reference=$1 AND o.status='CREATED' AND a.status='PENDING'
+        ORDER BY o.created_at DESC,o.id DESC,a.created_at DESC LIMIT 1`, [giftId]
     );
     if (existing) {
       if (existing.checkout_mode !== mode) throw new PersonalGiftPaymentError("Режим оплаты изменился. Обратитесь в поддержку.");

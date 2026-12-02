@@ -143,7 +143,8 @@ export default async function ManageGift({ params, searchParams }: Props) {
   }
   const { gift, product, email } = await readManage(token);
   const { status, preview, view } = await searchParams;
-  const item = giftSnapshot(gift);
+  const item = giftSnapshot(gift, true, product);
+  const price = formatPersonalGiftPrice({ priceKopecks: item.checkoutPriceKopecks ?? product.priceKopecks });
   const test = testGiftHandoffEnabled();
   const editable = !gift.access_revoked_at && gift.publication_status === "DRAFT" && (item.freeAccess || ["UNPAID", "PAID"].includes(gift.payment_status));
   const canCheckout = !item.freeAccess && !item.revoked && gift.payment_status === "UNPAID" && personalGiftCheckoutEnabled(product);
@@ -174,7 +175,7 @@ export default async function ManageGift({ params, searchParams }: Props) {
           <p>{delivery ? "Доступен" : "Хранится"} до {gift.expires_at.toLocaleDateString("ru-RU", {dateStyle:"long", timeZone:"Europe/Moscow"})}</p>
         </div>
       </div>
-      {editable && <p>{item.freeAccess ? "Вручение предоставлено бесплатно" : gift.payment_status === "PAID" ? "Оплата подтверждена" : formatPersonalGiftPrice(product)} · {item.ready ? "Подарок заполнен" : "Добавьте " + missing.join(", ") + "."}</p>}
+      {editable && <p>{item.freeAccess ? "Вручение предоставлено бесплатно" : gift.payment_status === "PAID" ? "Оплата подтверждена" : price} · {item.ready ? "Подарок заполнен" : "Добавьте " + missing.join(", ") + "."}</p>}
       {!item.freeAccess && gift.payment_status === "REFUNDED" && <p>Средства возвращены. Вручение недоступно.</p>}
       {(item.revoked || gift.payment_status === "REVOKED") && <p>Доступ к вручению отозван.</p>}
       {item.ready && (editable || delivery) && <Link className="slv-button slv-button--secondary" href={previewHref} prefetch={false}>{delivery ? "Посмотреть готовый подарок" : "Полный предпросмотр"}</Link>}
@@ -199,7 +200,7 @@ export default async function ManageGift({ params, searchParams }: Props) {
           <form action={checkout.bind(null, token)}>
             <p><label><input name="offer" type="checkbox" required /> Принимаю <Link href="/p/payment/terms">условия покупки личного подарка</Link> и <Link href="/refunds">правила возврата</Link></label></p>
             <p><label><input name="privacy" type="checkbox" required /> Принимаю <Link href="/privacy">политику обработки данных</Link></label></p>
-            <button type="submit" className="slv-button slv-button--primary">Оплатить подарок · {formatPersonalGiftPrice(product)}</button>
+            <button type="submit" className="slv-button slv-button--primary">Оплатить подарок · {price}</button>
           </form>}
       </section>}
       {canPublish && <section style={{ marginBlock: 24 }}>

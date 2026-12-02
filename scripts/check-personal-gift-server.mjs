@@ -203,11 +203,11 @@ try {
       return checkout;
     };
     const first = await requestCheckout();
-    assert.equal(first.searchParams.get("OutSum"),"249.00");
+    assert.equal(first.searchParams.get("OutSum"),"349.00");
     assert.equal(first.searchParams.get("Email"),email);
     assert.equal(first.searchParams.get("IsTest"),"1");
     const receipt = JSON.parse(decodeURIComponent(first.searchParams.get("Receipt")));
-    assert.equal(receipt.items[0].cost,249);
+    assert.equal(receipt.items[0].cost,349);
     assert.equal(receipt.items[0].payment_method,"full_payment");
     assert.equal(receipt.items[0].payment_object,"service");
     assert.equal((await requestCheckout()).searchParams.get("InvId"),first.searchParams.get("InvId"));
@@ -226,12 +226,12 @@ try {
     await phone.getByRole("heading",{name:"Оплата не завершена"}).waitFor();
     await phone.goto(decodeURIComponent(first.searchParams.get("SuccessUrl2")));
     await phone.getByRole("heading",{name:"Ожидаем подтверждение оплаты"}).waitFor();
-    assert.equal((await notify("249.00",{},false)).status(),400);
-    assert.equal((await notify("248.99")).status(),400);
-    assert.equal((await notify("249.00",{Shp_gift:separate.id})).status(),400);
+    assert.equal((await notify("349.00",{},false)).status(),400);
+    assert.equal((await notify("348.99")).status(),400);
+    assert.equal((await notify("349.00",{Shp_gift:separate.id})).status(),400);
     await phone.reload();
     await phone.getByRole("heading",{name:"Ожидаем подтверждение оплаты"}).waitFor();
-    const confirmed = await Promise.all([notify("249.000000"),notify("249.00")]);
+    const confirmed = await Promise.all([notify("349.000000"),notify("349.00")]);
     for (const response of confirmed) {
       assert.equal(response.status(),200,await response.text());
       assert.equal(await response.text(),"OK"+invoice);

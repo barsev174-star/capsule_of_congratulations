@@ -35,7 +35,7 @@ const products: readonly PersonalGiftProduct[] = [
     type: "snow-globe",
     slug: "snezhnyy-shar",
     templateVersion: "v1",
-    priceKopecks: 24_900,
+    priceKopecks: 34_900,
     availability: "local-preview",
     releaseAssets: { marketing: true, runtime: true },
     marketing: snowGlobeMarketing,
@@ -46,7 +46,7 @@ const products: readonly PersonalGiftProduct[] = [
 ];
 
 export const personalGiftRetention = { unpaidDaysSinceModification: 90, paidMonthsSincePayment: 12 } as const;
-export const formatPersonalGiftPrice = (product: PersonalGiftProduct) => new Intl.NumberFormat("ru-RU", {
+export const formatPersonalGiftPrice = (product: Pick<PersonalGiftProduct, "priceKopecks">) => new Intl.NumberFormat("ru-RU", {
   style: "currency", currency: "RUB", maximumFractionDigits: 2, minimumFractionDigits: 0
 }).format(product.priceKopecks / 100);
 

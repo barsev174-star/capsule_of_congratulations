@@ -7,7 +7,7 @@ import { syncRobokassaRefund } from "@/lib/payments/repository";
 import { createPersonalGiftCheckout, confirmPersonalGiftPayment } from "./payments";
 import { getPersonalGiftTemplate } from "./registry";
 import {
-  createPersonalGift, findPersonalGift, findPersonalGiftRecipient, getPersonalGiftHandoff, personalGuestSecret,
+  createPersonalGift, findPersonalGift, giftSnapshot, findPersonalGiftRecipient, getPersonalGiftHandoff, personalGuestSecret,
   publishPersonalGift, publishPersonalGiftTest, savePersonalGift
 } from "./repository";
 import { sendPersonalGiftEmail } from "./email";
@@ -66,16 +66,18 @@ async function checkout(mainOnly = false) {
   }));
   const payload = Object.fromEntries([...url.searchParams].filter(([key]) => key.startsWith("Shp_")));
   const payment = { invoiceId: url.searchParams.get("InvId")!, merchantAccountId: payload.Shp_account,
-    outSum: "249.00", payload, mode: "test" as const };
-  return { gift, payment };
+    outSum: url.searchParams.get("OutSum")!, payload, mode: "test" as const };
+  return { gift, payment, url };
 }
 
 it.skipIf(!stage)("publishes atomically after confirmation, emails scoped links, and revokes after a verified refund", async () => {
-  const { gift, payment } = await checkout(true);
+  const { gift, payment, url } = await checkout(true);
+  expect(payment.outSum).toBe("349.00");
+  expect(JSON.parse(decodeURIComponent(url.searchParams.get("Receipt")!)).items[0].cost).toBe(349);
   expect(await publishPersonalGift(gift.manage, buyer)).toBeNull();
   expect(await findPersonalGift(gift.edit, "edit", "other@example.test")).toBeNull();
   expect(await getPersonalGiftHandoff(gift.id, buyer)).toBeNull();
-  await expect(confirmPersonalGiftPayment({ ...payment, outSum: "249.001" })).rejects.toThrow();
+  await expect(confirmPersonalGiftPayment({ ...payment, outSum: "349.001" })).rejects.toThrow();
   const confirmed = await confirmPersonalGiftPayment(payment);
   expect(confirmed.newlyPaid).toBe(true);
   const publications = await Promise.all([publishPersonalGift(gift.manage, buyer), publishPersonalGift(gift.manage, buyer)]);
@@ -100,11 +102,11 @@ it.skipIf(!stage)("publishes atomically after confirmation, emails scoped links,
 
   const requestId = randomUUID();
   await getPostgresPool().query(`INSERT INTO payment_refunds(id,order_id,provider_refund_id,amount,status)
-    VALUES ($1,$2,$3,24900,'PROCESSING')`, [randomUUID(), confirmed.orderId, requestId]);
-  mocks.refundState.mockResolvedValue({ requestId, amount: 248.99, label: "finished" });
+    VALUES ($1,$2,$3,34900,'PROCESSING')`, [randomUUID(), confirmed.orderId, requestId]);
+  mocks.refundState.mockResolvedValue({ requestId, amount: 348.99, label: "finished" });
   await expect(syncRobokassaRefund(requestId)).rejects.toThrow();
   expect(await findPersonalGiftRecipient(token)).not.toBeNull();
-  mocks.refundState.mockResolvedValue({ requestId, amount: 249, label: "finished" });
+  mocks.refundState.mockResolvedValue({ requestId, amount: 349, label: "finished" });
   await expect(syncRobokassaRefund(requestId)).resolves.toBe("finished");
   await expect(syncRobokassaRefund(requestId)).resolves.toBe("finished");
   expect(await findPersonalGiftRecipient(token)).toBeNull();
@@ -173,13 +175,26 @@ it.skipIf(!stage)("honours product restrictions without changing issued links or
   const {configuredBySlug}=await import("./product-settings");
   const {getPersonalGiftActions}=await import("./registry");
   const {administerGift}=await import("./access");
-  const {gift,payment}=await checkout();
-  await administerGift(gift.id,"grant",buyer,"Тест условий продукта","invitation");
-  const token=(await publishPersonalGift(gift.manage,buyer))!;
   const db=getPostgresPool();
   const prior=(await db.query("SELECT * FROM gift_product_settings WHERE product_type=$1",[product.type])).rows[0];
+  const setPrice=(price:number)=> db.query(`INSERT INTO gift_product_settings VALUES($1,true,true,true,true,$2,12)
+    ON CONFLICT(product_type) DO UPDATE SET catalog=true,demo=true,creation=true,checkout=true,price_kopecks=$2`,[product.type,price]);
   try {
-    await db.query("INSERT INTO gift_product_settings VALUES($1,false,false,false,false,31900,6) ON CONFLICT(product_type) DO UPDATE SET catalog=false,demo=false,creation=false,checkout=false,price_kopecks=31900,retention_months=6",[product.type]);
+    await setPrice(24900);
+    const {gift,payment,url}=await checkout();
+    expect(payment.outSum).toBe("249.00");
+    await setPrice(34900);
+    const current=(await configuredBySlug(product.slug))!;
+    const oldDraft=(await findPersonalGift(gift.edit,"edit",buyer))!;
+    expect(giftSnapshot(oldDraft,true,current).checkoutPriceKopecks).toBe(24900);
+    const unchanged=await createPersonalGiftCheckout({giftId:gift.id,product,email:buyer,offerAccepted:true,privacyAccepted:true});
+    expect(unchanged).toBe(url.href);
+    const next=await checkout();
+    expect(next.payment.outSum).toBe("349.00");
+
+    await administerGift(gift.id,"grant",buyer,"Тест условий продукта","invitation");
+    const token=(await publishPersonalGift(gift.manage,buyer))!;
+    await db.query("UPDATE gift_product_settings SET catalog=false,demo=false,creation=false,checkout=false,price_kopecks=31900,retention_months=6 WHERE product_type=$1",[product.type]);
     const configured=(await configuredBySlug(product.slug))!;
     expect(getPersonalGiftActions(configured)).toEqual({demo:null,create:null,salesOpen:false});
     expect(await findPersonalGiftRecipient(token)).not.toBeNull();
