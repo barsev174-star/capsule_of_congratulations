@@ -5,9 +5,23 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENV_FILE="${PROD_ENV_FILE:-$ROOT_DIR/.env.production}"
 COMPOSE_FILE="${COMPOSE_FILE:-$ROOT_DIR/docker-compose.prod.yml}"
 BACKUP_DIR="${BACKUP_DIR:-$ROOT_DIR/backups}"
-POSTGRES_BACKUP="${1:-$BACKUP_DIR/postgres-latest.sql.gz}"
-UPLOADS_BACKUP="${2:-$BACKUP_DIR/uploads-latest.tar.gz}"
-RESTORE_DB="capsule_restore_check_$(date +%s)"
+umask 077
+bundle=""
+case $# in
+  0) if [[ -L "$BACKUP_DIR/daily/latest" ]]; then bundle=$(realpath "$BACKUP_DIR/daily/latest"); fi ;;
+  1) bundle=$(realpath "$1") ;;
+  2) ;;
+  *) echo "Usage: $0 [bundle-dir | postgres.sql.gz uploads.tar.gz]" >&2; exit 1 ;;
+esac
+if [[ -n "$bundle" ]]; then
+  POSTGRES_BACKUP="$bundle/postgres.sql.gz"
+  UPLOADS_BACKUP="$bundle/uploads.tar.gz"
+  (cd "$bundle"; sha256sum --strict -c SHA256SUMS)
+else
+  POSTGRES_BACKUP="${1:-$BACKUP_DIR/postgres-latest.sql.gz}"
+  UPLOADS_BACKUP="${2:-$BACKUP_DIR/uploads-latest.tar.gz}"
+fi
+RESTORE_DB="capsule_restore_check_$(date +%s)_$$"
 EXTRACT_DIR="$(mktemp -d)"
 EXPECTED_MIGRATIONS="$(find "$ROOT_DIR/migrations" -maxdepth 1 -type f -name '*.sql' | wc -l | tr -d '[:space:]')"
 MIN_MIGRATIONS="${MIN_MIGRATIONS:-$EXPECTED_MIGRATIONS}"
@@ -64,4 +78,14 @@ docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T postgres \
 tar -tzf "$UPLOADS_BACKUP" >/dev/null
 tar -xzf "$UPLOADS_BACKUP" -C "$EXTRACT_DIR"
 
+if [[ -n "$bundle" ]]; then
+  [[ -d "$EXTRACT_DIR/public/uploads" && -d "$EXTRACT_DIR/data/public-share-media" ]]
+  docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T postgres \
+    psql -X -U "$POSTGRES_USER" -d "$RESTORE_DB" -tAv ON_ERROR_STOP=1 <<'SQL' | grep -qx t
+SELECT to_regclass('public.personal_gifts') IS NOT NULL
+   AND to_regclass('public.personal_gift_tokens') IS NOT NULL
+   AND to_regclass('public.personal_gift_publications') IS NOT NULL
+   AND to_regclass('public.personal_gift_media') IS NOT NULL;
+SQL
+fi
 echo "Backup restore verification passed: migrations=$MIGRATION_COUNT"

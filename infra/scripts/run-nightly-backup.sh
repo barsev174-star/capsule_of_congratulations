@@ -3,37 +3,95 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-$ROOT_DIR/backups}"
-TIMESTAMP="$(date +"%Y%m%d-%H%M%S")"
-POSTGRES_BACKUP_FILE="$BACKUP_DIR/postgres-$TIMESTAMP.sql.gz"
-UPLOADS_BACKUP_FILE="$BACKUP_DIR/uploads-$TIMESTAMP.tar.gz"
+ENV_FILE="${PROD_ENV_FILE:-$ROOT_DIR/.env.production}"
+COMPOSE_FILE="${COMPOSE_FILE:-$ROOT_DIR/docker-compose.prod.yml}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
-RUN_HEALTHCHECK_AFTER_BACKUP="${RUN_HEALTHCHECK_AFTER_BACKUP:-0}"
+compose=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
 
-mkdir -p "$BACKUP_DIR"
+# Take the deploy lock before stopping the application's only writer.
+source "$ROOT_DIR/infra/scripts/cleanup-web-images.sh"
+web_lock
+web_image=$(web_image_id "$WEB_CURRENT_REF")
+web_assert_running "$web_image"
+[[ "$RETENTION_DAYS" =~ ^[1-9][0-9]?$ ]] || { echo "Invalid RETENTION_DAYS" >&2; exit 1; }
 
-echo "Starting nightly backup job"
-bash "$ROOT_DIR/infra/scripts/backup-postgres.sh" "$POSTGRES_BACKUP_FILE"
-bash "$ROOT_DIR/infra/scripts/backup-uploads.sh" "$UPLOADS_BACKUP_FILE"
+umask 077
+daily="$BACKUP_DIR/daily"
+mkdir -p "$daily"
+if [[ $EUID -eq 0 ]]; then
+  chown --reference="$ROOT_DIR" "$daily"
+fi
+chmod 0700 "$daily"
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+staging=$(mktemp -d "$daily/.partial-$stamp.XXXXXX")
+restart=false
+cleanup() {
+  local status=$?
+  trap - EXIT
+  if $restart && ! "${compose[@]}" start web; then
+    echo "URGENT: could not restart the existing web container" >&2
+    status=1
+  fi
+  if [[ -d "$staging" ]]; then
+    rm -f -- "$staging"/{postgres.sql.gz,uploads.tar.gz,link-secrets.env,SHA256SUMS,release.txt,latest}
+    rmdir -- "$staging"
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-sha256sum "$POSTGRES_BACKUP_FILE" > "$POSTGRES_BACKUP_FILE.sha256"
-sha256sum "$UPLOADS_BACKUP_FILE" > "$UPLOADS_BACKUP_FILE.sha256"
+# Copy only the keys that let the restored service recreate already issued links.
+# Their values are written directly to this restricted file.
+"${compose[@]}" exec -T web node -e '
+  for (const key of ["PERSONAL_GIFT_TOKEN_SECRET", "PUBLIC_SHARE_TOKEN_SECRET"]) {
+    const value = process.env[key];
+    if (!value || /[\r\n]/.test(value)) throw new Error("Missing or invalid recovery key: " + key);
+    process.stdout.write(key + "=" + value + "\n");
+  }
+' > "$staging/link-secrets.env"
+printf 'git=%s
+image=%s
+started_utc=%s
+' "$(git -C "$ROOT_DIR" rev-parse HEAD)" "$web_image" "$stamp" > "$staging/release.txt"
 
-ln -sfn "$(basename "$POSTGRES_BACKUP_FILE")" "$BACKUP_DIR/postgres-latest.sql.gz"
-ln -sfn "$(basename "$POSTGRES_BACKUP_FILE").sha256" "$BACKUP_DIR/postgres-latest.sql.gz.sha256"
-ln -sfn "$(basename "$UPLOADS_BACKUP_FILE")" "$BACKUP_DIR/uploads-latest.tar.gz"
-ln -sfn "$(basename "$UPLOADS_BACKUP_FILE").sha256" "$BACKUP_DIR/uploads-latest.tar.gz.sha256"
+echo "Stopping web briefly for a consistent PostgreSQL and media snapshot."
+restart=true
+"${compose[@]}" stop -t 25 web
+bash "$ROOT_DIR/infra/scripts/backup-postgres.sh" "$staging/postgres.sql.gz"
+bash "$ROOT_DIR/infra/scripts/backup-uploads.sh" "$staging/uploads.tar.gz"
+"${compose[@]}" start web
+restart=false
 
-echo "Checksums created"
-RETENTION_DAYS="$RETENTION_DAYS" BACKUP_DIR="$BACKUP_DIR" bash "$ROOT_DIR/infra/scripts/cleanup-old-backups.sh"
-
-if [[ "$RUN_HEALTHCHECK_AFTER_BACKUP" == "1" ]]; then
+gzip -t "$staging/postgres.sql.gz"
+tar -tzf "$staging/uploads.tar.gz" >/dev/null
+(
+  cd "$staging"
+  sha256sum postgres.sql.gz uploads.tar.gz link-secrets.env release.txt > SHA256SUMS
+  sha256sum -c SHA256SUMS
+)
+if [[ "${RUN_HEALTHCHECK_AFTER_BACKUP:-0}" == 1 ]]; then
   bash "$ROOT_DIR/infra/scripts/check-production-health.sh"
 fi
 
+# The existing scheduler runs as root. The deploy operator also checks the snapshot.
+if [[ $EUID -eq 0 ]]; then
+  chown --reference="$daily" "$staging" "$staging"/{postgres.sql.gz,uploads.tar.gz,link-secrets.env,SHA256SUMS,release.txt}
+fi
+
+# Advance one pointer for the complete pair only after both archives validate.
+ln -s "$stamp" "$staging/latest"
+mv -T -- "$staging" "$daily/$stamp"
+staging="$daily/$stamp"
+mv -Tf -- "$staging/latest" "$daily/latest"
+staging=""
+
 read -r free_kib used_percent < <(df -Pk "$ROOT_DIR" | awk 'NR==2 {gsub(/%/,"",$5);print $4,$5}')
-docker compose --env-file "$ROOT_DIR/.env.production" -f "$ROOT_DIR/docker-compose.prod.yml" exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<SQL
+"${compose[@]}" exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<SQL
 INSERT INTO gift_resource_status(singleton,checked_at,free_kib,used_percent,backup_at)
 VALUES(true,now(),$free_kib,$used_percent,now()) ON CONFLICT(singleton) DO UPDATE
 SET checked_at=now(),free_kib=excluded.free_kib,used_percent=excluded.used_percent,backup_at=now();
 SQL
-echo "Nightly backup job completed"
+echo "Nightly backup job completed: $daily/$stamp"
+RETENTION_DAYS="$RETENTION_DAYS" BACKUP_DIR="$BACKUP_DIR" bash "$ROOT_DIR/infra/scripts/cleanup-old-backups.sh"

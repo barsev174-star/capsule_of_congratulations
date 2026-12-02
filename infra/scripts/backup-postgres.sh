@@ -15,10 +15,11 @@ if [[ -f "$ENV_FILE" ]]; then
   set +a
 fi
 
+umask 077
 mkdir -p "$(dirname "$BACKUP_FILE")"
 
 echo "Creating PostgreSQL backup: $BACKUP_FILE"
 docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T postgres \
-  pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" | gzip > "$BACKUP_FILE"
+  pg_dump --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB" | gzip > "$BACKUP_FILE"
 
 echo "Backup completed: $BACKUP_FILE"

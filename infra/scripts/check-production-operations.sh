@@ -8,8 +8,13 @@ MAX_DISK_USAGE_PERCENT="${MAX_DISK_USAGE_PERCENT:-90}"
 
 bash "$ROOT_DIR/infra/scripts/check-production-health.sh"
 
-for file in postgres-latest.sql.gz uploads-latest.tar.gz; do
-  target="$BACKUP_DIR/$file"
+if [[ -L "$BACKUP_DIR/daily/latest" ]]; then
+  pair=$(realpath "$BACKUP_DIR/daily/latest")
+  files=("$pair/postgres.sql.gz" "$pair/uploads.tar.gz" "$pair/SHA256SUMS" "$pair/release.txt" "$pair/link-secrets.env")
+else
+  files=("$BACKUP_DIR/postgres-latest.sql.gz" "$BACKUP_DIR/uploads-latest.tar.gz")
+fi
+for target in "${files[@]}"; do
   if [[ ! -s "$target" ]]; then
     echo "Missing or empty backup: $target" >&2
     exit 1
