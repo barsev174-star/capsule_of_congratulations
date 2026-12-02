@@ -78,18 +78,24 @@ export const createRobokassaRefundJwt = (opKey: string, password3: string, refun
 
 const xmlValue = (xml: string, tag: string) => xml.match(new RegExp(`<${tag}>([^<]+)</${tag}>`, "i"))?.[1] ?? null;
 
-export const getRobokassaOperationKey = async (input: { config: RobokassaConfig; invoiceId: string }) => {
+export const getRobokassaOperationState = async (input: { config: RobokassaConfig; invoiceId: string }) => {
   if (input.config.isTest) throw new Error("Robokassa OpStateExt is unavailable in test mode.");
   const signatureValue = digest(`${input.config.merchantLogin}:${input.invoiceId}:${input.config.password2}`, input.config.hashAlgorithm);
   const params = new URLSearchParams({ MerchantLogin: input.config.merchantLogin, InvoiceID: input.invoiceId, Signature: signatureValue });
-  const response = await fetch(`https://auth.robokassa.ru/Merchant/WebService/Service.asmx/OpStateExt?${params.toString()}`, { cache: "no-store" });
+  const response = await fetch(`https://auth.robokassa.ru/Merchant/WebService/Service.asmx/OpStateExt?${params}`,
+    { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error("Robokassa operation lookup failed.");
   const xml = await response.text();
-  if (!response.ok || xmlValue(xml, "Code") !== "0" || xmlValue(xml, "State")?.match(/<Code>100<\/Code>/)) {
-    throw new Error("Robokassa operation lookup failed.");
+  const part = (tag: string) => xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "i"))?.[1] ?? "";
+  return { result: xmlValue(part("Result"), "Code")?.trim(), code: xmlValue(part("State"), "Code")?.trim(), opKey: xmlValue(part("Info"), "OpKey") };
+};
+
+export const getRobokassaOperationKey = async (input: { config: RobokassaConfig; invoiceId: string }) => {
+  const state = await getRobokassaOperationState(input);
+  if (state.result !== "0" || state.code !== "100" || !state.opKey) {
+    throw new Error("Robokassa confirmed operation key is unavailable.");
   }
-  const opKey = xmlValue(xml, "OpKey");
-  if (!opKey) throw new Error("Robokassa operation key is unavailable.");
-  return opKey;
+  return state.opKey;
 };
 
 export const createRobokassaRefund = async (input: { opKey: string; refundSum?: number; items?: RobokassaRefundItem[] }) => {

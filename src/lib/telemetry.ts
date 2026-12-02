@@ -1,3 +1,4 @@
+import { telemetryRoute } from "@/lib/telemetry-route";
 import { randomUUID } from "node:crypto";
 import {
   getConfiguredCriticalAlertChannels,
@@ -122,7 +123,7 @@ export const parseClientTelemetry = (input: unknown): { event: ClientTelemetryEv
   const context = Object.fromEntries(
     Object.entries(rawContext).filter(([key, item]) =>
       allowedClientContextKeys.has(key) && typeof item === "string" && item.length <= 100
-    )
+    ).map(([key,item])=>[key,key === "route" ? telemetryRoute(String(item)) : item])
   );
   return { event: value.event as ClientTelemetryEvent, context };
 };

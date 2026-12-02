@@ -28,6 +28,14 @@ const handoff = recipientToken ? await receiveGift(recipientToken, ownerPreview)
   ui.giftLoading.querySelector('[role="status"]').textContent = error.message;
   throw error;
 }) : null;
+const reportGift = event => {
+  if (!handoff || (ownerPreview && event !== 'preview')) return Promise.resolve(false);
+  const endpoint = location.pathname.replace(/\/runtime\/.*$/, '/insights');
+  return fetch(endpoint+'?event='+event,{method:'POST',headers:{Authorization:'Bearer '+recipientToken},
+    keepalive:true,referrerPolicy:'strict-origin'}).then(response => response.ok,()=>false);
+};
+let opening;
+if (ownerPreview && document.cookie.split('; ').some(cookie=>cookie.startsWith('slv_advertising_touch='))) document.addEventListener('gift-runtime:first-frame',()=>reportGift('preview'),{once:true});
 const query = new URLSearchParams({ shot: 'wide', theme: handoff?.theme ?? (requested.get('theme') === 'dawn' ? 'dawn' : 'evening') });
 const singleTree = query.get('view') === 'tree';
 const ornamentView = query.get('view') === 'ornament';
@@ -535,6 +543,8 @@ const resumeCamera = () => motion.release(performance.now());
 let editorPhoto, editorPhotoVersion = 0;
 const gift = giftConfig ? wireGift({config:giftConfig, ui, ornaments, recipient, draft:inEditor,
   progressStorage:inEditor || ownerPreview ? undefined : browserGiftProgress(handoff ? 'recipient' : 'demo'), reduced:()=>reduceMotion,
+  onOpen:()=>{ if (handoff && !ownerPreview) opening ??= reportGift('opened'); },
+  onCompleted:async()=>{ if (handoff && !ownerPreview && (await opening || await reportGift('opened'))) await reportGift('completed'); },
   startFinale, mayInteract:()=>warmed && (transformation.mode !== 'playing' ||
     transformation.elapsed >= (transformation.kind==='shake' ? 2.6 : 6.75)),
   freezeCamera,

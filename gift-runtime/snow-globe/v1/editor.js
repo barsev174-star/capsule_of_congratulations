@@ -16,7 +16,16 @@ let draft = emptyDraft(), photoRecord = null, renders = null, preview, previewRe
 let storageVersion = 0, photoVersion = 0, attempted = false;
 let editing, photoRequest = 0;
 let letterTimer, sampleToy, returnFocus, sentLayout;
-let checkoutLabel;
+let checkoutLabel, previewReported = false;
+function reportPreview() {
+  if (previewReported || !previewReady || viewSection() !== 'preview' || sampleToy || !runReady()
+    || !/^[A-Za-z0-9_-]{43}$/.test(server ?? '') || ui.saveStatus.dataset.state !== 'saved'
+    || !document.cookie.split('; ').some(cookie=>cookie.startsWith('slv_advertising_touch='))) return;
+  previewReported = true;
+  const endpoint = location.pathname.replace(/\/runtime\/.*$/, '/insights');
+  void fetch(endpoint+'?event=preview',{method:'POST',headers:{Authorization:'Bearer '+server},keepalive:true,
+    referrerPolicy:'strict-origin'}).then(response=>{if(!response.ok)previewReported=false;},()=>{previewReported=false;});
+}
 const scrollPositions = {};
 const viewSection = () => sampleToy ? 'preview' : draft.section;
 
@@ -24,6 +33,7 @@ function status(text, state = '') {
   ui.saveStatus.textContent = text;
   ui.saveStatus.dataset.state = state;
   ui.restoreServer.hidden = !server || !text.startsWith('На сервере есть новая версия.');
+  if (state === 'saved') reportPreview();
 }
 
 ui.restoreServer.addEventListener('click', () => save(async () => restoreDraft(await database.restoreServerVersion())));
@@ -140,6 +150,7 @@ window.addEventListener('message', event => {
     send('theme', draft.theme);
     send('photo', renders);
     if (sampleToy) send('sample',sampleToy);
+    reportPreview();
   } else if (type === 'globe-editor:sample-done' && sampleToy) returnToEdit();
   else if (type === 'globe-editor:theme-chosen') setTheme(value, true);
 });

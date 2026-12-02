@@ -14,7 +14,17 @@ if (editorPreview) {
 } else {
   loading.setAddress(testGift("7").address);
 }
-document.addEventListener("gift-runtime:first-frame", () => loading.ready(), { once: true });
+document.addEventListener("gift-runtime:first-frame", () => {
+  loading.ready();
+  const slug = location.pathname.match(/^\/podarki\/([a-z0-9-]+)\/demo$/)?.[1];
+  if (!slug || !document.cookie.split('; ').some(cookie=>cookie.startsWith('slv_advertising_touch='))) return;
+  try {
+    const [visit, lastActivity] = (sessionStorage.getItem('slovesto:gift-visit:'+slug) ?? '').split(':');
+    if (!visit || Date.now()-Number(lastActivity) >= 30*60_000) return;
+    void fetch('/api/personal-gifts/'+slug+'/insights?event=demo&visit='+encodeURIComponent(visit),
+      {method:'POST',keepalive:true,referrerPolicy:'strict-origin'}).catch(()=>undefined);
+  } catch { /* Optional reporting. */ }
+}, { once: true });
 document.addEventListener("webglcontextlost", () => loading.fail("Браузер потерял связь с 3D-сценой."), true);
 
 try {

@@ -1,3 +1,5 @@
+import { ADVERTISING_COOKIE, parseBrowserAttribution } from "@/lib/advertising/attribution";
+import { GiftProductImage } from "@/app/podarki/gift-site";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -11,6 +13,7 @@ import { createPersonalGiftCheckout, latestPersonalGiftOrder, PersonalGiftPaymen
 import { sendPersonalGiftEmail } from "@/lib/personal-gifts/email";
 import { logger } from "@/lib/logger";
 import { LocalVerificationLink } from "./local-verification-link";
+import { recordGiftMilestone } from "@/lib/personal-gifts/insights";
 import { isSnowGlobeDraft } from "@/lib/personal-gifts/snow-globe";
 import styles from "../../gift-management.module.css";
 import { CopyGiftLink, GiftCardDownload } from "./copy-gift-link";
@@ -105,6 +108,15 @@ async function emailLink(token: string, form: FormData) {
   redirect(personalGiftPaths.manage(token) + "?status=" + (status === "sent" ? "delivered" : status));
 }
 
+async function trackShare(token: string) {
+  "use server";
+  const { gift, email } = await readManage(token);
+  const jar = await cookies();
+  if (email && parseBrowserAttribution(jar.get(ADVERTISING_COOKIE)?.value) && await getPersonalGiftHandoff(gift.id, email)) {
+    await recordGiftMilestone(gift.id, "share");
+  }
+}
+
 const statusText = {
   email: "Укажите действующий email.",
   sent: "Отправили одноразовую ссылку. Она действует 15 минут.",
@@ -149,11 +161,11 @@ export default async function ManageGift({ params, searchParams }: Props) {
   return (
     <main className={styles.page}>
       <div className={styles.hero}>
-        <img src={personalGiftPaths.runtime(product, product.marketing.image.file)} alt={product.marketing.image.alt} width="320" height="245" />
+        <GiftProductImage product={product} eager />
         <div><h1 className="slv-heading-1">{delivery ? "Ваш подарок готов!" : gift.payment_status === "PAID" ? "Подарок оплачен" : "Ваш подарок"}</h1>
           <p>{delivery ? "Осталось вручить его близкому человеку" : canPublish ? "Посмотрите подарок ещё раз и подготовьте его к вручению." : product.marketing.name}</p>
           <strong>{product.marketing.name}{draft?.recipient && " · " + draft.recipient}</strong>
-          <p>Посланий в игрушках — {notes}. {main ? "С главным письмом" : "Без главного письма"}. {item.photo ? "С личной фотографией" : "Без личной фотографии"}.</p>
+          <p>{[notes > 0 && `Посланий в игрушках — ${notes}`, main && "Главное письмо", item.photo && "Личная фотография"].filter(Boolean).join(" · ")}</p>
           <p>{delivery ? "Доступен" : "Хранится"} до {gift.expires_at.toLocaleDateString("ru-RU", {dateStyle:"long", timeZone:"Europe/Moscow"})}.</p>
         </div>
       </div>
@@ -165,7 +177,7 @@ export default async function ManageGift({ params, searchParams }: Props) {
         && <p role="status">{statusText[status as keyof typeof statusText]}</p>}
       {status === "sent" && test && <p><LocalVerificationLink /></p>}
       {editable && <p><Link className="slv-button slv-button--secondary" referrerPolicy="no-referrer" href={personalGiftPaths.edit(item.edit)} prefetch={false}>Продолжить редактирование</Link></p>}
-      {gift.buyer_email ? <p>Доступ закреплён за вашим аккаунтом. <Link href="/account">Мои подарки</Link></p> : (
+      {!gift.buyer_email && (
         <form action={claim.bind(null, token)} style={{ maxWidth: 380 }}>
           <label className="slv-field">Email для восстановления доступа<input name="email" type="email" maxLength={254} required autoComplete="email" /></label>
           <input name="website" tabIndex={-1} autoComplete="off" hidden />
@@ -195,7 +207,7 @@ export default async function ManageGift({ params, searchParams }: Props) {
       </section>}
       {delivery && <section style={{ marginBlock: 24 }}>
         <h2 className="slv-heading-3">Отправьте персональную ссылку</h2>
-        <CopyGiftLink url={new URL(delivery.path, process.env.NEXT_PUBLIC_SITE_URL || "https://slovesto.ru").href} />
+        <CopyGiftLink trackShare={trackShare.bind(null, token)} url={new URL(delivery.path, process.env.NEXT_PUBLIC_SITE_URL || "https://slovesto.ru").href} />
         <form action={emailLink.bind(null, token)} style={{ marginBlock: 16, maxWidth: 380 }}>
           <input type="hidden" name="kind" value="recipient" />
           <label className="slv-field">Email получателя<input name="recipient" type="email" maxLength={254} required /></label>

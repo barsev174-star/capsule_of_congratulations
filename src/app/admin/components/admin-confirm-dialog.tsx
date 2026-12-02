@@ -10,7 +10,7 @@ export function AdminConfirmDialog({ children, message, danger = true }: { child
   const trigger = useRef<HTMLButtonElement>(null);
   const confirmed = useRef(false);
   return <>
-    <button ref={trigger} type="submit" disabled={pending} className={danger ? `${styles.actionButton} ${styles.actionButtonDanger}` : styles.filterButton} onClick={(event) => {
+    <button ref={trigger} type="submit" name="adminConfirmed" value="yes" disabled={pending} className={danger ? `${styles.actionButton} ${styles.actionButtonDanger}` : styles.filterButton} onClick={(event) => {
       if (confirmed.current) { confirmed.current = false; return; }
       event.preventDefault(); dialog.current?.showModal();
     }}>{children}</button>

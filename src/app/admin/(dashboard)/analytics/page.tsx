@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { requireAdminRole } from "@/lib/admin/session";
+import { getCollectiveCashPeriod, getGiftCommerceAnalytics } from "@/lib/admin/gift-commerce-analytics";
+import { listPersonalGiftTemplates } from "@/lib/personal-gifts/registry";
+import { GiftCommerceReport } from "./gift-commerce-report";
+import { formatMoney } from "@/lib/admin/format";
 import { getTelemetrySummary } from "@/lib/telemetry-repository";
 import { getAcquisitionAnalytics } from "@/lib/admin/acquisition-analytics";
 import { getCardAttribution, getCardJourney } from "@/lib/admin/card-journey";
@@ -16,20 +20,51 @@ import { AdminAnalyticsTabs } from "../../components/admin-analytics-tabs";
 import { AdminCopyValue } from "../../components/admin-copy-value";
 import styles from "../../admin.module.css";
 const labels: Record<string,string> = { "critical.ai":"ИИ", "critical.database":"База данных", "critical.email":"Email", "critical.media":"Фото", "critical.publication":"Публикация", "client.unhandled_error":"Браузер" };
-export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ days?: string; tab?: string }> }) {
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ days?: string; tab?: string; product?: string; source?: string }> }) {
   await requireAdminRole("admin");
   const params=await searchParams, days=parsePeriod(params.days);
   const tab=["funnel","sources","reminders","ai","technical"].includes(params.tab ?? "") ? params.tab! : "funnel";
-  const [acquisition, journey, attribution] = await Promise.all([
-    tab === "funnel" || tab === "sources" ? getAcquisitionAnalytics(days) : null,
-    tab === "funnel" ? getCardJourney(days) : null,
-    tab === "sources" ? getCardAttribution(days) : null
+  const productOptions = [["all","Все продукты"],["collective","Коллективные открытки"],["personal","Личные подарки"],
+    ...listPersonalGiftTemplates().map(g=>[g.type,g.marketing.name])];
+  const product = productOptions.some(([id])=>id===params.product) ? params.product! : "all";
+  const source = /^[a-z0-9][a-z0-9_.-]{0,63}$/i.test(params.source ?? "") ? params.source : undefined;
+  const commerceTab = tab==="funnel" || tab==="sources";
+  const collective = product==="all" || product==="collective";
+  const [acquisition, journey, attribution, gifts, collectiveCash] = await Promise.all([
+    collective && commerceTab ? getAcquisitionAnalytics(days) : null,
+    collective && tab === "funnel" ? getCardJourney(days) : null,
+    collective && tab === "sources" ? getCardAttribution(days) : null,
+    commerceTab && product!=="collective" ? getGiftCommerceAnalytics(days,product==="all" || product==="personal" ? null : product,source) : null,
+    product==="all" && tab==="funnel" ? getCollectiveCashPeriod(days) : null
   ]);
   const summary=tab==="ai" || tab==="technical" ? await getTelemetrySummary(days) : null;
   const reminders=tab==="reminders" ? await getAdminReminderAnalytics(days) : null;
   return <>
-    <AdminPageHeader title="Аналитика" description="Бизнес-показатели и работа сервиса по темам."><AdminPeriodSwitch pathname="/admin/analytics" days={days} params={{tab}} /></AdminPageHeader>
-    <AdminAnalyticsTabs tab={tab} days={days} />
+    <AdminPageHeader title="Аналитика" description="Бизнес-показатели и работа сервиса по темам."><AdminPeriodSwitch pathname="/admin/analytics" days={days} params={{tab,product,...(source ? {source} : {})}} /></AdminPageHeader>
+    <AdminAnalyticsTabs tab={tab} days={days} product={product} source={source} />
+    {commerceTab && <nav aria-label="Продукт" className={styles.periodSwitch}>
+      {productOptions.map(([id,label])=><Link aria-current={product===id?"page":undefined} className={product===id?styles.periodActive:undefined} key={id}
+        href={"/admin/analytics?"+new URLSearchParams({product:id,tab,days:String(days ?? "all")})}>{label}</Link>)}
+    </nav>}
+    {product==="all" && tab==="funnel" && gifts && acquisition && collectiveCash && !source && <AdminDetailPanel title="Slovesto за выбранный период">
+      <div className={styles.statsGrid}>
+        <AdminStatCard label="Создано" value={acquisition.totals.created+gifts.counts.created}/>
+        <AdminStatCard label="Начато заполнение" value={(journey?.started ?? 0)+gifts.counts.started}/>
+        <AdminStatCard label="Подтверждённые платежи" value={collectiveCash.orders+gifts.sales.orders}/>
+        <AdminStatCard label="Выручка" value={formatMoney(collectiveCash.gross+gifts.sales.gross)}/>
+        <AdminStatCard label="Возвраты" value={formatMoney(collectiveCash.refunds+gifts.sales.refunds)}/>
+        <AdminStatCard label="Чистая выручка" value={formatMoney(collectiveCash.gross+gifts.sales.gross-collectiveCash.refunds-gifts.sales.refunds)}/>
+      </div>
+      <p className={styles.analyticsNote}>Визиты и готовность показаны по направлениям. Коллективные открытки и личные подарки используют разные критерии готовности и правила подсчёта визитов.</p>
+    </AdminDetailPanel>}
+    {gifts && <>
+      <form className={styles.filters} method="get" aria-label="Источник личных подарков">
+        <input type="hidden" name="tab" value={tab}/><input type="hidden" name="days" value={days ?? "all"}/><input type="hidden" name="product" value={product}/>
+        <label className={styles.filterField}>Источник личных подарков <input className={styles.searchInput} name="source" placeholder="Например, yandex" defaultValue={source}/></label>
+        <button className={styles.filterButton}>Применить</button>
+      </form>
+      <GiftCommerceReport report={gifts} tab={tab} />
+    </>}
     {tab === "sources" && acquisition && <AdvertisingExportForm key={days ?? "all"} days={days} />}
     {tab === "sources" && <CardAttributionReport groups={attribution} />}
     {(tab==="funnel" || tab==="sources") && <AcquisitionReport report={acquisition} days={days} mode={tab}

@@ -18,6 +18,11 @@ describe("telemetry", () => {
     })).toEqual({ event: "gift_first_opened", context: { cardId: "card_1", route: "gift" } });
   });
 
+  it("redacts private gift paths before persistence", () => {
+    expect(parseClientTelemetry({event:"client.unhandled_error",context:{route:"/p/manage/"+ "a".repeat(43)}}))
+      .toEqual({event:"client.unhandled_error",context:{route:"/p/[personal-gift]"}});
+  });
+
   it("rejects unknown events", () => {
     expect(parseClientTelemetry({ event: "payment.started", context: {} })).toBeNull();
   });

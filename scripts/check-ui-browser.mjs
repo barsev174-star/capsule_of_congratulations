@@ -70,7 +70,7 @@ export async function checkBrowserStyles(base, args) {
       async function capture(target, name, page = false) {
         if (!output) return;
         const file = name + "-" + layout + ".png";
-        await target.screenshot({ path: join(output, file), animations: "disabled", ...(page ? { fullPage: true } : {}) });
+        await target.screenshot({ path: join(output, file), animations: "disabled", caret: "initial", ...(page ? { fullPage: true } : {}) });
         written.add(file);
       }
       const home = await open("/");
@@ -177,10 +177,10 @@ export async function checkBrowserStyles(base, args) {
       await gift.evaluate(() => document.fonts.ready);
       await gift.mouse.move(1, 1);
       for (const page of [gift, catalog]) {
-        await page.locator("main img").evaluateAll((images) => Promise.all(images.map((image) => {
-          image.loading = "eager";
-          return image.decode();
-        })));
+        for (const image of await page.locator("main img").all()) {
+          await image.scrollIntoViewIfNeeded();
+          await image.evaluate((img) => img.decode());
+        }
       }
       assert.match(await catalog.getByRole("link", { name: /О подарке «Снежный шар»/ }).getAttribute("href"), /snezhnyy-shar$/);
       assert.equal(await giftPrimary.getAttribute("href"), productPath + "/create");

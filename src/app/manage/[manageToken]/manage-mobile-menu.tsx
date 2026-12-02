@@ -105,7 +105,7 @@ export const ManageMobileMenu = ({ previewHref }: Props) => {
               </Link>
               <Link href="/account" onClick={() => setIsOpen(false)}>
                 <span aria-hidden="true">▣</span>
-                Мои открытки
+                Мои подарки
               </Link>
               <Link href="/support?from=manage" onClick={() => setIsOpen(false)}>
                 <span aria-hidden="true">?</span>

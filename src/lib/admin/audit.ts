@@ -4,13 +4,13 @@ import { appendFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { getPostgresPool, isPostgresConfigured } from "@/lib/db/postgres";
 
-export async function recordAdminAction(input: { email: string; action: string; objectType: string; objectId: string; result?: "succeeded" | "failed" }, client?: PoolClient) {
+export async function recordAdminAction(input: { email: string; action: string; objectType: string; objectId: string; reason?: string; result?: "succeeded" | "failed" }, client?: PoolClient) {
   // Stable identity without copying email or credentials to the event log.
   const fallbackId = `env:${createHash("sha256").update(input.email.toLowerCase()).digest("hex")}`;
   if (isPostgresConfigured()) {
     const db = client ?? getPostgresPool();
-    await db.query(`INSERT INTO admin_action_events(id,actor_id,action,object_type,object_id,result)
-      VALUES($1,COALESCE((SELECT id::text FROM admin_users WHERE email = $2),$3),$4,$5,$6,$7)`, [randomUUID(), input.email.toLowerCase(), fallbackId, input.action, input.objectType, input.objectId, input.result ?? "succeeded"]);
+    await db.query(`INSERT INTO admin_action_events(id,actor_id,action,object_type,object_id,result,reason)
+      VALUES($1,COALESCE((SELECT id::text FROM admin_users WHERE email = $2),$3),$4,$5,$6,$7,$8)`, [randomUUID(), input.email.toLowerCase(), fallbackId, input.action, input.objectType, input.objectId, input.result ?? "succeeded", input.reason ?? null]);
   } else {
     await mkdir(join(process.cwd(), "logs"), { recursive: true });
     await appendFile(join(process.cwd(), "logs", "admin-actions.jsonl"), `${JSON.stringify({ id: randomUUID(), actorId: fallbackId, action: input.action, objectType: input.objectType, objectId: input.objectId, result: input.result ?? "succeeded", createdAt: new Date().toISOString() })}\n`);

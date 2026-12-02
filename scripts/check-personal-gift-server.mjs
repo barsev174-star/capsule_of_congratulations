@@ -37,14 +37,14 @@ try {
   await page.goto(origin+"/");
   assert.match(await page.locator("h1").innerText(),/Соберите открытку/);
   await hiddenDevTools(page);
-  await page.locator("header").first().screenshot({path:out+"/navigation-desktop.png"});
+  await page.locator("header").first().screenshot({caret:"initial",path:out+"/navigation-desktop.png"});
   await page.locator("#personal-gifts").scrollIntoViewIfNeeded();
   await hiddenDevTools(page);
-  await page.locator("#personal-gifts").screenshot({path:out+"/home-seasonal-desktop.png"});
+  await page.locator("#personal-gifts").screenshot({caret:"initial",path:out+"/home-seasonal-desktop.png"});
   await page.locator("#personal-gifts").getByRole("link",{name:"Все личные подарки"}).click();
   await page.waitForURL(origin+"/podarki");
   await hiddenDevTools(page);
-  await page.screenshot({path:out+"/catalog-desktop.png",fullPage:true});
+  await page.screenshot({caret:"initial",path:out+"/catalog-desktop.png",fullPage:true});
   await page.getByRole("link",{name:/О подарке «Снежный шар»/}).click();
   await page.getByRole("link",{name:"Создать подарок бесплатно"}).first().click();
   await page.waitForURL("**/p/edit/*",{timeout:30000});
@@ -64,7 +64,7 @@ try {
   await editor.locator("#applyCrop").click();
   await saved(editor);
   await hiddenDevTools(page);
-  await page.screenshot({path:out+"/editor-desktop.png"});
+  await page.screenshot({caret:"initial",path:out+"/editor-desktop.png"});
   await editor.locator('.sections [data-section-button="messages"]').click();
   for(let i=0;i<toyCount;i++){
     const section = editor.locator('[data-note="toggle"]').nth(i);
@@ -72,7 +72,7 @@ try {
     await editor.locator('[data-note="body"]').nth(i).fill(["До встречи у ёлки.","Спасибо за этот год.","Лови снежинку."][i]);
   }
   if (hasMain) {
-    await editor.getByRole("button",{name:"Написать только главное письмо"}).click();
+    await editor.getByRole("button",{name:"Перейти к главному письму"}).click();
     assert.equal(await editor.locator("#mainBody").evaluate(node=>node === node.ownerDocument.activeElement),true);
     assert.equal(await editor.locator('[data-note="body"]').count(),3);
     const keep = mixed ? 2 : 0;
@@ -84,10 +84,14 @@ try {
     }
     assert.equal(await editor.locator('[data-note-id]').count(),keep);
     await editor.locator("#mainBody").fill("Пусть каждый зимний вечер будет тёплым. Спасибо, что ты рядом.");
-    await editor.getByText("Главное письмо готово.",{exact:false}).waitFor();
+    await editor.getByText("✓ Содержимое готово",{exact:true}).waitFor();
+    assert.equal(await editor.locator("#letterProgress").count(),0);
     await hiddenDevTools(page);
-    await page.screenshot({path:out+"/composition-editor.png"});
+    await page.screenshot({caret:"initial",path:out+"/composition-editor.png"});
   }
+  await editor.getByText("✓ Содержимое готово",{exact:true}).waitFor();
+  assert.equal(await editor.locator("#letterProgress").count(),0);
+  assert.equal(await editor.locator("#letterCount").innerText(),`В игрушках: ${toyCount} из 7`);
   await saved(editor);
   await editor.locator('.sections [data-section-button="preview"]').click();
   const editorScene = editor.frameLocator(".scene-mount iframe");
@@ -166,7 +170,7 @@ try {
   await saved(fram(phone));
   assert.equal(await fram(phone).locator("#title").inputValue(),"Тепло зимы");
   await hiddenDevTools(phone);
-  await phone.screenshot({path:out+"/editor-mobile.png"});
+  await phone.screenshot({caret:"initial",path:out+"/editor-mobile.png"});
   assert.equal((await second.request.get(confirm,{maxRedirects:0})).headers().location,origin+"/account/login?error=expired");
   assert.equal((await buyer.request.get(origin+api,{headers:headers(token)})).status(),404);
   log("Verified email claim, replay rejection and second browser");
@@ -177,7 +181,7 @@ try {
     assert.equal(await phone.getByRole("textbox",{name:"Персональная ссылка получателя"}).count(),0);
     assert.equal(await phone.getByRole("button",{name:"Подготовить к вручению"}).count(),0);
     assert.equal((await second.request.get(manage+"/card")).status(),404);
-    await phone.screenshot({path:out+"/unpaid-mobile.png",fullPage:true});
+    await phone.screenshot({caret:"initial",path:out+"/unpaid-mobile.png",fullPage:true});
     let checkout;
     // Capture the actual server response before the browser follows the payment redirect.
     await second.route(manage, async route => {
@@ -234,9 +238,9 @@ try {
     }
     await phone.reload();
     await phone.getByRole("heading",{name:"Оплата подтверждена"}).waitFor();
-    await phone.screenshot({path:out+"/payment-mobile.png",fullPage:true});
+    await phone.screenshot({caret:"initial",path:out+"/payment-mobile.png",fullPage:true});
     await phone.goto(manage);
-    await phone.screenshot({path:out+"/paid-mobile.png",fullPage:true});
+    await phone.screenshot({caret:"initial",path:out+"/paid-mobile.png",fullPage:true});
     await phone.getByRole("link",{name:"Продолжить редактирование"}).waitFor();
     assert.equal((await second.request.put(origin+api,{data:{...change,revision:(await (await second.request.get(origin+api,{headers:headers(token)})).json()).revision,mutation:randomUUID(),draft:{...change.draft,title:"Тепло зимы"}},headers:headers(token)})).status(),200);
     assert.equal(await phone.getByRole("textbox",{name:"Персональная ссылка получателя"}).count(),0);
@@ -247,11 +251,11 @@ try {
     receive = await link.inputValue();
     await phone.reload();
     assert.equal(await link.inputValue(),receive);
-    await phone.screenshot({path:out+"/ready-mobile.png",fullPage:true});
+    await phone.screenshot({caret:"initial",path:out+"/ready-mobile.png",fullPage:true});
     const desk = await second.newPage();
     await desk.setViewportSize({width:1440,height:1000});
     await desk.goto(manage);
-    await desk.screenshot({path:out+"/ready-desktop.png",fullPage:true});
+    await desk.screenshot({caret:"initial",path:out+"/ready-desktop.png",fullPage:true});
     await desk.close();
     if (new URL(receive).protocol === "https:") {
       const file = await second.request.get(manage+"/card?name=1&download");
@@ -306,7 +310,7 @@ try {
   assert.equal(snapshot.draft.title,"Тепло зимы");
   assert.deepEqual(Object.keys(snapshot).sort(),["draft","id","photo"]);
   await hiddenDevTools(recipient);
-  await recipient.screenshot({path:out+"/recipient-mobile.png"});
+  await recipient.screenshot({caret:"initial",path:out+"/recipient-mobile.png"});
   if (mainOnly) {
     await scene.getByText("Под ёлкой тебя ждёт особенное письмо").waitFor();
     assert.equal(await scene.locator("#giftProgress").isHidden(),true);
@@ -369,7 +373,7 @@ try {
     await scene.locator("#giftReplay").waitFor({state:"visible",timeout:45000});
     const durations = await scene.locator("#stage").evaluate(()=>window.__giftAudio.tracks.map(track=>track.duration));
     assert(durations.some(duration=>duration>2.2 && duration<2.4),"shake sound");
-    await recipient.screenshot({path:out+"/recipient-finale.png"});
+    await recipient.screenshot({caret:"initial",path:out+"/recipient-finale.png"});
     proof.mainOnly.finale = { completed:true, litOrnaments:7, topper:final.topperGlow, durations };
     if (recordVideo) {
       await receiver.close();
@@ -411,11 +415,11 @@ try {
   const menuButton = catalog.getByRole("button",{name:"Открыть меню"});
   await menuButton.click();
   await catalog.locator("#mobile-nav").waitFor();
-  await catalog.screenshot({path:out+"/navigation-mobile.png"});
+  await catalog.screenshot({caret:"initial",path:out+"/navigation-mobile.png"});
   await catalog.getByRole("navigation",{name:"Мобильная навигация"}).getByRole("link",{name:"Личные подарки"}).click();
   await catalog.waitForURL(origin+"/podarki");
   await hiddenDevTools(catalog);
-  await catalog.screenshot({path:out+"/catalog-mobile.png",fullPage:true});
+  await catalog.screenshot({caret:"initial",path:out+"/catalog-mobile.png",fullPage:true});
   if (recordVideo) {
     if (!mainOnly) await receiver.close();
     await second.close();

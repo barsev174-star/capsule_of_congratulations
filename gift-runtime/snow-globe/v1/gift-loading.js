@@ -10,7 +10,6 @@ export function attachGiftLoading(container) {
   const slow = setTimeout(() => {
     if (state !== "loading") return;
     message.textContent = "Сцена загружается дольше обычного.";
-    retry.hidden = false;
   }, 10_000);
   const timeout = setTimeout(() => fail("Подарок не успел загрузиться."), 50_000);
 

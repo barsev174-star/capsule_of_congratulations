@@ -1,0 +1,72 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requireAdminRole } from "@/lib/admin/session";
+import { getAdminPersonalGift } from "@/lib/admin/personal-gifts";
+import { formatAdminDate, formatMoney } from "@/lib/admin/format";
+import { resendPersonalGiftAdminAction } from "../../../actions-phase2";
+import { AdminDataTable, AdminDetailPanel, AdminPageHeader } from "../../../components/admin-ui";
+import { AdminConfirmDialog } from "../../../components/admin-confirm-dialog";
+import { AdminStatus } from "../../../components/admin-status";
+import styles from "../../../admin.module.css";
+
+export default async function PersonalGiftAdminDetail({ params }: { params: Promise<{id:string}> }) {
+  await requireAdminRole("admin");
+  const result = await getAdminPersonalGift((await params).id);
+  if (!result) notFound();
+  const { gift, orders, email, actions } = result;
+  const states = [
+    ["Создан", gift.created_at], ["Начато заполнение", gift.started_at], ["Основные сведения", gift.basics_at],
+    ["Содержимое впервые готово", gift.ready_at], ["Оплачен", gift.paid_at], ["Версия зафиксирована", gift.published_at],
+    ["Первое открытие", gift.opened_at], ["Пройден", gift.completed_at]
+  ] as const;
+  const deliveries = { paid: "Подтверждение оплаты", ready: "Готовность к вручению", manage: "Восстановление доступа", recipient: "Получателю" } as const;
+  return <>
+    <AdminPageHeader title={`Личный подарок #${gift.id.slice(0,8)}`} description={`${gift.product_type} · ${gift.template_version}${gift.is_test ? " · Тест" : ""}`}>
+      <Link href="/admin/personal-gifts">К списку</Link>
+    </AdminPageHeader>
+    <AdminDetailPanel title="Состояние и наполнение">
+      <dl className={styles.detailGrid}>{[
+        ["ID",gift.id],["Владелец",gift.buyer_email ?? "—"],["Срок",formatAdminDate(gift.expires_at,true)],
+        ["Заполнение",gift.readiness === "READY" ? "Готов" : "Не завершено"],
+        ["Оплата", <AdminStatus key="payment" domain="payment" value={gift.payment_status} />],
+        ["Публикация",gift.publication_status === "PUBLISHED" ? "Зафиксирован" : "Черновик"],
+        ["Личная фотография",gift.has_photo ? "Добавлена" : "—"],
+        ["Заполнено игрушек",gift.content?.notes ?? "—"],["Главное письмо",gift.content?.main ? "Добавлено" : "—"]
+      ].map(([label,value])=><div key={String(label)} className={styles.detailField}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </AdminDetailPanel>
+    <AdminDetailPanel title="История подарка"><ol>{states.filter(([,date]) => date).map(([label,date])=><li key={label}>{label} · {formatAdminDate(date,true)}</li>)}</ol></AdminDetailPanel>
+    <AdminDetailPanel title="Заказы и платежи"><AdminDataTable rows={orders} label="Заказы" columns={[
+      {key:"order",label:"Заказ",render:o=><Link href={"/admin/orders/"+o.id}>{o.id}</Link>},
+      {key:"invoice",label:"Robokassa",render:o=>o.invoice ?? "—"},
+      {key:"amount",label:"Сумма",render:o=>formatMoney(o.amount)},
+      {key:"status",label:"Статус",render:o=><AdminStatus domain="order" value={o.status} />},
+      {key:"paid",label:"Подтверждение",render:o=><>{formatAdminDate(o.paid_at,true)}{o.mode === "test" && " · Тест"}</>}
+    ]}/></AdminDetailPanel>
+    <AdminDetailPanel title="Письма">
+      <AdminDataTable label="Письма" rows={email} columns={[
+        {key:"kind",label:"Письмо",render:e=>deliveries[e.kind as keyof typeof deliveries] ?? e.kind},
+        {key:"attempt",label:"Последняя попытка",render:e=>formatAdminDate(e.last_attempt_at,true)},
+        {key:"sent",label:"Отправлено",render:e=>formatAdminDate(e.sent_at,true)},
+        {key:"state",label:"Результат",render:e=>e.sent_at && e.sent_at >= e.last_attempt_at ? "Передано" : "Отправка не подтверждена"}
+      ]} />
+      {gift.buyer_email && !gift.expired && <form action={resendPersonalGiftAdminAction} className={styles.filters}>
+        <input type="hidden" name="giftId" value={gift.id} />
+        <select name="kind" aria-label="Письмо владельцу" className={styles.statusSelect}>
+          <option value="manage">{deliveries.manage}</option>
+          {gift.payment_status === "PAID" && <option value="paid">{deliveries.paid}</option>}
+          {gift.payment_status === "PAID" && gift.published_at && <option value="ready">{deliveries.ready}</option>}
+        </select>
+        <input type="text" name="reason" required maxLength={240} placeholder="Основание отправки" aria-label="Основание отправки" className={styles.searchInput} />
+        <AdminConfirmDialog danger={false} message="Повторно отправить письмо владельцу подарка?">Отправить</AdminConfirmDialog>
+      </form>}
+    </AdminDetailPanel>
+    <AdminDetailPanel title="Действия администратора">
+      <AdminDataTable label="Журнал действий" rows={actions} columns={[
+        {key:"action",label:"Действие",render:e=>e.action},{key:"date",label:"Время",render:e=>formatAdminDate(e.created_at,true)},
+        {key:"result",label:"Результат",render:e=>e.result==="succeeded"?"Успешно":"Не выполнено"},
+        {key:"actor",label:"Администратор",render:e=>e.actor_id},
+        {key:"reason",label:"Основание",render:e=>e.reason ?? "—"}
+      ]} />
+    </AdminDetailPanel>
+  </>;
+}

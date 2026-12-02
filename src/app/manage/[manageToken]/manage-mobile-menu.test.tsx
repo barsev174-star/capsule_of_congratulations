@@ -16,7 +16,7 @@ describe("ManageMobileMenu", () => {
       "href",
       "/preview/card-1"
     );
-    expect(screen.getByRole("link", { name: /Мои открытки/ })).toHaveAttribute("href", "/account");
+    expect(screen.getByRole("link", { name: /Мои подарки/ })).toHaveAttribute("href", "/account");
     expect(screen.getByRole("link", { name: /Поддержка/ })).toHaveAttribute(
       "href",
       "/support?from=manage"

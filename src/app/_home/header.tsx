@@ -21,7 +21,7 @@ const homeNavItems = [
   { href: "/example", label: "Примеры" },
   { href: "#ai", label: "ИИ-помощник" },
   { href: "#faq", label: "FAQ" },
-  { href: "/account", label: "Мои открытки" }
+  { href: "/account", label: "Мои подарки" }
 ];
 
 const teacherNavItems = [
@@ -29,7 +29,7 @@ const teacherNavItems = [
   { href: "/example?template=school-classic", label: "Пример" },
   { href: "#price", label: "Цена" },
   { href: "#faq", label: "FAQ" },
-  { href: "/account", label: "Мои открытки" }
+  { href: "/account", label: "Мои подарки" }
 ];
 
 const caregiverNavItems = [
@@ -37,7 +37,7 @@ const caregiverNavItems = [
   { href: "/example?template=kindergarten-doodles", label: "Пример" },
   { href: "#price", label: "Цена" },
   { href: "#faq", label: "FAQ" },
-  { href: "/account", label: "Мои открытки" }
+  { href: "/account", label: "Мои подарки" }
 ];
 
 const colleagueNavItems = [
@@ -45,7 +45,7 @@ const colleagueNavItems = [
   { href: "/example?template=team-editorial", label: "Пример" },
   { href: "#price", label: "Цена" },
   { href: "#faq", label: "FAQ" },
-  { href: "/account", label: "Мои открытки" }
+  { href: "/account", label: "Мои подарки" }
 ];
 
 const birthdayNavItems = [
@@ -53,7 +53,7 @@ const birthdayNavItems = [
   { href: BIRTHDAY_EXAMPLE_PATH, label: "Пример" },
   { href: "#price", label: "Цена" },
   { href: "#faq", label: "FAQ" },
-  { href: "/account", label: "Мои открытки" }
+  { href: "/account", label: "Мои подарки" }
 ];
 
 const newYearNavItems = [
@@ -61,7 +61,7 @@ const newYearNavItems = [
   { href: "#examples", label: "Примеры" },
   { href: "#price", label: "Цена" },
   { href: "#faq", label: "FAQ" },
-  { href: "/account", label: "Мои открытки" }
+  { href: "/account", label: "Мои подарки" }
 ];
 
 type HeaderVariant = "home" | "teacher" | "caregiver" | "colleague" | "birthday" | "new-year";

@@ -455,7 +455,7 @@ export default async function ManagePage({ params, searchParams }: Props) {
               Поддержка
             </Link>
             <Link href="/account" className={styles.managerSupportLink}>
-              Мои открытки
+              Мои подарки
             </Link>
             <div className={styles.publishNote}>
               <span>Приватная ссылка получателя откроется после передачи открытки.</span>

@@ -82,6 +82,7 @@ export default function DesignSystemPage() {
             <h3 className="slv-heading-3">Ваш подарок готов!</h3>
             <p>Осталось вручить его близкому человеку</p>
             <span className="slv-chip">Готов к вручению</span>
+            <p><strong style={{color:"#166534"}}>✓ Содержимое готово</strong> · В игрушках: 3 из 7</p>
           </article>
         </section>
         <PricingSection />

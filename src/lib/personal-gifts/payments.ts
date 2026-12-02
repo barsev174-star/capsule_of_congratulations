@@ -119,7 +119,7 @@ export async function confirmPersonalGiftPayment(input: {
       confirmed_payment_mode=$2,updated_at=now() WHERE id=$1`, [orderId, input.mode]);
     if (gift) {
       await client.query(`UPDATE personal_gifts SET payment_status='PAID',active_paid_order_id=$2,
-        paid_at=now(),expires_at=now()+interval '12 months',updated_at=now() WHERE id=$1`, [giftId, orderId]);
+        paid_at=now(),expires_at=now()+interval '12 months',is_test=is_test OR $3='test',updated_at=now() WHERE id=$1`, [giftId, orderId, input.mode]);
     }
     await client.query(`INSERT INTO payment_events (id,order_id,attempt_id,provider,provider_event_id,event_type,payload,processed_at)
       VALUES ($1,$2,$3,'robokassa',$4,'personal_gift_payment_succeeded',$5::jsonb,now())`,

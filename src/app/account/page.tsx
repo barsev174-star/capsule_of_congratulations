@@ -8,13 +8,30 @@ import { deleteOrganizerCardAction, logoutOrganizerAction, restoreOrganizerCardA
 import { startCardFromShowcaseAction } from "@/app/home-actions";
 import styles from "./account.module.css";
 import { listPersonalGiftDrafts } from "@/lib/personal-gifts/repository";
-import { getPersonalGiftTemplate, personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
+import { GiftProductImage } from "../podarki/gift-site";
+import { isSnowGlobeDraft } from "@/lib/personal-gifts/snow-globe";
+import { personalGiftCheckoutEnabled, getPersonalGiftTemplate, personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
 
-export default async function AccountPage() {
+const filters = [
+  ["all", "Все", "Здесь появятся ваши подарки"],
+  ["collective", "Коллективные открытки", "У вас пока нет коллективных открыток"],
+  ["personal", "Личные подарки", "У вас пока нет личных подарков"]
+] as const;
+
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
   const session = await getOrganizerSession();
   if (!session) redirect("/account/login");
-  const cards = await listCardDraftsByOrganizerEmail(session.email);
-  const personalGifts = personalGiftCreateEnabled() ? await listPersonalGiftDrafts(session.email) : [];
+  const { type } = await searchParams;
+  const [filter, , empty] = filters.find(([id]) => id === type) ?? filters[0];
+  const personalEnabled = personalGiftCreateEnabled();
+  const [cards, gifts] = await Promise.all([
+    filter === "personal" ? [] : listCardDraftsByOrganizerEmail(session.email),
+    filter !== "collective" && personalEnabled ? listPersonalGiftDrafts(session.email) : []
+  ]);
+  const entries = [
+    ...cards.map(card => ({ kind: "collective" as const, date: new Date(card.updatedAt).getTime(), card })),
+    ...gifts.map(gift => ({ kind: "personal" as const, date: gift.updatedAt.getTime(), gift }))
+  ].sort((a, b) => b.date - a.date);
 
   return (
     <main className={styles.page}>
@@ -24,14 +41,22 @@ export default async function AccountPage() {
           <form action={logoutOrganizerAction}><button type="submit" className={styles.secondaryButton}>Выйти</button></form>
         </header>
         <section className={styles.dashboardIntro}>
-          <div><p className={styles.eyebrow}>Кабинет организатора</p><h1>Мои открытки</h1><p>Здесь собраны открытки, созданные с этим email.</p></div>
-          <form action={startCardFromShowcaseAction}><button type="submit" className={styles.primaryLink}>Создать открытку</button></form>
+          <h1>Мои подарки</h1>
+          <details className={styles.createMenu}>
+            <summary className="slv-button slv-button--primary">Создать подарок</summary>
+            <form action={startCardFromShowcaseAction}><button type="submit" className="slv-button slv-button--secondary">Коллективная открытка</button></form>
+            <Link href={personalGiftPaths.catalog} className="slv-button slv-button--secondary">Личный подарок</Link>
+          </details>
         </section>
-        {cards.length === 0 ? (
-          <section className={styles.emptyCard}><h2>Пока здесь пусто</h2><p>Создайте первую открытку — она появится в этом списке автоматически.</p><form action={startCardFromShowcaseAction}><button type="submit">Создать открытку</button></form></section>
-        ) : (
+        <nav className={styles.accountFilters} aria-label="Тип подарка">
+          {filters.map(([id, label]) => <Link key={id} href={id === "all" ? "/account" : `/account?type=${id}`}
+            className={`slv-button slv-button--${filter === id ? "primary" : "secondary"}`} aria-current={filter === id ? "page" : undefined}>{label}</Link>)}
+        </nav>
+        {entries.length === 0 ? <section className={styles.emptyCard}><h2>{empty}</h2></section> :
           <section className={styles.cardGrid}>
-            {cards.map((card) => {
+            {entries.map((entry) => {
+              if (entry.kind === "personal") return <PersonalCard key={entry.gift.id} gift={entry.gift} />;
+              const card = entry.card;
               const lifecycle = {
                 paymentStatus: card.paymentStatus,
                 collectionStatus: card.collectionStatus ?? "DRAFT",
@@ -53,7 +78,7 @@ export default async function AccountPage() {
                     </form>
                   ) : (
                     <div className={styles.cardActions}>
-                      <Link href={`/manage/${card.id}`} className={styles.primaryLink}>Управлять</Link>
+                      <Link href={`/manage/${card.id}`} className="slv-button slv-button--primary">Управлять</Link>
                       <Link href={delivered ? `/gift/${card.finalSlug}` : `/preview/${card.id}`} className={styles.secondaryLink}>{delivered ? "Открыть" : "Предпросмотр"}</Link>
                       <form action={deleteOrganizerCardAction}>
                         <input type="hidden" name="cardId" value={card.id} />
@@ -65,28 +90,37 @@ export default async function AccountPage() {
               );
             })}
           </section>
-        )}
-        {personalGiftCreateEnabled() && (
-          <section aria-labelledby="account-personal-gifts">
-            <h2 id="account-personal-gifts" className="slv-heading-2">Личные подарки</h2>
-            {personalGifts.length === 0 ? <p><Link href={personalGiftPaths.catalog}>Выбрать личный подарок</Link></p> : (
-              <div className={styles.cardGrid}>
-                {personalGifts.map((gift) => {
-                  const draft = gift.draft as { title?: string } | null;
-                  return <article className={styles.card} key={gift.id}>
-                    <h3 className="slv-heading-3">{draft?.title || getPersonalGiftTemplate(gift.productType, gift.templateVersion)?.marketing.name || "Личный подарок"}</h3>
-                    <p>Хранится до {gift.expiresAt.toLocaleDateString("ru-RU")}</p>
-                    <div className={styles.cardActions}>
-                      <Link href={personalGiftPaths.edit(gift.edit)} prefetch={false} className={styles.primaryLink}>Редактировать</Link>
-                      {gift.manage && <Link href={personalGiftPaths.manage(gift.manage)} prefetch={false} className={styles.secondaryLink}>Управлять</Link>}
-                    </div>
-                  </article>;
-                })}
-              </div>
-            )}
-          </section>
-        )}
+        }
       </div>
     </main>
   );
+}
+
+function PersonalCard({ gift }: { gift: Awaited<ReturnType<typeof listPersonalGiftDrafts>>[number] }) {
+  const product = getPersonalGiftTemplate(gift.productType, gift.templateVersion);
+  const draft = isSnowGlobeDraft(gift.draft) ? gift.draft : null;
+  const expired = gift.expiresAt <= new Date();
+  const accessClosed = expired || ["REFUNDED", "REVOKED"].includes(gift.paymentStatus);
+  const published = gift.publicationStatus === "PUBLISHED";
+  const paid = gift.paymentStatus === "PAID";
+  const canPay = !paid && gift.ready && product && personalGiftCheckoutEnabled(product);
+  const edit = !accessClosed && !published && !paid && !canPay;
+  const state = expired ? "Срок хранения истёк" : gift.paymentStatus === "REFUNDED" ? "Возврат выполнен"
+    : gift.paymentStatus === "REVOKED" ? "Доступ отозван" : published ? "Готов к вручению"
+      : paid ? "Оплачен" : gift.ready ? "Черновик готов" : "Черновик";
+  const label = accessClosed || published ? "Управлять подарком" : paid ? "Подготовить к вручению"
+    : canPay ? "Оплатить" : "Продолжить оформление";
+  return <article className={styles.card}>
+    <div className={styles.cardTop}><span>{state}</span><time dateTime={gift.updatedAt.toISOString()}>{gift.updatedAt.toLocaleDateString("ru-RU")}</time></div>
+    {product && <GiftProductImage product={product} />}
+    <h2>{product?.marketing.name ?? "Личный подарок"}</h2>
+    {draft?.recipient && <p>{draft.recipient}</p>}
+    <p>{expired ? "Срок истёк" : "Доступен"} {expired ? "" : "до "}{gift.expiresAt.toLocaleDateString("ru-RU", {timeZone:"Europe/Moscow"})}</p>
+    <div className={styles.cardActions}>
+      <Link href={edit ? personalGiftPaths.edit(gift.edit) : personalGiftPaths.manage(gift.manage!)} prefetch={false}
+        className="slv-button slv-button--primary">{label}</Link>
+      {!accessClosed && !published && !edit && <Link href={personalGiftPaths.edit(gift.edit)} prefetch={false}
+        className="slv-button slv-button--secondary">Редактировать</Link>}
+    </div>
+  </article>;
 }

@@ -39,3 +39,11 @@
 .emptyCard a,.emptyCard form { display:inline-block; margin-top:16px; }
 .emptyCard form button { color:#e9652f; border:0; background:transparent; padding:0; font:inherit; font-weight:800; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
 @media(max-width:640px){.page{padding:20px 14px 44px}.loginCard{margin-top:48px;padding:22px;border-radius:24px}.dashboardIntro{align-items:stretch;flex-direction:column;margin-top:48px}.dashboardHeader{align-items:flex-start}.dashboardHeader p{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.primaryLink{width:100%;box-sizing:border-box}}
+.accountFilters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:18px; }
+.createMenu { align-self:start; }
+.createMenu summary { list-style:none; cursor:pointer; }
+.createMenu summary::-webkit-details-marker { display:none; }
+.createMenu form, .createMenu > a { margin-top:8px; }
+.dashboardShell .card, .dashboardShell .emptyCard { background:#fff; box-shadow:0 0 0 1px #e2e5e9, 0 10px 24px rgba(0,0,0,.06); overflow-wrap:anywhere; }
+.dashboardShell .cardGrid { grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); }
+.dashboardShell .card > img { display:block; width:100%; height:130px; margin-top:12px; object-fit:cover; border-radius:12px; }

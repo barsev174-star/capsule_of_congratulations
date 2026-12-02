@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { buildRobokassaCheckoutUrl, createRobokassaRefundJwt, formatRobokassaAmount, verifyRobokassaResult } from "./robokassa";
+import { buildRobokassaCheckoutUrl, createRobokassaRefundJwt, formatRobokassaAmount, getRobokassaOperationKey, getRobokassaOperationState, verifyRobokassaResult } from "./robokassa";
 
 const config = { merchantLogin: "shop", password1: "p1", password2: "p2", isTest: true, hashAlgorithm: "md5" as const };
 
@@ -62,4 +62,19 @@ describe("Robokassa checkout", () => {
     expect(JSON.parse(Buffer.from(payload, "base64url").toString())).toEqual({ OpKey: "operation-key", RefundSum: 399 });
     expect(signature).toHaveLength(43);
   });
+});
+
+it("distinguishes the query result from payment state and requires confirmed state for refunds", async () => {
+  const operation = {config:{...config,isTest:false},invoiceId:"123"};
+  const xml = (state: number) => new Response(`<OperationStateResponse>
+    <Result><Code>0</Code></Result><State><Code>${state}</Code></State>
+    <Info><OpKey>fixture</OpKey></Info></OperationStateResponse>`);
+  const request = vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(xml(5)).mockResolvedValueOnce(xml(5)).mockResolvedValueOnce(xml(100));
+  try {
+    await expect(getRobokassaOperationState(operation)).resolves.toMatchObject({result:"0",code:"5"});
+    await expect(getRobokassaOperationKey(operation)).rejects.toThrow("confirmed operation key");
+    await expect(getRobokassaOperationKey(operation)).resolves.toBe("fixture");
+    await expect(getRobokassaOperationState({...operation,config})).rejects.toThrow("test mode");
+    expect(request).toHaveBeenCalledTimes(3);
+  } finally { request.mockRestore(); }
 });

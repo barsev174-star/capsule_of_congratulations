@@ -1,10 +1,11 @@
 "use client";
 
+import { hasAcceptedAnalyticsConsent } from "@/lib/client-analytics-consent";
 import { useState } from "react";
 
 const invitation = "Для тебя есть небольшой сюрприз. Открой его, когда будет минутка, и насладись маленьким чудом.";
 
-export function CopyGiftLink({ url }: { url: string }) {
+export function CopyGiftLink({ url, trackShare }: { url: string; trackShare: () => Promise<void> }) {
   const [message, setMessage] = useState("");
   const [manual, setManual] = useState("");
   async function share(withMessage: boolean) {
@@ -13,6 +14,7 @@ export function CopyGiftLink({ url }: { url: string }) {
     try {
       if (withMessage && navigator.share) {
         await navigator.share({ text: invitation, url });
+        if (hasAcceptedAnalyticsConsent()) void trackShare().catch(() => undefined);
         setMessage("Подарок передан в меню отправки.");
       } else {
         await navigator.clipboard.writeText(text);
@@ -35,10 +37,12 @@ export function GiftCardDownload({ path }: { path: string }) {
   const [named, setNamed] = useState(false);
   const card = path + "?name=" + Number(named);
   return <section><h2>Вручите подарок лично</h2>
-    <p>Скачайте карточку, распечатайте её и положите в конверт или вручите вместе с основным подарком.</p>
+    <p>Распечатайте карточку для личного вручения. Если отправляете её в мессенджере, приложите ссылку на подарок.</p>
+    {/* The PNG is private and already generated at its print resolution. */}
+    {/* eslint-disable-next-line @next/next/no-img-element */}
     <img src={card} width="186" height="262" alt="Ваша подарочная QR-карточка" />
     <label><input type="checkbox" checked={named} onChange={e => setNamed(e.target.checked)} /> Указать имя получателя на карточке</label>
     <a className="slv-button slv-button--secondary" href={card} target="_blank" rel="noreferrer">Посмотреть карточку</a>
-    <a className="slv-button slv-button--primary" href={card + "&download"} download="Slovesto.png">Скачать карточку</a>
+    <a className="slv-button slv-button--primary" href={card + "&download"} download="Slovesto.png">Скачать QR-карточку</a>
   </section>;
 }

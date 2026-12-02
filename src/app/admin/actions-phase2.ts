@@ -17,20 +17,28 @@ import {
 import type { AdminUserRole, TemplateOverride } from "@/lib/admin/types";
 import { logger } from "@/lib/logger";
 import { grantRepurchase, isRevocationReason, revokePaymentOrder } from "@/lib/payments/admin";
-import { requestAdminRefundOnce, syncAdminRefundOnce } from "@/lib/admin/finances";
+import { reconcileAdminPayment, requestAdminRefundOnce, syncAdminRefundOnce } from "@/lib/admin/finances";
 import { recordAdminAction } from "@/lib/admin/audit";
+import { sendPersonalGiftEmail } from "@/lib/personal-gifts/email";
+import { giftUuidPattern } from "@/lib/personal-gifts/repository";
 import { createMerchantAccount } from "@/lib/payments/merchant-accounts";
 
 const adminRoles: AdminUserRole[] = ["admin", "moderator", "support"];
 
 export async function revokePaymentOrderAction(formData: FormData): Promise<void> {
   const session = await requireAdminRole("admin");
+  if (formData.get("adminConfirmed") !== "yes") return;
   const orderId = String(formData.get("orderId") ?? "");
   const reason = String(formData.get("reason") ?? "");
-  const comment = String(formData.get("comment") ?? "").trim();
-  if (!orderId || !comment || !isRevocationReason(reason)) return;
-  await revokePaymentOrder({ orderId, adminEmail: session.email, reason, comment });
-  await recordAdminAction({ email: session.email, action: "payment.revoke", objectType: "order", objectId: orderId });
+  const comment = String(formData.get("comment") ?? "").trim().slice(0,240);
+  if (!giftUuidPattern.test(orderId) || !comment || !isRevocationReason(reason)) return;
+  const audit = { email: session.email, action: "payment.revoke", objectType: "order", objectId: orderId, reason: reason + " · " + comment.slice(0,240) };
+  try { await revokePaymentOrder({ orderId, adminEmail: session.email, reason, comment }); }
+  catch (error) {
+    await recordAdminAction({ ...audit, result:"failed" });
+    throw error;
+  }
+  await recordAdminAction(audit);
   revalidatePath("/admin/orders");
   revalidatePath(`/admin/orders/${orderId}`);
 }
@@ -46,9 +54,10 @@ export async function grantRepurchaseAction(formData: FormData): Promise<void> {
 
 export async function requestRobokassaRefundAction(formData: FormData): Promise<void> {
   const session = await requireAdminRole("admin");
+  if (formData.get("adminConfirmed") !== "yes") return;
   const orderId = String(formData.get("orderId") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
-  if (!orderId || !reason) return;
+  if (!giftUuidPattern.test(orderId) || !reason) return;
   try { await requestAdminRefundOnce(orderId, reason, session.email); }
   catch { /* The durable audit marker shows the unknown result on the order. */ }
   revalidatePath("/admin/orders");
@@ -57,6 +66,7 @@ export async function requestRobokassaRefundAction(formData: FormData): Promise<
 
 export async function syncRobokassaRefundAction(formData: FormData): Promise<void> {
   const session = await requireAdminRole("admin");
+  if (formData.get("adminConfirmed") !== "yes") return;
   const requestId = String(formData.get("requestId") ?? "");
   if (!requestId) return;
   await syncAdminRefundOnce(requestId, session.email);
@@ -209,4 +219,29 @@ function generateAdminPasswordInline(password: string) {
   const salt = randomBytes(16).toString("hex");
   const hash = hashAdminPassword(password, salt);
   return { salt, hash };
+}
+
+export async function resendPersonalGiftAdminAction(formData: FormData) {
+  const session = await requireAdminRole("admin");
+  if (formData.get("adminConfirmed") !== "yes") return;
+  const giftId = String(formData.get("giftId") ?? "");
+  const kind = formData.get("kind");
+  const reason = String(formData.get("reason") ?? "").trim().slice(0,240);
+  if (!giftUuidPattern.test(giftId) || !reason || (kind !== "manage" && kind !== "paid" && kind !== "ready")) return;
+  const result = await sendPersonalGiftEmail(giftId,kind,{retry:true}).catch(() => "error");
+  await recordAdminAction({email:session.email,action:"gift.email."+kind+"."+result,objectType:"personal_gift",objectId:giftId,reason,
+    result:result === "sent" ? "succeeded" : "failed"});
+  revalidatePath("/admin/personal-gifts/"+giftId);
+}
+
+export async function reconcilePaymentAdminAction(formData: FormData) {
+  const session = await requireAdminRole("admin");
+  if (formData.get("adminConfirmed") !== "yes") return;
+  const orderId = String(formData.get("orderId") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim().slice(0,240);
+  if (!giftUuidPattern.test(orderId) || !reason) return;
+  const result = await reconcileAdminPayment(orderId).catch(() => "error");
+  await recordAdminAction({email:session.email,action:"payment.reconcile."+result,objectType:"order",objectId:orderId,reason,
+    result:["unavailable","error"].includes(result) ? "failed" : "succeeded"});
+  redirect("/admin/orders/"+orderId+"?reconcile="+result);
 }

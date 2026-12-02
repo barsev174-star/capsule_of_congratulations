@@ -2,8 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPaymentOrderById } from "@/lib/admin/repository-phase2";
 import { requireAdminRole } from "@/lib/admin/session";
-import { grantRepurchaseAction, requestRobokassaRefundAction, revokePaymentOrderAction, syncRobokassaRefundAction } from "../../../actions-phase2";
-import { getAdminOrderFinance } from "@/lib/admin/finances";
+import { reconcilePaymentAdminAction, grantRepurchaseAction, requestRobokassaRefundAction, revokePaymentOrderAction, syncRobokassaRefundAction } from "../../../actions-phase2";
+import { getAdminOrderFinance, listAdminPaymentEvents } from "@/lib/admin/finances";
 import { formatAdminDate, formatMoney } from "@/lib/admin/format";
 import { AdminStatus } from "../../../components/admin-status";
 import { AdminConfirmDialog } from "../../../components/admin-confirm-dialog";
@@ -11,12 +11,13 @@ import { AdminDataTable, AdminDetailPanel } from "../../../components/admin-ui";
 import styles from "../../../admin.module.css";
 
 type Props = {
+  searchParams: Promise<{reconcile?:string}>;
   params: Promise<{
     id: string;
   }>;
 };
 
-export default async function AdminOrderDetailPage({ params }: Props) {
+export default async function AdminOrderDetailPage({ params, searchParams }: Props) {
   await requireAdminRole("admin");
   const { id } = await params;
   const order = await getPaymentOrderById(id);
@@ -24,7 +25,12 @@ export default async function AdminOrderDetailPage({ params }: Props) {
   if (!order) {
     notFound();
   }
-  const finance = await getAdminOrderFinance(order.id);
+  const [finance, events, query] = await Promise.all([getAdminOrderFinance(order.id),listAdminPaymentEvents(order.id),searchParams]);
+  const notices: Record<string,string> = {
+    confirmed:"Robokassa сообщает, что операция проведена. Для зачисления в Slovesto требуется подтверждённое серверное уведомление.",
+    missing:"Robokassa пока не нашла операцию.",pending:"Операция пока не завершена.",canceled:"Robokassa сообщает об отмене.",
+    unavailable:"Сверка доступна для рабочих платежей Robokassa.",error:"Не удалось получить состояние у Robokassa."
+  };
 
   return (
     <>
@@ -61,7 +67,13 @@ export default async function AdminOrderDetailPage({ params }: Props) {
           </div>
         </div>
 
+        {query.reconcile && Object.hasOwn(notices,query.reconcile) && <p role="status">{notices[query.reconcile]}</p>}
         <div className={styles.detailGrid} style={{ marginTop: 20 }}>
+          {order.provider === "robokassa" && finance.attempts.some(a=>a.mode === "live") && <form action={reconcilePaymentAdminAction} className={styles.filters}>
+            <input type="hidden" name="orderId" value={order.id} />
+            <input name="reason" required maxLength={240} placeholder="Основание сверки" aria-label="Основание сверки" className={styles.searchInput} />
+            <AdminConfirmDialog danger={false} message="Запросить состояние операции у Robokassa?">Сверить платёж</AdminConfirmDialog>
+          </form>}
           {["PAID","PARTIALLY_REFUNDED"].includes(order.status) && <form action={revokePaymentOrderAction} className={styles.filters}>
             <input type="hidden" name="orderId" value={order.id} />
             <select name="reason" defaultValue="OTHER" className={styles.statusSelect}>
@@ -78,7 +90,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
             <input type="hidden" name="cardId" value={order.cardId} />
             <AdminConfirmDialog danger={false} message="Разрешить повторную покупку этой открытки на 30 дней?">Разрешить повторную покупку на 30 дней</AdminConfirmDialog>
           </form>}
-          {order.status === "PAID" && !finance.refundRequested && <form action={requestRobokassaRefundAction} className={styles.filters}>
+          {order.status === "PAID" && (!order.personalGiftReference || finance.attempts.some(a=>a.mode==="live")) && !finance.refundRequested && <form action={requestRobokassaRefundAction} className={styles.filters}>
             <input type="hidden" name="orderId" value={order.id} />
             <input name="reason" required placeholder="Причина возврата" className={styles.searchInput} />
             <AdminConfirmDialog message={`Запросить полный возврат ${formatMoney(order.amount, order.currency)}?`}>Запросить полный возврат</AdminConfirmDialog>
@@ -87,6 +99,7 @@ export default async function AdminOrderDetailPage({ params }: Props) {
         </div>
 
         <div className={styles.detailLinks}>
+          {order.personalGiftReference && <Link href={"/admin/personal-gifts/"+order.personalGiftReference}>Личный подарок</Link>}
           {order.cardId && <Link href={`/admin/cards/${order.cardId}`} className={styles.detailLink}>
             Открытка
           </Link>}
@@ -101,6 +114,10 @@ export default async function AdminOrderDetailPage({ params }: Props) {
         { key:"amount",label:"Сумма",render:(a) => formatMoney(a.amount,a.currency) },
         { key:"date",label:"Дата",render:(a) => formatAdminDate(a.createdAt,true) }
       ]} /><Link href={`/admin/payments?order=${order.id}`} className={styles.detailLink}>Все попытки с пагинацией</Link></AdminDetailPanel>
+      <AdminDetailPanel title="События платежа"><AdminDataTable rows={events} label="События платежа" columns={[
+        {key:"event",label:"Событие",render:e=>e.event_type},{key:"provider",label:"Источник",render:e=>e.provider},
+        {key:"date",label:"Время",render:e=>formatAdminDate(e.at,true)}
+      ]}/></AdminDetailPanel>
       <AdminDetailPanel title="Возвраты"><AdminDataTable rows={finance.refunds} label="Возвраты заказа" columns={[
         { key:"id",label:"ID",render:(r) => r.providerRefundId ?? r.id },
         { key:"status",label:"Статус",render:(r) => <AdminStatus domain="refund" value={r.status} /> },

@@ -3,7 +3,7 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 
 const config = [
   ...nextVitals,
-  globalIgnores(["gift-runtime/snow-globe/*/three/**"])
+  globalIgnores(["gift-runtime/snow-globe/*/three/**", "outputs/**", "tmp/**"])
 ];
 
 export default config;

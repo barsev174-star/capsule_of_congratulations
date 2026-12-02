@@ -135,11 +135,9 @@ dialog::backdrop { background: #11151cd0; }
 .letter-overview { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .letter-overview h2, .main-header h2 { margin: 0; }
 #letterCount, .char-count { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .82rem; }
-#letterProgress { display: block; width: 100%; height: 6px; margin: 9px 0; border: 0; border-radius: 6px; overflow: hidden; appearance: none; accent-color: var(--accent); }
-#letterProgress::-webkit-progress-bar { background: #e9ebef; }
-#letterProgress::-webkit-progress-value { background: var(--accent); border-radius: 6px; }
-#letterProgress::-moz-progress-bar { background: var(--accent); }
+.letter-intro { border: 1px solid var(--slv-line, #e2e5e9); border-radius: 20px; padding: 16px; }
 #letterRequirement { margin: 0; }
+#letterRequirement[data-ready="true"] { color: #166534; font-weight: 750; }
 #letterRequirement.error { color: var(--slv-error); }
 .note-card { padding: 0; }
 .note-heading { margin: 0; }

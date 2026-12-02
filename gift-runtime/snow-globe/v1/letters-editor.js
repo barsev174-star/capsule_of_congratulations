@@ -1,4 +1,4 @@
-import {emptyLetters, hasText, letterReadiness, limitLetter, mainLimit, maxLetters, minLetters, newNote, nextToy, shortLimit, textLength, titleLimit, toys} from './draft-letters.js';
+import {emptyLetters, hasText, letterReadiness, limitLetter, mainLimit, maxLetters, newNote, nextToy, shortLimit, textLength, titleLimit, toys} from './draft-letters.js';
 
 export function lettersEditor(ui, {save, sample, saveOpen}) {
   let model, choosing, pendingRemoval, returnFocus, expanded, mainOpen, missingAttempt;
@@ -19,17 +19,17 @@ export function lettersEditor(ui, {save, sample, saveOpen}) {
     input.addEventListener('input',event=>{if(!event.isComposing)onEdit();});
     input.addEventListener('compositionend',onEdit);
   }
-  function updateProgress() {
+  function updateReadiness() {
     const {filled, hasMain, ready} = letterReadiness(model);
     ui.letterCount.textContent = `В игрушках: ${filled} из ${maxLetters}`;
-    ui.letterProgress.max = minLetters;
-    ui.letterProgress.value = ready ? minLetters : filled;
-    ui.letterRequirement.textContent = hasMain ? 'Главное письмо готово. Послания в игрушках можно добавить по желанию.'
-      : ready ? 'Послания готовы к просмотру.' : 'Для предпросмотра заполните главное письмо или не менее трёх посланий в игрушках.';
+    ui.writeMainOnly.textContent = hasMain ? 'Редактировать главное письмо' : 'Перейти к главному письму';
+    ui.letterRequirement.dataset.ready = String(ready);
+    ui.letterRequirement.textContent = ready ? '✓ Содержимое готово'
+      : 'Добавьте главное письмо или не менее трёх посланий в игрушках.';
     ui.letterRequirement.classList.toggle('error', missingAttempt && !ready);
   }
   function change() {
-    updateProgress();
+    updateReadiness();
     save(model);
   }
   function setExpanded(id, keepInView = false) {
@@ -94,7 +94,7 @@ export function lettersEditor(ui, {save, sample, saveOpen}) {
       return card;
     }));
     ui.addLetter.hidden = model.notes.length >= maxLetters;
-    updateProgress();
+    updateReadiness();
   }
 
   function renderMain() {
@@ -217,7 +217,7 @@ export function lettersEditor(ui, {save, sample, saveOpen}) {
     focusCurrent() { cardFor(expanded)?.querySelector('[data-note="toggle"]').focus({preventScroll:true}); },
     showMissing() {
       missingAttempt=true;
-      updateProgress();
+      updateReadiness();
       if (model.main.enabled && !hasText(model.main)) {
         mainOpen = true;
         renderMain();

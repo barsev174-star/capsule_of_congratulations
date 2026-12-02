@@ -70,6 +70,7 @@ export const getPersonalGiftTemplate = (type: string, version: string) =>
 
 const isProductVisible = () => personalGiftPublicEnabled() || isPersonalGiftPreviewEnabled();
 
+export const listPersonalGiftTemplates = () => products;
 export const listPersonalGiftProducts = () => products.filter(isProductVisible);
 
 export const getPersonalGiftProduct = (slug: string) =>

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { ADVERTISING_COOKIE, buildAdvertisingSnapshot } from "@/lib/advertising/attribution";
 import { getOrganizerSession } from "@/lib/organizer/session";
 import { getPersonalGiftProduct, personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
+import { giftDevice } from "@/lib/personal-gifts/insights";
 import { maxPhotoBytes, parseGiftCrop, prepareGiftPhoto } from "@/lib/personal-gifts/photo";
 import { consumePublicRateLimit, getPublicClientKey, rateLimitHeaders } from "@/lib/security/public-rate-limit";
 import {
@@ -105,7 +106,7 @@ export async function POST(request: Request, { params }: Context) {
   const guest = existing && giftTokenPattern.test(existing) ? existing : personalGuestSecret(creationKey);
   const session = await getOrganizerSession();
   const attribution = buildAdvertisingSnapshot(jar.get(ADVERTISING_COOKIE)?.value, "api", personalGiftPaths.product(product.slug));
-  const created = await createPersonalGift(product, creationKey, guest, session?.email, attribution);
+  const created = await createPersonalGift(product, creationKey, guest, session?.email, attribution, giftDevice(request.headers.get("user-agent") ?? ""));
   if (!created) return missing();
   return refreshGuestCookie(reply(created, 201), guest);
 }

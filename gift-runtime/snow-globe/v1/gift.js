@@ -192,7 +192,7 @@ function flyingLetter(ui, { reduced, anchor, sceneEdges, onClose, onReturn }) {
   };
 }
 
-export function wireGift({ config, ui, ornaments, recipient, draft = false, progressStorage, reduced, startFinale, mayInteract, freezeCamera, resumeCamera, anchor, sceneEdges, onChange, restart, sound, onSampleClose }) {
+export function wireGift({ config, ui, ornaments, recipient, draft = false, progressStorage, reduced, startFinale, mayInteract, freezeCamera, resumeCamera, anchor, sceneEdges, onChange, restart, sound, onSampleClose, onOpen, onCompleted }) {
   const progress = giftProgress(config, progressStorage);
   let ids = [...config.letters.keys()];
   let buttons, running = !draft;
@@ -256,7 +256,7 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
     if (opened !== 'main') progress.add(opened);
     const shouldStart = (opened === 'main' || (!config.main && progress.allRead)) && progress.finish();
     sync();
-    if (shouldStart) startFinale();
+    if (shouldStart) { startFinale(); onCompleted?.(); }
     else if (!wasReady && mainAvailable()) sound?.play('main_ready');
     return ()=>{
       const next = recipient && mainAvailable() && ui.giftSteps.contains(focus) ? ui.giftNext : focus;
@@ -303,6 +303,7 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
     restoredFocus = document.activeElement;
     freezeCamera();
     pending = { id, start: performance.now(), shown: false, sample };
+    if (!sample) onOpen?.();
     if (!sample) sound?.play(id === 'main' ? 'main_open' : `ornament_0${id}`);
     return true;
   }

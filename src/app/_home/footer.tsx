@@ -16,7 +16,7 @@ export function HomeFooter({ variant = "default" }: { variant?: "default" | "neu
         </section>
         <FooterGroup title="Сервис">
           <nav className={styles.groupNav} aria-label="Сервис">
-            <Link href="/account">Мои открытки</Link>
+            <Link href="/account">Мои подарки</Link>
             <Link href="/create" data-home-action="create" data-home-placement="footer">Создать открытку</Link>
             <Link href="/example" data-home-action="example" data-home-placement="footer">Пример открытки</Link>
             {listPersonalGiftProducts().length > 0 && <Link href={personalGiftPaths.catalog}>Личные подарки</Link>}

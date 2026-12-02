@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { AccountLoginForm } from "./login-form";
 import styles from "../account.module.css";
 
-export const metadata: Metadata = { title: "Мои открытки" };
+export const metadata: Metadata = { title: "Мои подарки" };
 
 type Props = { searchParams: Promise<{ error?: string }> };
 
@@ -21,8 +21,8 @@ export default async function AccountLoginPage({ searchParams }: Props) {
         <Link href="/" className={styles.brand}><BrandLogo /></Link>
         <section className={styles.loginCard}>
           <p className={styles.eyebrow}>Для организатора</p>
-          <h1>Ваши открытки всегда под рукой</h1>
-          <p className={styles.lead}>Введите email, указанный при создании открытки. Мы пришлём безопасную ссылку для входа.</p>
+          <h1>Ваши подарки всегда под рукой</h1>
+          <p className={styles.lead}>Введите email, указанный при создании подарка. Мы пришлём безопасную ссылку для входа.</p>
           {error ? <div className={styles.error}>{errorMessage}</div> : null}
           <AccountLoginForm />
         </section>
