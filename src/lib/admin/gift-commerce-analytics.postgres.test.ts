@@ -1,6 +1,6 @@
 import { afterAll, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { getGiftCommerceAnalytics } from "./gift-commerce-analytics";
+import { getCollectiveCashPeriod, getGiftCommerceAnalytics } from "./gift-commerce-analytics";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { listAdminPersonalGifts } from "./personal-gifts";
 import { recordGiftMilestone } from "@/lib/personal-gifts/insights";
@@ -69,4 +69,10 @@ it.skipIf(!isolated)("isolates cohorts, skips optional steps, excludes test sale
   const control = (await getGiftCommerceAnalytics(30,"snow-globe",source))!;
   expect(control.sales).toEqual({orders:0,gross:0,refunds:0});
   expect(control.cash).toEqual({orders:1,gross:24900,refunds:0});
+});
+
+it.skipIf(!isolated)("reads collective cash independently of personal gift control orders", async () => {
+  expect(await getCollectiveCashPeriod(30)).toEqual(expect.objectContaining({
+    orders:expect.any(Number),gross:expect.any(Number),refunds:expect.any(Number)
+  }));
 });

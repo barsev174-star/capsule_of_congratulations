@@ -121,6 +121,6 @@ export async function getCollectiveCashPeriod(days: AdminPeriod,range?:ReportRan
     SELECT count(*) FILTER(WHERE ${filter("paid_at")})::int AS orders,
       COALESCE(sum(payable_amount) FILTER(WHERE ${filter("paid_at")}),0)::float8 AS gross,
       (SELECT COALESCE(sum(r.amount),0)::float8 FROM payment_refunds r JOIN live p ON p.id=r.order_id
-       WHERE p.is_control_purchase=l.is_control_purchase AND r.status='SUCCEEDED' AND ${filter("r.completed_at")}) AS refunds FROM live l GROUP BY l.is_control_purchase`,[range?null:days]);
+       WHERE r.status='SUCCEEDED' AND ${filter("r.completed_at")}) AS refunds FROM live`,[range?null:days]);
   return rows[0];
 }
