@@ -273,8 +273,8 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
   ui.cancelRestart.addEventListener('click',()=>ui.restartDialog.close());
   ui.confirmRestart.addEventListener('click',()=>{
     ui.restartDialog.close();
-    restart();
     ui.shot.focus({preventScroll:true});
+    restart();
   });
   function rebuild() {
     buttons = ids.map(id => {

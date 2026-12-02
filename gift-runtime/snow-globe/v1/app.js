@@ -164,7 +164,6 @@ function initRenderer() {
     failure.name = 'GiftWebGLUnavailable';
     throw failure;
   }
-  webgl.setPixelRatio(profile.dpr);
   webgl.toneMapping = THREE.ACESFilmicToneMapping;
   webgl.toneMappingExposure = preview ? 1.06 : 1.10;
   webgl.outputColorSpace = THREE.SRGBColorSpace;
@@ -376,6 +375,12 @@ let framesRendered = 0;
 let draws = [], last, nextDraw;
 let slowWindows = 0;
 let fastWindows = 0;
+let refreshBufferOnNextFrame = false;
+function resetFrameTiming() {
+  last = nextDraw = undefined;
+  draws = [];
+  slowWindows = fastWindows = 0;
+}
 const finale=createFinale();
 let transformation=finale.step(0,false);
 let pose = motion.sample(performance.now()), lighting = 0;
@@ -562,7 +567,12 @@ const gift = giftConfig ? wireGift({config:giftConfig, ui, ornaments, recipient,
   anchor: id=>id==='main' ? mainGiftPoint() : projectHits().find(hit=>hit.id===id),
   sceneEdges:()=>({left:worldToScreen(shell.localToWorld(new THREE.Vector3(-domeRadius,domeCenter,.43))).x,
     right:photoBounds()?.right ?? innerWidth}),
-  restart:()=>resetGift({keepCamera:inEditor}),
+  restart:()=>{
+    resetGift({keepCamera:inEditor});
+    // The restart dialog just left the top layer. Refresh the canvas at the next paint.
+    refreshBufferOnNextFrame = true;
+    resetFrameTiming();
+  },
   onSampleClose: inEditor ? () => window.parent.postMessage({type:'globe-editor:sample-done'}, location.origin) : undefined,
   sound,
   onChange:(fraction)=>{
@@ -689,26 +699,32 @@ function moveCamera() {
     roomFrameRatio = frameRatio;
   }
 }
-function sizeCanvas() {
+let canvasWidth, canvasHeight, canvasDpr;
+function sizeCanvas(refresh = false) {
   const { clientWidth: width, clientHeight: height } = ui.viewport;
   if (!width || !height) return;
-  camera.aspect = width / height;
-  camera.updateProjectionMatrix();
-  renderer.setSize(width, height, false);
+  const layoutChanged = width !== canvasWidth || height !== canvasHeight;
+  if (refresh || layoutChanged || canvasDpr !== profile.dpr) {
+    renderer.setDrawingBufferSize(width, height, profile.dpr);
+    canvasWidth = width;
+    canvasHeight = height;
+    canvasDpr = profile.dpr;
+  }
+  if (layoutChanged) {
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  }
   flurry?.quality(economy, height, profile.dpr);
   moveCamera();
 }
-new ResizeObserver(sizeCanvas).observe(ui.viewport);
-sizeCanvas();
+new ResizeObserver(() => sizeCanvas()).observe(ui.viewport);
 
 function setQuality(dpr, cap) {
   profile.dpr = dpr;
   frameLimit = cap;
   economy = cap === 30 || dpr < previousDpr * .81;
-  renderer.setPixelRatio(dpr);
   ui.renderScale.textContent = `${nf.format(dpr)}× · ${cap} FPS`;
-  nextDraw = undefined;
-  slowWindows = fastWindows = 0;
+  resetFrameTiming();
   sizeCanvas();
   applyLight();
 }
@@ -912,10 +928,7 @@ if (ornamentView || topperView || objectView) {
   if (!inEditor) setTimeout(() => sound?.prepare({finale:true}), 0);
 }
 
-document.addEventListener('visibilitychange',()=>{
-  last=nextDraw=undefined;
-  draws=[];
-});
+document.addEventListener('visibilitychange',resetFrameTiming);
 
 if (inEditor) {
   let letterVersion, runActive = false;
@@ -979,8 +992,7 @@ if (inEditor) {
         }
       }
       editorVisible = value.visible === true;
-      last = nextDraw = undefined;
-      draws = [];
+      resetFrameTiming();
     }
   });
   window.parent.postMessage({type:'globe-editor:ready'}, location.origin);
@@ -988,6 +1000,10 @@ if (inEditor) {
 
 renderer.setAnimationLoop((now) => {
   if (document.hidden || !editorVisible) return;
+  if (refreshBufferOnNextFrame) {
+    sizeCanvas(true);
+    refreshBufferOnNextFrame = false;
+  }
   const interval = 1000 / frameLimit;
   nextDraw ??= now;
   if (now + .55 < nextDraw) return;
