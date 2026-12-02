@@ -3,7 +3,7 @@ import { newNote } from './draft-letters.js';
 
 const endpoint = location.pathname.replace(/\/runtime\/.*$/, '/server');
 export const photoRightsVersion = 'personal-gift-photo-rights-v2';
-export const photoRightsText = 'Подтверждаю право использовать эту фотографию для оформления и вручения подарка. Я получил необходимые разрешения изображённых лиц или их законных представителей.';
+export const photoRightsText = 'Вправе использовать фото для подарка. Необходимые разрешения получены.';
 const actionKey = 'slovesto:personal:new';
 const auth = (token) => ({Authorization:'Bearer '+token});
 const editPath = (token) => '/p/edit/'+token;
