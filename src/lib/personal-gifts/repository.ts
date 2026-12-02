@@ -82,6 +82,7 @@ export async function createPersonalGift(product: PersonalGiftProduct, creationK
   return withPersonalGiftTransaction(async (client) => {
     const id = randomUUID();
     const guestHash = hashGiftSecret(guest);
+    if (attribution.consentObserved) await client.query("SET LOCAL slovesto.consented_gift_event = 'on'");
     const keyHash = hashGiftSecret(creationKey);
     const result = await client.query<GiftRow>(
       `INSERT INTO personal_gifts(id, product_type, template_version, creator_key_hash, guest_hash, buyer_email, price_kopecks, attribution, is_test,retention_months)
@@ -142,7 +143,7 @@ export async function expiredPersonalGift(token: string, email?: string, guest?:
 export const findPersonalGift = authorizedGift;
 
 export async function savePersonalGift(product: PersonalGiftProduct, token: string, email: string | undefined, guest: string | undefined, revision: number,
-  mutation: string, draft: unknown, photo: Photo, upload: PreparedGiftPhoto | null) {
+  mutation: string, draft: unknown, photo: Photo, upload: PreparedGiftPhoto | null, analyticsConsent=false) {
   return withPersonalGiftTransaction(async (client) => {
     const gift = await authorizedGift(token, "edit", email, guest, client);
     if (!gift || gift.product_type !== product.type || gift.template_version !== product.templateVersion) return null;
@@ -151,6 +152,7 @@ export async function savePersonalGift(product: PersonalGiftProduct, token: stri
     }
     if (gift.revision === revision + 1 && gift.last_mutation_id === mutation) return { snapshot: giftSnapshot(gift, false,product) };
     if (gift.revision !== revision) return { conflict: true as const, revision: gift.revision };
+    if (analyticsConsent) await client.query("SET LOCAL slovesto.consented_gift_event = 'on'");
     let photoId = photo?.id ?? null;
     if (photoId && photoId !== gift.photo_id) return { invalid: true as const };
     if (upload && photo) {
@@ -170,6 +172,12 @@ export async function savePersonalGift(product: PersonalGiftProduct, token: stri
     if (gift.photo_id && gift.photo_id !== photoId) {
       await client.query(`DELETE FROM personal_gift_media m WHERE m.id=$1
         AND NOT EXISTS (SELECT 1 FROM personal_gift_publications p WHERE p.photo_id=m.id)`, [gift.photo_id]);
+    }
+    if (analyticsConsent) {
+      await client.query(`UPDATE personal_gift_facts f
+        SET letter_length=CASE WHEN g.draft->'main'->>'enabled'='true' THEN length(COALESCE(g.draft->'main'->>'body','')) ELSE 0 END,
+          notes_length=(SELECT COALESCE(sum(length(note->>'body')),0)::int FROM jsonb_array_elements(g.draft->'notes') note)
+        FROM personal_gifts g WHERE g.id=$1 AND f.gift_id=g.id AND jsonb_typeof(g.draft->'notes')='array'`, [gift.id]);
     }
     return { snapshot: giftSnapshot({ ...result.rows[0], pending_price_kopecks: gift.pending_price_kopecks }, false,product) };
   });
@@ -208,7 +216,7 @@ export async function publishPersonalGift(token: string, email: string) {
     const gift = await authorizedGift(token, "manage", email, undefined, client);
     if (!gift || gift.access_revoked_at || (!gift.free_granted_at && gift.payment_status !== "PAID")) return null;
     const product = getPersonalGiftTemplate(gift.product_type, gift.template_version);
-    if (!product || !personalGiftCommercialHandoffEnabled(product,Boolean(gift.free_granted_at)) || !product.isReady(gift.draft)) return null;
+    if (!product || !personalGiftCommercialHandoffEnabled(product) || !product.isReady(gift.draft)) return null;
     const order = await client.query(`SELECT o.id FROM personal_gifts g JOIN payment_orders o ON o.id=g.active_paid_order_id
       WHERE g.id=$1 AND o.personal_gift_id=g.id AND o.status IN ('PAID','PARTIALLY_REFUNDED') AND o.confirmed_payment_mode=$2
         AND o.provider_confirmed_at IS NOT NULL FOR UPDATE OF o`, [gift.id, getRobokassaMode()]);
@@ -262,7 +270,7 @@ export async function findPersonalGiftRecipient(token: string) {
   const gift = result.rows[0];
   if (!gift) return null;
   const product = getPersonalGiftTemplate(gift.product_type, gift.template_version);
-  return product && (gift.kind === "TEST" || personalGiftCommercialHandoffEnabled(product,gift.kind==="FREE")) ? gift : null;
+  return product && (gift.kind === "TEST" || personalGiftCommercialHandoffEnabled(product)) ? gift : null;
 }
 
 export async function getPersonalGiftPhoto(photoId: string) {

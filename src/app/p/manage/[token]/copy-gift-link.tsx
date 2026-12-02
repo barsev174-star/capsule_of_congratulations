@@ -14,7 +14,7 @@ export function CopyGiftLink({ url, trackShare }: { url: string; trackShare: () 
     try {
       if (withMessage && navigator.share) {
         await navigator.share({ text: invitation, url });
-        if (process.env.NODE_ENV !== "production" && hasAcceptedAnalyticsConsent()) void trackShare().catch(() => undefined);
+        if (hasAcceptedAnalyticsConsent()) void trackShare().catch(() => undefined);
         setMessage("Подарок передан в меню отправки.");
       } else {
         await navigator.clipboard.writeText(text);

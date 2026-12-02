@@ -60,9 +60,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         <AdminStatCard label="Создано" value={acquisition.totals.created+gifts.counts.created}/>
         <AdminStatCard label="Начато заполнение" value={(journey?.started ?? 0)+gifts.counts.started}/>
         <AdminStatCard label="Подтверждённые платежи" value={collectiveCash.orders+gifts.sales.orders}/>
-        <AdminStatCard label="Выручка" value={formatMoney(collectiveCash.gross+gifts.sales.gross)}/>
-        <AdminStatCard label="Возвраты" value={formatMoney(collectiveCash.refunds+gifts.sales.refunds)}/>
-        <AdminStatCard label="Чистая выручка" value={formatMoney(collectiveCash.gross+gifts.sales.gross-collectiveCash.refunds-gifts.sales.refunds)}/>
+        <AdminStatCard label="Выручка" value={formatMoney(collectiveCash.gross+gifts.cash.gross)}/>
+        <AdminStatCard label="Возвраты" value={formatMoney(collectiveCash.refunds+gifts.cash.refunds)}/>
+        <AdminStatCard label="Чистая выручка" value={formatMoney(collectiveCash.gross+gifts.cash.gross-collectiveCash.refunds-gifts.cash.refunds)}/>
       </div>
       <p className={styles.analyticsNote}>Визиты и готовность показаны по направлениям. Коллективные открытки и личные подарки используют разные критерии готовности и правила подсчёта визитов.</p>
     </AdminDetailPanel>}

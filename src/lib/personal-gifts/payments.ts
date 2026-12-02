@@ -13,6 +13,16 @@ export const personalGiftPaymentKind = "personal-gift";
 
 export class PersonalGiftPaymentError extends Error {}
 
+// Only an operator can provision a row. The email at the caller comes from the verified session.
+export async function controlCheckoutAllowed(giftId: string, email?: string) {
+  if (!email || getRobokassaMode() !== "live") return false;
+  const result = await getPostgresPool().query(
+    "SELECT 1 FROM personal_gift_control_checkouts WHERE gift_id=$1 AND buyer_email=$2 AND expires_at>now()",
+    [giftId, email]
+  );
+  return Boolean(result.rowCount);
+}
+
 export async function createPersonalGiftCheckout(input: {
   giftId: string;
   email: string;
@@ -22,7 +32,7 @@ export async function createPersonalGiftCheckout(input: {
 }) {
   const { giftId, email } = input;
   const product = (await configuredProduct(input.product))!;
-  if (!personalGiftCheckoutEnabled(product) || !input.offerAccepted || !input.privacyAccepted) {
+  if (!input.offerAccepted || !input.privacyAccepted) {
     throw new PersonalGiftPaymentError("Подтвердите условия оплаты и обработки данных.");
   }
   const mode = getRobokassaMode();
@@ -41,11 +51,19 @@ export async function createPersonalGiftCheckout(input: {
       throw new PersonalGiftPaymentError("Сохраните готовый подарок перед оплатой.");
     }
 
-    const { rows: [existing] } = await client.query<{ confirmation_url: string; checkout_mode: string }>(
-      `SELECT a.confirmation_url, a.checkout_mode FROM payment_orders o JOIN payment_attempts a ON a.order_id=o.id
+    const control = mode === "live" && Boolean((await client.query(
+      "SELECT 1 FROM personal_gift_control_checkouts WHERE gift_id=$1 AND buyer_email=$2 AND expires_at>now() FOR SHARE",
+      [giftId, email]
+    )).rowCount);
+    if (!personalGiftCheckoutEnabled(product) && !control) throw new PersonalGiftPaymentError("Продажи закрыты.");
+    const { rows: [existing] } = await client.query<{ confirmation_url: string; checkout_mode: string; is_control_purchase: boolean; payable_amount: number }>(
+      `SELECT a.confirmation_url, a.checkout_mode, o.is_control_purchase, o.payable_amount FROM payment_orders o JOIN payment_attempts a ON a.order_id=o.id
         WHERE o.personal_gift_reference=$1 AND o.status='CREATED' AND a.status='PENDING'
         ORDER BY o.created_at DESC,o.id DESC,a.created_at DESC LIMIT 1`, [giftId]
     );
+    if (control && existing && (!existing.is_control_purchase || existing.payable_amount !== amount)) {
+      throw new PersonalGiftPaymentError("Для контрольной покупки требуется новый заказ на согласованную сумму.");
+    }
     if (existing) {
       if (existing.checkout_mode !== mode) throw new PersonalGiftPaymentError("Режим оплаты изменился. Обратитесь в поддержку.");
       return existing.confirmation_url;
@@ -78,10 +96,10 @@ export async function createPersonalGiftCheckout(input: {
         id, personal_gift_id, personal_gift_reference, amount, currency, status, provider, provider_order_id,
         product_code, list_amount, payable_amount, price_version, merchant_account_id, seller_snapshot,
         provider_invoice_id, receipt_email, receipt, offer_version, refund_rules_version, privacy_version,
-        offer_accepted_at, privacy_accepted_at, created_at, updated_at
-      ) VALUES ($1,$2,$2,$3,'RUB','CREATED','robokassa',$4,$5,$3,$3,$5,$6,$7::jsonb,$4::text::bigint,$8,$9::jsonb,$10,$11,$12,now(),now(),now(),now())`,
+        offer_accepted_at, privacy_accepted_at, created_at, updated_at, is_control_purchase
+      ) VALUES ($1,$2,$2,$3,'RUB','CREATED','robokassa',$4,$5,$3,$3,$5,$6,$7::jsonb,$4::text::bigint,$8,$9::jsonb,$10,$11,$12,now(),now(),now(),now(),$13)`,
     [orderId, giftId, amount, invoice, priceVersion, merchant.id, seller, email, receipt,
-      `${LEGAL_VERSIONS.offer}+${personalGiftOfferVersion}`, LEGAL_VERSIONS.refunds, LEGAL_VERSIONS.privacy]);
+      `${LEGAL_VERSIONS.offer}+${personalGiftOfferVersion}`, LEGAL_VERSIONS.refunds, LEGAL_VERSIONS.privacy, control]);
     await client.query(`INSERT INTO payment_attempts (
         id,order_id,provider,provider_payment_id,amount,confirmation_url,idempotency_key,provider_payload,checkout_mode
       ) VALUES ($1,$2,'robokassa',$3,$4,$5,$2::uuid::text,$6::jsonb,$7)`,
@@ -123,6 +141,8 @@ export async function confirmPersonalGiftPayment(input: {
     if (gift) {
       await client.query(`UPDATE personal_gifts SET payment_status='PAID',active_paid_order_id=$2,
         paid_at=now(),free_granted_at=NULL,expires_at=greatest(expires_at,now()+make_interval(months=>retention_months)),is_test=is_test OR $3='test',updated_at=now() WHERE id=$1`, [giftId, orderId, input.mode]);
+      // Preserve the last consented shape without reading content during the financial callback.
+      await client.query("UPDATE personal_gift_facts SET paid_content=COALESCE(paid_content,content) WHERE gift_id=$1", [giftId]);
       await client.query(`UPDATE personal_gift_publications p SET expires_at=g.expires_at FROM personal_gifts g
         WHERE g.id=$1 AND p.gift_id=g.id AND p.kind<>'TEST'`,[giftId]);
     }

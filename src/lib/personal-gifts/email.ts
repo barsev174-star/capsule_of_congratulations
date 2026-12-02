@@ -1,19 +1,24 @@
+import { createHmac } from "node:crypto";
 import {consumePublicRateLimit} from "@/lib/security/public-rate-limit";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { hasConfiguredEmailTransport, sendTransactionalEmail } from "@/lib/email/transport";
 import { personalGiftPaths } from "./registry";
 import { getPersonalGiftHandoff, giftLinks } from "./repository";
 
+export const recipientMailEnabled = (test: boolean) =>
+  process.env.NODE_ENV !== "production" || test || process.env.SLOVESTO_GIFT_RECIPIENT_MAIL === "1";
+export const recipientRightsVersion = "personal-gift-recipient-address-v1";
+
 type Delivery = "ready" | "paid" | "manage" | "recipient";
 const messages = {
   ready: { subject: "Ваш подарок готов!", text: "Осталось вручить его близкому человеку. Перешлите получателю первую ссылку. Вторую сохраните для себя." },
   paid: { subject: "Подарок Slovesto оплачен", text: "Оплата подтверждена. Теперь вы можете завершить редактирование и подготовить подарок к вручению." },
   manage: { subject: "Управление подарком Slovesto", text: "Откройте подарок в кабинете. При необходимости войдите с этим адресом электронной почты." },
-  recipient: { subject: "Для вас подготовили подарок в Slovesto", text: "Откройте подарок по ссылке. Она даёт доступ к посланиям и фотографии, если её добавил даритель." }
+  recipient: { subject: "Для вас подготовили подарок в Slovesto", text: "Даритель указал этот адрес для вручения личного подарка. Открыть подарок можно по ссылке ниже. По вопросам использования адреса и для прекращения приглашений напишите на support@slovesto.ru." }
 } as const;
 
 export async function sendPersonalGiftEmail(giftId: string, kind: Delivery, options: {
-  email?: string; recipient?: string; retry?: boolean;
+  email?: string; recipient?: string; retry?: boolean; rightsVersion?: string;
 } = {}) {
   if (!hasConfiguredEmailTransport()) return "unavailable";
   const pool = getPostgresPool();
@@ -25,18 +30,22 @@ export async function sendPersonalGiftEmail(giftId: string, kind: Delivery, opti
   const handoff = (kind === "recipient" || kind === "ready") && await getPersonalGiftHandoff(giftId, gift.buyer_email);
   if (kind === "recipient" && (!handoff || !options.recipient)) return "unavailable";
   if(kind==="recipient") {
-    if(process.env.NODE_ENV === "production" && !gift.is_test) return "unavailable";
+    if (!recipientMailEnabled(gift.is_test) || options.rightsVersion !== recipientRightsVersion || options.email !== gift.buyer_email) return "unavailable";
     const address=options.recipient!.trim();
     if(address.length>254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(address)) return "unavailable";
+    const key = process.env.PERSONAL_GIFT_TOKEN_SECRET;
+    if (!key) return "unavailable";
+    const addressKey = createHmac("sha256", key).update("recipient-mail:" + address.toLowerCase()).digest("hex");
+    if ((await pool.query("SELECT 1 FROM personal_gift_email_suppressions WHERE address_key=$1", [addressKey])).rowCount) return "unavailable";
     if(!consumePublicRateLimit({scope:"gift-email-owner",clientKey:gift.buyer_email,limit:10,windowMs:86400000}).allowed) return "limited";
     if(!consumePublicRateLimit({scope:"gift-email-recipient",clientKey:address.toLowerCase(),limit:5,windowMs:86400000}).allowed) return "limited";
   }
   if (kind === "ready" && !handoff) return "unavailable";
-  const claim = await pool.query(`INSERT INTO personal_gift_email_deliveries(gift_id,kind) VALUES($1,$2)
-    ON CONFLICT(gift_id,kind) DO UPDATE SET last_attempt_at=now()
+  const claim = await pool.query(`INSERT INTO personal_gift_email_deliveries(gift_id,kind,rights_version) VALUES($1,$2,$4)
+    ON CONFLICT(gift_id,kind) DO UPDATE SET last_attempt_at=now(),rights_version=EXCLUDED.rights_version
     WHERE personal_gift_email_deliveries.last_attempt_at<now()-interval '5 minutes'
       AND ($3::boolean OR personal_gift_email_deliveries.sent_at IS NULL)
-    RETURNING last_attempt_at`, [giftId, kind, options.retry ?? false]);
+    RETURNING last_attempt_at`, [giftId, kind, options.retry ?? false, kind === "recipient" ? recipientRightsVersion : null]);
   if (!claim.rowCount) return "limited";
   const path = handoff ? handoff.path : personalGiftPaths.manage(giftLinks(giftId).manage);
   const url = new URL(path, process.env.NEXT_PUBLIC_SITE_URL || "https://slovesto.ru").toString();

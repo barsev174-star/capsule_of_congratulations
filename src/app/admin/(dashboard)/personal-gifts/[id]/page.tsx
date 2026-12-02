@@ -14,7 +14,7 @@ import { AdminStatus } from "../../../components/admin-status";
 import styles from "../../../admin.module.css";
 
 export default async function PersonalGiftAdminDetail({ params,searchParams }: { params: Promise<{id:string}>;searchParams:Promise<{result?:string}> }) {
-  const canInspect=await mayInspectGift(await requireAdminRole("admin"));
+  const canInspect=await mayInspectGift(await requireAdminRole("admin"),(await params).id);
   const result = await getAdminPersonalGift((await params).id);
   if (!result) notFound();
   const { gift, orders, email, actions } = result;
@@ -38,6 +38,8 @@ export default async function PersonalGiftAdminDetail({ params,searchParams }: {
         ["Право на вручение",gift.expired?"Истекло":gift.access_revoked_at?"Отозвано":gift.free_granted_at?"Предоставлено бесплатно":gift.payment_status==="PAID"?"После оплаты":"Не предоставлено"],
         ["Вручение",gift.completed_at?"Пройден получателем":gift.opened_at?"Открыт получателем":gift.publication_status === "PUBLISHED" ? "Зафиксирован" : "Черновик"],
         ["Личная фотография",gift.has_photo ? "Добавлена" : "—"],
+        ["Символов в главном письме",gift.letter_length ?? "—"],["Символов в посланиях",gift.notes_length ?? "—"],
+        ["Атмосфера",gift.content?.theme === "dawn" ? "Рассвет" : gift.content?.theme === "evening" ? "Вечер" : "—"],
         ["Заполнено игрушек",gift.content?.notes ?? "—"],["Главное письмо",gift.content?.main ? "Добавлено" : "—"]
       ].map(([label,value])=><div key={String(label)} className={styles.detailField}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </AdminDetailPanel>
@@ -60,7 +62,7 @@ export default async function PersonalGiftAdminDetail({ params,searchParams }: {
       {key:"invoice",label:"Robokassa",render:o=>o.invoice ?? "—"},
       {key:"amount",label:"Сумма",render:o=>formatMoney(o.amount)},
       {key:"status",label:"Статус",render:o=><AdminStatus domain="order" value={o.status} />},
-      {key:"paid",label:"Подтверждение",render:o=><>{formatAdminDate(o.paid_at,true)}{o.mode === "test" && " · Тест"}</>}
+      {key:"paid",label:"Подтверждение",render:o=><>{formatAdminDate(o.paid_at,true)}{o.is_control_purchase && " · Контрольная покупка"}{o.mode === "test" && " · Тест"}</>}
     ]}/></AdminDetailPanel>
     <AdminDetailPanel title="Письма">
       <AdminDataTable label="Письма" rows={email} columns={[

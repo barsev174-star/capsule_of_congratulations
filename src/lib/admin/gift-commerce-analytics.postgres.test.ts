@@ -65,4 +65,8 @@ it.skipIf(!isolated)("isolates cohorts, skips optional steps, excludes test sale
   expect(JSON.stringify(all)).not.toMatch(/Тестовый|Тестовая|Текст,|example\.test/);
   const admin = await listAdminPersonalGifts({days:null,offset:0,search:orders[0],readiness:"READY",payment:"PAID",publication:"PUBLISHED"});
   expect(admin.map(g=>g.id)).toEqual([ids[0]]);
+  await db.query("UPDATE payment_orders SET is_control_purchase=true WHERE id=$1",[orders[0]]);
+  const control = (await getGiftCommerceAnalytics(30,"snow-globe",source))!;
+  expect(control.sales).toEqual({orders:0,gross:0,refunds:0});
+  expect(control.cash).toEqual({orders:1,gross:24900,refunds:0});
 });

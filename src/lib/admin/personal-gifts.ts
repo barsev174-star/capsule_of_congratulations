@@ -11,7 +11,7 @@ type GiftSummary = {
 };
 type Details = GiftSummary & {
   paid_at: Date | null; published_at: Date | null; completed_at: Date | null; started_at: Date | null;
-  ready_at: Date | null; basics_at: Date | null; content: Shape | null; has_photo: boolean;
+  ready_at: Date | null; basics_at: Date | null; content: Shape | null; has_photo: boolean; letter_length: number | null; notes_length: number | null;
 };
 const fields = `g.id,g.product_type,g.template_version,g.buyer_email,g.readiness,g.payment_status,g.publication_status,g.is_test,
   g.free_granted_at,g.access_revoked_at,EXISTS(SELECT 1 FROM payment_orders o WHERE o.personal_gift_reference=g.id AND o.status='CREATED') AS pending,
@@ -48,12 +48,13 @@ export async function getAdminPersonalGift(id: string) {
   if (!isPostgresConfigured() || !giftUuidPattern.test(id)) return null;
   const db = getPostgresPool();
   const { rows: [gift] } = await db.query<Details>(`SELECT ${fields},g.paid_at,g.published_at,
-    f.started_at,f.basics_at,f.ready_at,f.completed_at,f.content,g.photo_id IS NOT NULL AS has_photo
+    f.started_at,f.basics_at,f.ready_at,f.completed_at,f.content,g.photo_id IS NOT NULL AS has_photo,
+    f.letter_length,f.notes_length
     FROM personal_gifts g LEFT JOIN personal_gift_facts f ON f.gift_id=g.id WHERE g.id=$1`, [id]);
   if (!gift) return null;
   const [orders,email,actions] = await Promise.all([
-    db.query<{ id: string; invoice: string; status: string; amount: number; paid_at: Date | null; mode: string | null }>(`
-      SELECT id,provider_order_id AS invoice,status,payable_amount AS amount,provider_confirmed_at AS paid_at,confirmed_payment_mode AS mode
+    db.query<{ id: string; is_control_purchase:boolean; invoice: string; status: string; amount: number; paid_at: Date | null; mode: string | null }>(`
+      SELECT id,is_control_purchase,provider_order_id AS invoice,status,payable_amount AS amount,provider_confirmed_at AS paid_at,confirmed_payment_mode AS mode
       FROM payment_orders WHERE personal_gift_reference=$1 ORDER BY created_at DESC LIMIT 50`, [id]),
     db.query<{ id: string; kind: string; last_attempt_at: Date; sent_at: Date | null }>(`
       SELECT kind AS id,kind,last_attempt_at,sent_at FROM personal_gift_email_deliveries WHERE gift_id=$1 ORDER BY last_attempt_at DESC`, [id]),

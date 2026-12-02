@@ -1,1 +1,1 @@
-export const personalGiftOfferVersion = "personal-gifts-v1";
+export const personalGiftOfferVersion = "personal-gifts-v2";

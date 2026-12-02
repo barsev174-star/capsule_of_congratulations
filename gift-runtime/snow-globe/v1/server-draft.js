@@ -2,8 +2,8 @@ import { draftDatabase, emptyDraft } from './personal-draft.js';
 import { newNote } from './draft-letters.js';
 
 const endpoint = location.pathname.replace(/\/runtime\/.*$/, '/server');
-export const photoRightsVersion = 'personal-gift-photo-rights-v1';
-export const photoRightsText = 'Подтверждаю, что имею право использовать эту фотографию и получил необходимые разрешения на использование изображений других людей, если такие разрешения требуются.';
+export const photoRightsVersion = 'personal-gift-photo-rights-v2';
+export const photoRightsText = 'Подтверждаю право использовать эту фотографию для оформления и вручения подарка. Я получил необходимые разрешения изображённых лиц или их законных представителей.';
 const actionKey = 'slovesto:personal:new';
 const auth = (token) => ({Authorization:'Bearer '+token});
 const editPath = (token) => '/p/edit/'+token;

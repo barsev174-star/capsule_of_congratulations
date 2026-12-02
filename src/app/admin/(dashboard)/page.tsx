@@ -49,9 +49,9 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       <AdminStatCard label="Создано подарков" value={current.created+gifts.counts.created}/>
       <AdminStatCard label="Реальные продажи" value={cash.orders+gifts.sales.orders}/>
       <AdminStatCard label="Выдано бесплатно за период" value={operations.grants+operations.collective_grants}/>
-      <AdminStatCard label="Выручка до возвратов" value={formatMoney(cash.gross+gifts.sales.gross)}/>
-      <AdminStatCard label="Возвраты" value={formatMoney(cash.refunds+gifts.sales.refunds)}/>
-      <AdminStatCard label="Чистая выручка" value={formatMoney(cash.gross+gifts.sales.gross-cash.refunds-gifts.sales.refunds)}/>
+      <AdminStatCard label="Выручка до возвратов" value={formatMoney(cash.gross+gifts.cash.gross)}/>
+      <AdminStatCard label="Возвраты" value={formatMoney(cash.refunds+gifts.cash.refunds)}/>
+      <AdminStatCard label="Чистая выручка" value={formatMoney(cash.gross+gifts.cash.gross-cash.refunds-gifts.cash.refunds)}/>
     </div></AdminDetailPanel>}
     <div className={styles.twoColumns}>
       <AdminDetailPanel title="Коллективные открытки"><div className={styles.directionStats}>

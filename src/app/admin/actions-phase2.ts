@@ -267,7 +267,7 @@ export async function inspectGiftAction(form:FormData) {
   const mode=form.get("view");
   if(!giftUuidPattern.test(id) || !reason || reason.length>240 || (mode!=="scene" && mode!=="content")) return;
   const {beginInspection,mayInspectGift}=await import("@/lib/personal-gifts/inspection");
-  const record=await mayInspectGift(session) ? await getAdminPersonalGift(id) : null;
+  const record=await mayInspectGift(session,id) ? await getAdminPersonalGift(id) : null;
   const allowed=Boolean(record && !record.gift.expired);
   await recordAdminAction({email:session.email,action:"gift.inspect."+mode,objectType:"personal_gift",objectId:id,reason,result:allowed?"succeeded":"failed"});
   if(!allowed) redirect("/admin/personal-gifts/"+id+"?result=forbidden");

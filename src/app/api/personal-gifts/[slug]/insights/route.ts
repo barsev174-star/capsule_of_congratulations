@@ -3,12 +3,12 @@ import { getOrganizerSession } from "@/lib/organizer/session";
 import { ADVERTISING_COOKIE, buildAdvertisingSnapshot } from "@/lib/advertising/attribution";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { consumePublicRateLimit, getPublicClientKey } from "@/lib/security/public-rate-limit";
-import { giftDevice, recordGiftMilestone } from "@/lib/personal-gifts/insights";
+import { giftDevice, giftInsightsEnabled, recordGiftMilestone } from "@/lib/personal-gifts/insights";
 import { findPersonalGift, findPersonalGiftRecipient, giftGuestCookie, giftUuidPattern, personalGiftServerEnabled } from "@/lib/personal-gifts/repository";
 import { getPersonalGiftProduct } from "@/lib/personal-gifts/registry";
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
-  if (process.env.NODE_ENV === "production") return new Response(null, {status:204, headers:{"Cache-Control":"no-store"}});
+  if (!giftInsightsEnabled()) return new Response(null, {status:204, headers:{"Cache-Control":"no-store"}});
   const product = getPersonalGiftProduct((await params).slug);
   const headers = { "Cache-Control": "no-store" };
   const reject = (status: number) => new Response(null, { status, headers });
@@ -20,18 +20,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const query = new URL(request.url).searchParams;
   const event = query.get("event");
   const jar = await cookies();
+  const attribution = buildAdvertisingSnapshot(jar.get(ADVERTISING_COOKIE)?.value);
+  if (!attribution.consentObserved) return reject(204);
   const token = request.headers.get("authorization")?.match(/^Bearer ([A-Za-z0-9_-]+)$/)?.[1] ?? "";
   if (/bot|crawler|spider|preview|facebookexternalhit/i.test(request.headers.get("user-agent") ?? "")) return reject(204);
   if (event==="opened" || event==="completed" || event==="scene" || event==="read" || event==="finaleEnd") {
-    if (event!=="opened" && event!=="completed" && !buildAdvertisingSnapshot(jar.get(ADVERTISING_COOKIE)?.value).consentObserved) return reject(204);
     const gift = await findPersonalGiftRecipient(token);
     const session = await getOrganizerSession();
     if (!gift || gift.kind === "TEST" || gift.product_type !== product.type || (session && session.email === gift.owner_email)) return reject(404);
     await recordGiftMilestone(gift.gift_id, event);
     return reject(204);
   }
-  const attribution = buildAdvertisingSnapshot(jar.get(ADVERTISING_COOKIE)?.value);
-  if (!attribution.consentObserved) return reject(204);
   if (event === "preview") {
     const session = await getOrganizerSession();
     const gift = await findPersonalGift(token, "edit", session?.email, jar.get(giftGuestCookie)?.value);

@@ -10,8 +10,8 @@ import {
   formatPersonalGiftPrice, getPersonalGiftTemplate, personalGiftCheckoutEnabled, personalGiftCommercialHandoffEnabled,
   personalGiftCreateEnabled, personalGiftPaths
 } from "@/lib/personal-gifts/registry";
-import { createPersonalGiftCheckout, latestPersonalGiftOrder, PersonalGiftPaymentError } from "@/lib/personal-gifts/payments";
-import { sendPersonalGiftEmail } from "@/lib/personal-gifts/email";
+import { controlCheckoutAllowed, createPersonalGiftCheckout, latestPersonalGiftOrder, PersonalGiftPaymentError } from "@/lib/personal-gifts/payments";
+import { recipientMailEnabled, recipientRightsVersion, sendPersonalGiftEmail } from "@/lib/personal-gifts/email";
 import { logger } from "@/lib/logger";
 import { LocalVerificationLink } from "./local-verification-link";
 import { recordGiftMilestone } from "@/lib/personal-gifts/insights";
@@ -68,7 +68,7 @@ async function handoff(token: string) {
 async function checkout(token: string, form: FormData) {
   "use server";
   const { gift, product, email } = await readManage(token);
-  if (!email || !gift.buyer_email || !personalGiftCheckoutEnabled(product)) notFound();
+  if (!email || gift.buyer_email !== email) notFound();
   let url: string;
   try {
     url = await createPersonalGiftCheckout({
@@ -85,8 +85,8 @@ async function checkout(token: string, form: FormData) {
 
 async function publish(token: string, form: FormData) {
   "use server";
-  const { email, product, gift:current } = await readManage(token);
-  if (!email || !personalGiftCommercialHandoffEnabled(product,Boolean(current.free_granted_at))) notFound();
+  const { email, product } = await readManage(token);
+  if (!email || !personalGiftCommercialHandoffEnabled(product)) notFound();
   const recipient = form.get("confirm") === "on" && await publishPersonalGift(token, email);
   if (recipient) {
     const { gift } = await readManage(token);
@@ -102,12 +102,12 @@ async function emailLink(token: string, form: FormData) {
   const kind = form.get("kind");
   if (kind !== "manage" && kind !== "recipient" && kind !== "paid" && kind !== "ready") notFound();
   const recipient = String(form.get("recipient") ?? "").trim();
-  if (kind === "recipient" && process.env.NODE_ENV === "production" && !gift.is_test) notFound();
+  if (kind === "recipient" && !recipientMailEnabled(gift.is_test)) notFound();
   if (kind === "recipient" && form.get("confirmRecipient") !== "on") redirect(personalGiftPaths.manage(token)+"?status=confirm");
   if (kind === "recipient" && (recipient.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))) {
     redirect(personalGiftPaths.manage(token) + "?status=email");
   }
-  const status = await sendPersonalGiftEmail(gift.id, kind, { email, recipient, retry: true }).catch(() => "error");
+  const status = await sendPersonalGiftEmail(gift.id, kind, { email, recipient, retry: true, rightsVersion: recipientRightsVersion }).catch(() => "error");
   redirect(personalGiftPaths.manage(token) + "?status=" + (status === "sent" ? "delivered" : status));
 }
 
@@ -129,7 +129,7 @@ const statusText = {
   unavailable: "Действие сейчас недоступно. Проверьте состояние подарка.",
   checkout: "Платёж не начат. Проверьте готовность подарка и подтверждение условий оплаты.",
   published: "Подарок готов к вручению. Скопируйте ссылку получателя.",
-  delivered: "Письмо отправлено."
+  delivered: "Почтовый сервис принял письмо к отправке."
 } as const;
 
 export default async function ManageGift({ params, searchParams }: Props) {
@@ -147,9 +147,9 @@ export default async function ManageGift({ params, searchParams }: Props) {
   const price = formatPersonalGiftPrice({ priceKopecks: item.checkoutPriceKopecks ?? product.priceKopecks });
   const test = testGiftHandoffEnabled();
   const editable = !gift.access_revoked_at && gift.publication_status === "DRAFT" && (item.freeAccess || ["UNPAID", "PAID"].includes(gift.payment_status));
-  const canCheckout = !item.freeAccess && !item.revoked && gift.payment_status === "UNPAID" && personalGiftCheckoutEnabled(product);
+  const canCheckout = !item.freeAccess && !item.revoked && gift.payment_status === "UNPAID" && (personalGiftCheckoutEnabled(product) || await controlCheckoutAllowed(gift.id, email));
   const latestOrder = canCheckout && email ? await latestPersonalGiftOrder(gift.id, email) : undefined;
-  const canPublish = (item.freeAccess || gift.payment_status === "PAID") && editable && personalGiftCommercialHandoffEnabled(product,item.freeAccess);
+  const canPublish = (item.freeAccess || gift.payment_status === "PAID") && editable && personalGiftCommercialHandoffEnabled(product);
   const delivery = email && gift.publication_status === "PUBLISHED" && await getPersonalGiftHandoff(gift.id, email);
   const draft = isSnowGlobeDraft(item.draft) ? item.draft : null;
   const notes = draft?.notes.filter(note => note.body.trim()).length ?? 0;
@@ -198,8 +198,8 @@ export default async function ManageGift({ params, searchParams }: Props) {
         {!gift.buyer_email ? <p>Подтвердите email выше, чтобы перейти к оплате.</p> : !item.ready
           ? <p>Заполните обязательные поля, добавьте главное письмо или не менее трёх посланий в игрушках и сохраните подарок.</p> :
           <form action={checkout.bind(null, token)}>
-            <p><label><input name="offer" type="checkbox" required /> Принимаю <Link href="/p/payment/terms">условия покупки личного подарка</Link> и <Link href="/refunds">правила возврата</Link></label></p>
-            <p><label><input name="privacy" type="checkbox" required /> Принимаю <Link href="/privacy">политику обработки данных</Link></label></p>
+            <p><label><input name="offer" type="checkbox" required /> Принимаю <Link href="/offer">публичную оферту</Link>, <Link href="/p/payment/terms">условия покупки личного подарка</Link> и <Link href="/refunds">правила возврата</Link></label></p>
+            <p><label><input name="privacy" type="checkbox" required /> Я ознакомился с <Link href="/privacy">политикой обработки персональных данных</Link></label></p>
             <button type="submit" className="slv-button slv-button--primary">Оплатить подарок · {price}</button>
           </form>}
       </section>}
@@ -214,10 +214,10 @@ export default async function ManageGift({ params, searchParams }: Props) {
       {delivery && <section style={{ marginBlock: 24 }}>
         <h2 className="slv-heading-3">Отправьте персональную ссылку</h2>
         <CopyGiftLink trackShare={trackShare.bind(null, token)} url={new URL(delivery.path, process.env.NEXT_PUBLIC_SITE_URL || "https://slovesto.ru").href} />
-        {(process.env.NODE_ENV !== "production" || gift.is_test) && <details><summary>Отправить по email</summary><form action={emailLink.bind(null, token)} style={{ marginBlock: 16, maxWidth: 380 }}>
+        {recipientMailEnabled(gift.is_test) && <details><summary>Отправить по email</summary><form action={emailLink.bind(null, token)} style={{ marginBlock: 16, maxWidth: 380 }}>
           <input type="hidden" name="kind" value="recipient" />
           <label className="slv-field">Email получателя<input name="recipient" type="email" maxLength={254} required /></label>
-          <label><input type="checkbox" required name="confirmRecipient"/> Подтверждаю отправку на этот адрес</label>
+          <label><input type="checkbox" required name="confirmRecipient"/> Подтверждаю, что вправе использовать указанный адрес электронной почты для вручения подарка.</label>
           <button type="submit" className="slv-button slv-button--secondary">Отправить ссылку получателю</button>
         </form></details>}
       </section>}

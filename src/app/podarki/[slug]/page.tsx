@@ -6,6 +6,7 @@ import { formatPersonalGiftPrice, getPersonalGiftActions, personalGiftCommercial
 import { FaqSection } from "../../_home/faq-section";
 import { PricingSection } from "../../_home/pricing-section";
 import { createGiftLabel, GiftProductActions, GiftProductImage, GiftSite } from "../gift-site";
+import { giftInsightsEnabled } from "@/lib/personal-gifts/insights";
 import { GiftProductInsights } from "../gift-product-insights";
 import { GiftVideo } from "../gift-video";
 import { snowGlobeContentDescription } from "@/lib/personal-gifts/snow-globe-marketing";
@@ -82,7 +83,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
   return (
     <GiftSite product={product}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredProduct).replace(/</g, "\\u003c") }} />
-      {process.env.NODE_ENV !== "production" && <GiftProductInsights slug={product.slug} />}
+      {giftInsightsEnabled() && <GiftProductInsights slug={product.slug} />}
       <section id="hero" className={`slv-container ${styles.hero} ${!media ? styles.withoutMedia : ""}`}>
         <div className={styles.heroBody}>
           <h1 className="slv-heading-1 text-balance">{marketing.headline}</h1>

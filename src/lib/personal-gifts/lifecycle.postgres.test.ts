@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { buildAdvertisingSnapshot } from "@/lib/advertising/attribution";
 import { revokePaymentOrder } from "@/lib/payments/admin";
 import { syncRobokassaRefund } from "@/lib/payments/repository";
-import { createPersonalGiftCheckout, confirmPersonalGiftPayment } from "./payments";
+import { controlCheckoutAllowed, createPersonalGiftCheckout, confirmPersonalGiftPayment } from "./payments";
 import { getPersonalGiftTemplate } from "./registry";
 import {
   createPersonalGift, findPersonalGift, giftSnapshot, findPersonalGiftRecipient, getPersonalGiftHandoff, personalGuestSecret,
@@ -96,7 +96,14 @@ it.skipIf(!stage)("publishes atomically after confirmation, emails scoped links,
   expect(readyMessage.text).toContain("/p/manage/" + gift.manage);
   expect(await sendPersonalGiftEmail(gift.id, "ready", { email: buyer, retry: true })).toBe("limited");
   const recipient = "recipient@example.test";
-  expect(await sendPersonalGiftEmail(gift.id, "recipient", { email: buyer, recipient })).toBe("sent");
+  await expect(sendPersonalGiftEmail(gift.id,"recipient",{email:buyer,recipient})).resolves.toBe("unavailable");
+  const blocked = randomUUID()+"@example.test";
+  const addressKey = createHmac("sha256",process.env.PERSONAL_GIFT_TOKEN_SECRET!).update("recipient-mail:"+blocked).digest("hex");
+  await getPostgresPool().query("INSERT INTO personal_gift_email_suppressions(address_key) VALUES($1)",[addressKey]);
+  try {
+    await expect(sendPersonalGiftEmail(gift.id,"recipient",{email:buyer,recipient:blocked,rightsVersion:"personal-gift-recipient-address-v1"})).resolves.toBe("unavailable");
+  } finally { await getPostgresPool().query("DELETE FROM personal_gift_email_suppressions WHERE address_key=$1",[addressKey]); }
+  expect(await sendPersonalGiftEmail(gift.id, "recipient", { email: buyer, recipient, rightsVersion: "personal-gift-recipient-address-v1" })).toBe("sent");
   expect(mocks.sendEmail.mock.lastCall?.[0]).toMatchObject({ to: recipient, text: expect.stringContaining(`/p/${token}`) });
   expect(mocks.sendEmail.mock.lastCall?.[0].text).not.toContain(gift.manage);
 
@@ -204,5 +211,38 @@ it.skipIf(!stage)("honours product restrictions without changing issued links or
   } finally{
     if(prior) await db.query("UPDATE gift_product_settings SET catalog=$2,demo=$3,creation=$4,checkout=$5,price_kopecks=$6,retention_months=$7 WHERE product_type=$1",[product.type,prior.catalog,prior.demo,prior.creation,prior.checkout,prior.price_kopecks,prior.retention_months]);
     else await db.query("DELETE FROM gift_product_settings WHERE product_type=$1",[product.type]);
+  }
+});
+
+it.skipIf(!stage)("limits a live-mode control invoice to its verified owner, gift and time window", async () => {
+  const db = getPostgresPool();
+  const key = randomUUID();
+  const gift = (await createPersonalGift(product,key,personalGuestSecret(key),buyer,buildAdvertisingSnapshot()))!;
+  await savePersonalGift(product,gift.edit,buyer,undefined,0,randomUUID(),draft,null,null);
+  const localMerchant = randomUUID();
+  const args = {giftId:gift.id, product,email:buyer,offerAccepted:true,privacyAccepted:true};
+  vi.stubEnv("ROBOKASSA_MODE","live");
+  vi.stubEnv("ROBOKASSA_LIVE_PASSWORD_1","local-only");
+  vi.stubEnv("ROBOKASSA_LIVE_PASSWORD_2","local-only");
+  vi.stubEnv("SLOVESTO_GIFT_CHECKOUT","0");
+  try {
+    await db.query(`INSERT INTO merchant_accounts(id,provider,merchant_login,secret_reference,seller_full_name,seller_inn,seller_tax_status,status)
+      VALUES($1,'ROBOKASSA',$2,'fixture','Local fixture','000000000000','SELF_EMPLOYED','ACTIVE')`,[localMerchant,localMerchant]);
+    await expect(createPersonalGiftCheckout(args)).rejects.toThrow();
+    await db.query("INSERT INTO personal_gift_control_checkouts VALUES($1,$2,now()+interval '20 minutes')",[gift.id,buyer]);
+    expect(await controlCheckoutAllowed(randomUUID(),buyer)).toBe(false);
+    expect(await controlCheckoutAllowed(gift.id,"other@example.test")).toBe(false);
+    await expect(createPersonalGiftCheckout({...args,email:"other@example.test"})).rejects.toThrow();
+    const url = new URL(await createPersonalGiftCheckout(args));
+    expect(url.searchParams.get("OutSum")).toBe("349.00");
+    expect(await createPersonalGiftCheckout(args)).toBe(url.href);
+    const orders = await db.query("SELECT payable_amount,is_control_purchase FROM payment_orders WHERE personal_gift_id=$1",[gift.id]);
+    expect(orders.rows).toEqual([{payable_amount:34900,is_control_purchase:true}]);
+    await db.query("UPDATE personal_gift_control_checkouts SET expires_at=now() WHERE gift_id=$1",[gift.id]);
+    await expect(createPersonalGiftCheckout(args)).rejects.toThrow();
+  } finally {
+    await db.query("UPDATE merchant_accounts SET status='RETIRED' WHERE id=$1",[localMerchant]);
+    vi.stubEnv("ROBOKASSA_MODE","test");
+    vi.stubEnv("SLOVESTO_GIFT_CHECKOUT","1");
   }
 });

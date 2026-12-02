@@ -5,8 +5,16 @@ import { getAdminAuthEnv, type AdminSession } from "@/lib/admin/auth";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { giftUuidPattern } from "./repository";
 
-export async function mayInspectGift(session:AdminSession|null) {
-  if(process.env.NODE_ENV==="production" || session?.role!=="admin") return false;
+export async function mayInspectGift(session:AdminSession|null,id?:string) {
+  if(session?.role!=="admin") return false;
+  if (process.env.NODE_ENV === "production") {
+    if (!id || !giftUuidPattern.test(id)) return false;
+    return Boolean((await getPostgresPool().query(
+      `SELECT 1 FROM personal_gift_review_permissions r JOIN personal_gifts g ON g.id=r.gift_id
+       WHERE r.gift_id=$1 AND r.admin_email=$2 AND r.expires_at>now() AND (g.is_test OR $3)`,
+      [id,session.email.toLowerCase(),process.env.SLOVESTO_GIFT_SUPPORT_REVIEW === "1"]
+    )).rowCount);
+  }
   return Boolean((await getPostgresPool().query("SELECT 1 FROM gift_content_reviewers WHERE admin_email=$1",[session.email.toLowerCase()])).rowCount);
 }
 const signature=(session:AdminSession,id:string,expires:number)=>createHmac("sha256",getAdminAuthEnv().sessionSecret)
@@ -19,7 +27,7 @@ export async function beginInspection(session:AdminSession,id:string) {
 }
 export async function inspectGift(id:string) {
   const session=await getAdminSession();
-  if(!giftUuidPattern.test(id) || !session || !await mayInspectGift(session)) return null;
+  if(!giftUuidPattern.test(id) || !session || !await mayInspectGift(session,id)) return null;
   const [stamp,mac]=( (await cookies()).get("slv_gift_inspection")?.value ?? "").split(".");
   if(!/^\d{13}$/.test(stamp) || Number(stamp)<=Date.now() || !/^[0-9a-f]{64}$/.test(mac ?? "")) return null;
   if(!timingSafeEqual(Buffer.from(mac,"hex"),Buffer.from(signature(session,id,Number(stamp)),"hex"))) return null;

@@ -61,6 +61,7 @@ const readTags = (get: (key: string) => unknown): Tags => {
   for (const key of utmKeys) {
     const value = get(key);
     if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,63}$/i.test(value)) continue;
+    if (/[A-Za-z0-9_-]{43}/.test(value)) continue; // Private gift capabilities must never become campaign labels.
     if (/\d{7,}/.test(value) && !directKeys.some((directKey) => tags[directKey] === value)) continue;
     tags[key] = key === "utm_source" || key === "utm_medium" ? value.toLowerCase() : value;
   }

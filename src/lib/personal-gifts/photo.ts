@@ -1,6 +1,6 @@
 import sharp from "sharp";
 
-export const photoConsentVersion = "personal-gift-photo-rights-v1";
+export const photoConsentVersion = "personal-gift-photo-rights-v2";
 export const maxPhotoBytes = 8 * 1024 * 1024;
 const maxPixels = 40_000_000;
 const longSide = 1920;

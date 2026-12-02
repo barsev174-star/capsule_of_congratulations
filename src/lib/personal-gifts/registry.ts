@@ -102,5 +102,5 @@ const isCommercialPersonalGift = (product: PersonalGiftProduct) =>
 export const personalGiftCheckoutEnabled = (product: PersonalGiftProduct) =>
   product.settings?.checkout!==false && personalGiftCreateEnabled(product) && isCommercialPersonalGift(product) && process.env.SLOVESTO_GIFT_CHECKOUT === "1";
 
-export const personalGiftCommercialHandoffEnabled = (product: PersonalGiftProduct,freeAccess=false) =>
-  personalGiftRuntimeEnabled(product) && (freeAccess || isCommercialPersonalGift(product)) && process.env.SLOVESTO_GIFT_HANDOFF === "1";
+export const personalGiftCommercialHandoffEnabled = (product: PersonalGiftProduct) =>
+  personalGiftRuntimeEnabled(product) && process.env.SLOVESTO_GIFT_HANDOFF === "1";

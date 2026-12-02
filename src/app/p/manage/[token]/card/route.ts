@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { ADVERTISING_COOKIE, parseBrowserAttribution } from "@/lib/advertising/attribution";
 import { getOrganizerSession } from "@/lib/organizer/session";
 import { findPersonalGift, getPersonalGiftHandoff, personalGiftServerEnabled } from "@/lib/personal-gifts/repository";
 import { recordGiftMilestone } from "@/lib/personal-gifts/insights";
@@ -17,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
   const options = new URL(request.url).searchParams;
   const name = options.get("name") === "1" && isSnowGlobeDraft(gift.draft) ? gift.draft.recipient : undefined;
   const card = await makeGiftCard(gift.product_type, url, name);
-  if (options.has("download")) await recordGiftMilestone(gift.id, "download").catch(() => undefined);
+  if (options.has("download") && parseBrowserAttribution((await cookies()).get(ADVERTISING_COOKIE)?.value)) await recordGiftMilestone(gift.id, "download").catch(() => undefined);
   return new Response(new Uint8Array(card), { headers: { ...headers, "Content-Type": "image/png",
     "Content-Disposition": (options.has("download") ? "attachment" : "inline") + '; filename="Slovesto.png"' } });
 }

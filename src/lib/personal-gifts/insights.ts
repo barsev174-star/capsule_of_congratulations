@@ -1,5 +1,7 @@
 import { getPostgresPool } from "@/lib/db/postgres";
 
+export const giftInsightsEnabled = () => process.env.NODE_ENV !== "production" || process.env.SLOVESTO_GIFT_INSIGHTS === "1";
+
 export const giftDevice = (agent: string) => /iPad|Tablet|Android(?!.*Mobile)/i.test(agent) ? "tablet"
   : /Mobile|iPhone|Android/i.test(agent) ? "mobile" : "desktop";
 
@@ -10,7 +12,7 @@ const milestones = {
 } as const;
 
 export async function recordGiftMilestone(id: string, event: keyof typeof milestones) {
-  if (process.env.NODE_ENV === "production") return;
+  if (!giftInsightsEnabled()) return;
   const column = milestones[event];
   await getPostgresPool().query(`UPDATE personal_gift_facts SET ${column}=now()
     WHERE gift_id=$1 AND ${column} IS NULL
