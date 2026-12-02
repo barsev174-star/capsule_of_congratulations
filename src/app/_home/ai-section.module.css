@@ -458,3 +458,7 @@
     animation: none;
   }
 }
+@media (max-width: 359px) {
+  .demo { grid-template-columns: minmax(0, 1fr); }
+  .tabs { flex-wrap: wrap; }
+}

@@ -57,7 +57,7 @@ export async function checkBrowserStyles(base, args) {
 
   try {
     for (const [layout, viewport] of Object.entries(layouts)) {
-      const context = await browser.newContext({ viewport, reducedMotion: "reduce" });
+      const context = await browser.newContext({ viewport, ignoreHTTPSErrors: origin.protocol === "https:", reducedMotion: "reduce" });
       async function open(path) {
         const page = await context.newPage();
         const response = await page.goto(new URL(path, origin).href, { waitUntil: "domcontentloaded" });
@@ -118,8 +118,9 @@ export async function checkBrowserStyles(base, args) {
       assert.equal((await style(design.locator('[aria-invalid="true"]'), ["borderColor"])).borderColor, rgb.error);
       assert.equal((await style(giftPrice, ["color"])).color, rgb.primary);
       assert.match(await giftPrice.innerText(), /249\s*₽ единоразово/u);
-      assert.match(await gift.locator("#price").innerText(), /Оплата и вручение пока недоступны/);
-      assert.equal(await gift.locator("#price li").count(), 12);
+      assert.match(await gift.locator("#price").innerText(), args.includes("--test-checkout")
+        ? /Все настройки входят в стоимость подарка/ : /Оплата и вручение пока недоступны/);
+      assert.equal(await gift.locator("#price li").count(), 10);
       assert.deepEqual(await style(giftPrimary, ["backgroundColor", "color"]), { backgroundColor: rgb.primary, color: rgb.white });
       await designPrimary.hover();
       assert.equal((await style(designPrimary, ["backgroundColor"])).backgroundColor, rgb.hover);

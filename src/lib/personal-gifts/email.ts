@@ -3,8 +3,9 @@ import { hasConfiguredEmailTransport, sendTransactionalEmail } from "@/lib/email
 import { personalGiftPaths } from "./registry";
 import { getPersonalGiftHandoff, giftLinks } from "./repository";
 
-type Delivery = "paid" | "manage" | "recipient";
+type Delivery = "ready" | "paid" | "manage" | "recipient";
 const messages = {
+  ready: { subject: "Ваш подарок готов!", text: "Осталось вручить его близкому человеку. Перешлите получателю первую ссылку. Вторую сохраните для себя." },
   paid: { subject: "Подарок Slovesto оплачен", text: "Оплата подтверждена. Теперь вы можете завершить редактирование и подготовить подарок к вручению." },
   manage: { subject: "Управление подарком Slovesto", text: "Откройте подарок в кабинете. При необходимости войдите с этим адресом электронной почты." },
   recipient: { subject: "Для вас подготовили подарок в Slovesto", text: "Откройте подарок по ссылке. Она даёт доступ к посланиям и фотографии, если её добавил даритель." }
@@ -20,8 +21,9 @@ export async function sendPersonalGiftEmail(giftId: string, kind: Delivery, opti
     [giftId]
   );
   if (!gift || (options.email && gift.buyer_email !== options.email) || (kind === "paid" && gift.payment_status !== "PAID")) return "unavailable";
-  const handoff = kind === "recipient" && await getPersonalGiftHandoff(giftId, gift.buyer_email);
+  const handoff = (kind === "recipient" || kind === "ready") && await getPersonalGiftHandoff(giftId, gift.buyer_email);
   if (kind === "recipient" && (!handoff || !options.recipient)) return "unavailable";
+  if (kind === "ready" && !handoff) return "unavailable";
   const claim = await pool.query(`INSERT INTO personal_gift_email_deliveries(gift_id,kind) VALUES($1,$2)
     ON CONFLICT(gift_id,kind) DO UPDATE SET last_attempt_at=now()
     WHERE personal_gift_email_deliveries.last_attempt_at<now()-interval '5 minutes'
@@ -30,12 +32,15 @@ export async function sendPersonalGiftEmail(giftId: string, kind: Delivery, opti
   if (!claim.rowCount) return "limited";
   const path = handoff ? handoff.path : personalGiftPaths.manage(giftLinks(giftId).manage);
   const url = new URL(path, process.env.NEXT_PUBLIC_SITE_URL || "https://slovesto.ru").toString();
+  const manage = new URL(personalGiftPaths.manage(giftLinks(giftId).manage), url).href;
+  const links = kind === "ready" ? [["Открыть подарок получателя", url], ["Управление подарком для покупателя", manage]]
+    : [[kind === "recipient" ? "Открыть подарок" : "Управление подарком", url]];
   const { subject, text } = messages[kind];
   try {
     await sendTransactionalEmail({
-      to: handoff ? options.recipient! : gift.buyer_email,
-      subject, text: `${text}\n\n${url}`,
-      html: `<p>${text}</p><p><a href="${url}">Открыть в Slovesto</a></p>`,
+      to: kind === "recipient" ? options.recipient! : gift.buyer_email,
+      subject, text: [text, ...links.map(([label, href]) => label + "\n" + href)].join("\n\n"),
+      html: `<h1>${subject}</h1><p>${text}</p>` + links.map(([label, href]) => `<p><a href="${href}">${label}</a></p>`).join(""),
       idempotencyKey: `personal-gift-${kind}-${giftId}-${claim.rows[0].last_attempt_at.valueOf()}`
     });
     await pool.query("UPDATE personal_gift_email_deliveries SET sent_at=now() WHERE gift_id=$1 AND kind=$2", [giftId, kind]);

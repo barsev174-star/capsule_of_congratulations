@@ -87,6 +87,12 @@ it.skipIf(!stage)("publishes atomically after confirmation, emails scoped links,
   expect(await savePersonalGift(product, gift.edit, buyer, undefined, 1, randomUUID(), draft, null, null)).toEqual({ locked: true });
   expect(await sendPersonalGiftEmail(gift.id, "paid")).toBe("sent");
   expect(await sendPersonalGiftEmail(gift.id, "paid", { retry: true })).toBe("limited");
+  expect(await sendPersonalGiftEmail(gift.id, "ready", { email: buyer })).toBe("sent");
+  const readyMessage = mocks.sendEmail.mock.lastCall?.[0];
+  expect(readyMessage.to).toBe(buyer);
+  expect(readyMessage.text).toContain("/p/" + token);
+  expect(readyMessage.text).toContain("/p/manage/" + gift.manage);
+  expect(await sendPersonalGiftEmail(gift.id, "ready", { email: buyer, retry: true })).toBe("limited");
   const recipient = "recipient@example.test";
   expect(await sendPersonalGiftEmail(gift.id, "recipient", { email: buyer, recipient })).toBe("sent");
   expect(mocks.sendEmail.mock.lastCall?.[0]).toMatchObject({ to: recipient, text: expect.stringContaining(`/p/${token}`) });

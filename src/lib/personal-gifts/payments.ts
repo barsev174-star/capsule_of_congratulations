@@ -139,3 +139,11 @@ export async function getPersonalGiftOrder(orderId: string, email: string) {
      WHERE o.id=$1 AND g.buyer_email=$2 AND g.expires_at>now()`, [orderId, email]);
   return order ?? null;
 }
+
+export async function latestPersonalGiftOrder(giftId: string, email: string) {
+  const { rows } = await getPostgresPool().query<{ id: string; status: string }>(
+    `SELECT o.id, o.status FROM payment_orders o JOIN personal_gifts g ON g.id=o.personal_gift_id
+     WHERE g.id=$1 AND g.buyer_email=$2 ORDER BY o.created_at DESC LIMIT 1`, [giftId, email]
+  );
+  return rows[0];
+}

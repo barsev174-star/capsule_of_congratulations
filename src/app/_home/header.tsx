@@ -171,9 +171,13 @@ export function HomeHeader({ variant = "home", product, showPersonalGifts = fals
       }
     };
 
+    const desktop = window.matchMedia?.("(min-width: 1280px)");
+    const closeOnDesktop = () => { if (desktop?.matches) setMenuOpen(false); };
+    desktop?.addEventListener?.("change", closeOnDesktop);
     document.addEventListener("pointerdown", closeOnOutsidePointerDown);
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      desktop?.removeEventListener?.("change", closeOnDesktop);
       document.removeEventListener("pointerdown", closeOnOutsidePointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
@@ -208,6 +212,7 @@ export function HomeHeader({ variant = "home", product, showPersonalGifts = fals
           <span />
         </button>
 
+        {menuOpen && <div aria-hidden="true" className={styles.menuBackdrop} onClick={() => setMenuOpen(false)} />}
         {menuOpen ? (
           <nav ref={navRef} id="mobile-nav" aria-label="Мобильная навигация" className={styles.mobileNav}>
             {navItems.map((item) => (

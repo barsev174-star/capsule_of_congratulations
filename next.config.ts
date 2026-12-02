@@ -21,6 +21,10 @@ const nextConfig: NextConfig = {
         ]
       },
       {
+        source: "/p/manage/:token",
+        headers: [{ key: "Referrer-Policy", value: "strict-origin" }]
+      },
+      {
         source: "/assets/share-og/:path*",
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }]
       }

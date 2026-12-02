@@ -73,6 +73,11 @@ export async function GET(request: Request, { params }: Context) {
   const gift = await findPersonalGift(token, "edit", session?.email, jar.get(giftGuestCookie)?.value);
   if (!gift || gift.product_type !== product.type || gift.template_version !== product.templateVersion) return missing();
   if (query.has("photo")) return sendPhoto(gift.photo_id);
+  if (query.get("role") === "owner") {
+    const snapshot = giftSnapshot(gift);
+    if (!snapshot.ready || !["PAID", "UNPAID"].includes(gift.payment_status)) return missing();
+    return reply({ id: gift.id, draft: gift.draft, photo: snapshot.photo });
+  }
   return reply(giftSnapshot(gift));
 }
 

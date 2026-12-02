@@ -4,7 +4,8 @@ export const metadata: Metadata = {
   title: "Личный подарок Slovesto",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
-  openGraph: { title: "Личный подарок Slovesto", images: [] }
+  description: "Для вас подготовили личный подарок.",
+  openGraph: { title: "Для вас подарок", description: "Откройте личный подарок Slovesto.", images: ["/brand/og-default-1200x630.png"] }
 };
 
 export default function PersonalGiftLayout({ children }: { children: React.ReactNode }) {

@@ -1,3 +1,4 @@
+import styles from "../gift-management.module.css";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getOrganizerSession } from "@/lib/organizer/session";
@@ -12,7 +13,7 @@ export default async function PersonalGiftPayment({ searchParams }: {
   if (typeof id !== "string" || !personalGiftServerEnabled()) notFound();
   const session = await getOrganizerSession();
   if (!session) {
-    return <main className="slv-container"><h1 className="slv-heading-1">Оплата подарка</h1>
+    return <main className={styles.page}><h1 className="slv-heading-1">Оплата подарка</h1>
       <p>Войдите с подтверждённым email и откройте подарок в кабинете.</p>
       <Link href="/account">Мои подарки</Link></main>;
   }
@@ -21,13 +22,16 @@ export default async function PersonalGiftPayment({ searchParams }: {
   if (!order || !product || !personalGiftCreateEnabled(product)) notFound();
   const pending = order.status === "CREATED";
   const title = order.status === "PAID" ? "Оплата подтверждена"
-    : pending && result === "canceled" ? "Оплата не завершена"
+    : order.status === "REFUNDED" ? "Средства возвращены"
+    : order.status === "REVOKED" ? "Доступ отозван"
+    : order.status === "CANCELED" || (pending && result === "canceled") ? "Оплата не завершена"
       : pending ? "Ожидаем подтверждение оплаты" : "Оплата подарка";
-  return <main className="slv-container" style={{ paddingBlock: 36 }}>
+  return <main className={styles.page}>
     <h1 className="slv-heading-1">{title}</h1>
+    {order.status === "PAID" && <p>Вы можете ещё раз проверить содержимое и подготовить подарок к вручению.</p>}
     {pending && <p>Если деньги списались, дождитесь подтверждения Robokassa и обновите страницу.</p>}
     <Link className="slv-button slv-button--primary" href={personalGiftPaths.manage(giftLinks(order.gift_id).manage)} prefetch={false}>
-      Управление подарком
+      {order.status === "PAID" ? "Перейти к подготовке подарка" : "Управление подарком"}
     </Link>
   </main>;
 }

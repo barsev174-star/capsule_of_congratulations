@@ -20,8 +20,10 @@ import { createSound, defaultSoundSelection, hasShortFinale, ornamentPhrases, so
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map((element) => [element.id, element]));
 const requested = new URLSearchParams(location.search);
 const inEditor = requested.get('mode') === 'editor' && window.parent !== window;
-const recipientToken = new URLSearchParams(location.hash.slice(1)).get('recipient');
-const handoff = recipientToken ? await receiveGift(recipientToken).catch(error => {
+const access = new URLSearchParams(location.hash.slice(1));
+const ownerPreview = access.has('owner');
+const recipientToken = access.get(ownerPreview ? 'owner' : 'recipient');
+const handoff = recipientToken ? await receiveGift(recipientToken, ownerPreview).catch(error => {
   ui.stage.dataset.giftState = 'error';
   ui.giftLoading.querySelector('[role="status"]').textContent = error.message;
   throw error;
@@ -532,7 +534,7 @@ function freezeCamera() {
 const resumeCamera = () => motion.release(performance.now());
 let editorPhoto, editorPhotoVersion = 0;
 const gift = giftConfig ? wireGift({config:giftConfig, ui, ornaments, recipient, draft:inEditor,
-  progressStorage:inEditor ? undefined : browserGiftProgress(handoff ? 'recipient' : 'demo'), reduced:()=>reduceMotion,
+  progressStorage:inEditor || ownerPreview ? undefined : browserGiftProgress(handoff ? 'recipient' : 'demo'), reduced:()=>reduceMotion,
   startFinale, mayInteract:()=>warmed && (transformation.mode !== 'playing' ||
     transformation.elapsed >= (transformation.kind==='shake' ? 2.6 : 6.75)),
   freezeCamera,

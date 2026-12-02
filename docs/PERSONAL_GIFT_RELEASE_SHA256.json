@@ -1,5 +1,5 @@
 {
-  "app.js": "54dd2a2ceadaea9ad1db06714cf4a922613a4d64a4d377d1e12a79fc42a7d65d",
+  "app.js": "cd837a80e9a68d5466ece18697f8b5770a7efd784b6db54632756958d8439b38",
   "assets/audio/g4/finale_long.mp3": "05f056d37ff384584644138b6e9e4e7d49f0cea1d9c6622cacd675dd9fca0f98",
   "assets/audio/g4/main_open.mp3": "c06b7acb16146a207306f774b3ee58adcaada77469ddcd9481bdda6e8f38b380",
   "assets/audio/g4/main_ready.mp3": "3cd98e7cd98b6588f261be36d53041f5ef73447796553990bc0da15fc7708385",
@@ -70,7 +70,7 @@
   "personal-draft.js": "9e2cc3a25d89c531eeb5c29f72550b7b2d3a4d0c8332524c5a9e2f485d7b5a30",
   "photo-layout.js": "153ff1042eb823142e0f70d83571e832e23a5660b8234697b30f0ab92b52882b",
   "progress-storage.js": "e946a6d1b6dd98eb36042b5ad0be73e6fa748eecb3bd659140370493d93ae070",
-  "recipient-draft.js": "3e97f5f549363573dc204e4ee05c23f5e63ac0c1892a9fe35d845ea916b2ca81",
+  "recipient-draft.js": "377c01573f155a339f108b0f591bd6506093c31a8b71ed96f645615d310f5eef",
   "relief.js": "094c53666bda992bb7f77a7a61e1e4039974d09091ca3945532cc969b8448fce",
   "scene-entry.js": "ecc8661c1b33f391f7af62bdcd800b3d678a8860b94345f6cc93c6555a8b0cb8",
   "scene.html": "3310bdd6ea61465fd4e55d0fd3cc5337fcabf9920943d2048a820061c30d4921",

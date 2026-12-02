@@ -2,3 +2,4 @@ infra/scripts/deploy-web.sh text eol=lf
 infra/scripts/cleanup-web-images.sh text eol=lf
 infra/tests/deploy-web.test.sh text eol=lf
 docs/snow-globe-stage-9-5.patch text eol=lf whitespace=-blank-at-eol
+infra/scripts/check-disk.sh text eol=lf

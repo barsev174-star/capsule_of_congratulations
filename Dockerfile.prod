@@ -20,6 +20,7 @@ ARG PERSONAL_GIFT_PACKAGE=none
 RUN node scripts/package-personal-gift-runtime.mjs "$PERSONAL_GIFT_PACKAGE" /personal-gift-release
 
 FROM node:22-alpine AS runner
+RUN apk add --no-cache font-dejavu
 WORKDIR /app
 
 ENV NODE_ENV=production

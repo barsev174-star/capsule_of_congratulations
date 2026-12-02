@@ -114,6 +114,18 @@ async function authorizedGift(token: string, purpose: "edit" | "manage", email?:
   return result.rows[0] ?? null;
 }
 
+// Show the expiry notice to the authenticated owner without returning expired content.
+export async function expiredPersonalGift(token: string, email?: string, guest?: string) {
+  if (!giftTokenPattern.test(token)) return false;
+  const result = await getPostgresPool().query(
+    `SELECT 1 FROM personal_gifts g JOIN personal_gift_tokens t ON t.gift_id=g.id
+     WHERE t.token_hash=$1 AND t.purpose='manage' AND g.expires_at<=now()
+       AND (g.buyer_email=$2 OR (g.buyer_email IS NULL AND g.guest_hash=$3))`,
+    [hashGiftSecret(token), email ?? null, guest && giftTokenPattern.test(guest) ? hashGiftSecret(guest) : null]
+  );
+  return Boolean(result.rowCount);
+}
+
 export const findPersonalGift = authorizedGift;
 
 export async function savePersonalGift(product: PersonalGiftProduct, token: string, email: string | undefined, guest: string | undefined, revision: number,

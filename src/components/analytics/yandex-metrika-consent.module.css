@@ -40,21 +40,18 @@
 }
 .actions button:active { scale: .96; }
 .actions button:focus-visible { outline: 3px solid rgba(233, 101, 47, .3); outline-offset: 3px; }
-.primary { border: 1px solid #e9652f; background: #e9652f; color: #ffffff; }
-.primary:hover { border-color: #df5f2e; background: #df5f2e; }
-.primary:active { border-color: #c7532a; background: #c7532a; }
-.secondary { border: 1px solid rgba(233, 101, 47, .44); background: #ffffff; color: #e9652f; }
-.secondary:hover { border-color: #e9652f; background: #f7f8fa; color: #df5f2e; }
-.secondary:active { border-color: #c7532a; color: #c7532a; }
+.primary, .secondary { border: 1px solid #8a9099; background: #ffffff; color: #202124; }
+.primary:hover, .secondary:hover { background: #f7f8fa; border-color: #5f6368; }
+.primary:active, .secondary:active { background: #f7f8fa; border-color: #202124; }
 
 @media (max-width: 640px) {
   .banner {
     right: 12px;
     bottom: max(12px, env(safe-area-inset-bottom));
     grid-template-columns: 1fr;
-    gap: 16px;
+    gap: 8px;
     width: calc(100% - 24px);
-    padding: 18px;
+    padding: 12px;
     border-radius: 20px;
   }
   .actions { display: grid; grid-template-columns: 1fr 1fr; }
@@ -62,5 +59,9 @@
 }
 
 @media (max-width: 380px) {
-  .actions { grid-template-columns: 1fr; }
+  .actions button { padding-inline: 5px; }
 }
+
+.copy details { margin-top: 5px; font-size: .82rem; }
+.copy summary { cursor: pointer; }
+.banner { max-height: 80dvh; overflow-y: auto; }

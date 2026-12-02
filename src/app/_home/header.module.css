@@ -58,7 +58,7 @@
 }
 
 .teacherHeader .mobileNav {
-  background: rgba(255, 255, 255, 0.98);
+  background: #ffffff;
   box-shadow: 0 16px 32px rgba(0, 0, 0, 0.14), inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 
@@ -142,7 +142,7 @@
   min-width: 210px;
   padding: 8px;
   border-radius: 16px;
-  background: rgba(255, 250, 244, 0.98);
+  background: #ffffff;
   box-shadow: 0 16px 32px rgba(92, 62, 46, 0.15), inset 0 0 0 1px var(--line);
   animation: mobileNavIn 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -211,7 +211,7 @@
   transform: scale(0.96);
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1280px) {
   .nav {
     display: flex;
   }
@@ -249,9 +249,9 @@
 }
 
 @media (max-width: 320px) {
-  .ctaForm {
-    display: none;
-  }
+  .shell { gap: 4px; padding-inline: 8px; }
+  .logo { flex-shrink: 1; min-width: 0; }
+  .ctaButton { font-size: .73rem; padding-inline: 7px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -263,3 +263,6 @@
     animation: none;
   }
 }
+
+.menuBackdrop { position: absolute; inset: 100% 0 auto; height: calc(100dvh - 100%); background: transparent; }
+.mobileNav { max-height: calc(100dvh - 90px); overflow-y: auto; }

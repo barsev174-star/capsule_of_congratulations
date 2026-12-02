@@ -1,9 +1,9 @@
 import { framePhoto, fullPhoto, openPhotoBitmap } from './photo-layout.js';
 import { sharedLetters } from './draft-letters.js';
 
-export async function receiveGift(token) {
+export async function receiveGift(token, ownerPreview = false) {
   const request = {headers:{Authorization:'Bearer '+token},cache:'no-store',referrerPolicy:'no-referrer'};
-  const endpoint = location.pathname.replace(/\/runtime\/.*$/, '/server')+'?role=recipient';
+  const endpoint = location.pathname.replace(/\/runtime\/.*$/, '/server')+(ownerPreview ? '?role=owner' : '?role=recipient');
   const response = await fetch(endpoint,request);
   if (!response.ok) throw new Error('Подарок недоступен.');
   const {id,draft,photo} = await response.json();

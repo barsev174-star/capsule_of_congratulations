@@ -13,12 +13,17 @@ const mainOnly = process.env.SLOVESTO_TEST_GIFT_CONTENT === "main";
 const mixed = process.env.SLOVESTO_TEST_GIFT_CONTENT === "mixed";
 const toyCount = mainOnly ? 0 : mixed ? 2 : 3;
 const hasMain = mainOnly || mixed;
-const out = mainOnly ? "outputs/personal-gifts-11-1/main-letter"
+const out = process.env.SLOVESTO_TEST_OUTPUT ?? (mainOnly ? "outputs/personal-gifts-11-1/main-letter"
   : mixed ? "outputs/personal-gifts-11-1/mixed"
-    : paid ? "outputs/personal-gifts-11-1" : "outputs/personal-gifts-10-3";
+    : paid ? "outputs/personal-gifts-11-1" : "outputs/personal-gifts-10-3");
 const recordVideo = process.env.SLOVESTO_RECORD_FLOW === "1" ? { dir: out + "/video", size: { width: 900, height: 900 } } : undefined;
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({channel:"chrome",args:["--no-proxy-server","--use-angle=d3d11","--disable-software-rasterizer"]});
+const newContext = async (options = {}) => {
+  const context = await browser.newContext({ ...options, ignoreHTTPSErrors: new URL(origin).protocol === "https:" });
+  await context.route(url => url.origin !== origin, route => route.abort());
+  return context;
+};
 const log = (event) => console.log(event);
 const proof = {};
 const headers = (token) => ({Authorization:"Bearer "+token,Origin:origin});
@@ -26,7 +31,7 @@ const hiddenDevTools = (page) => page.addStyleTag({content:"nextjs-portal{displa
 const saved = async (frame) => frame.locator("#saveStatus[data-state=saved]").waitFor({state:"attached"});
 const fram = (page) => page.frameLocator("iframe");
 try {
-  let buyer = await browser.newContext({viewport:{width:1440,height:1000},recordVideo});
+  let buyer = await newContext({viewport:{width:1440,height:1000},recordVideo});
   let page = await buyer.newPage();
   page.on("pageerror",error=>console.error("Page error:",error.message));
   await page.goto(origin+"/");
@@ -100,7 +105,7 @@ try {
   log("Edited, uploaded with consent and opened preview");
   const browserProfile = await buyer.storageState();
   await buyer.close();
-  buyer = await browser.newContext({storageState:browserProfile,viewport:{width:1440,height:1000},recordVideo});
+  buyer = await newContext({storageState:browserProfile,viewport:{width:1440,height:1000},recordVideo});
   page = await buyer.newPage();
   await page.goto(edit);
   editor = fram(page);
@@ -134,7 +139,7 @@ try {
   assert.equal((await (await buyer.request.get(origin+api,{headers:headers(token)})).json()).draft.title,"Тепло зимы");
   log("Verified offline save, idempotency and stale revision");
 
-  const beforeEmail = await browser.newContext();
+  const beforeEmail = await newContext();
   assert.equal((await beforeEmail.request.get(edit)).status(),404);
   assert.equal((await beforeEmail.request.get(manage)).status(),404);
   assert.equal((await beforeEmail.request.get(origin+api,{headers:headers(token)})).status(),404);
@@ -152,7 +157,7 @@ try {
   await page.waitForURL("**/p/manage/*?status=sent#verify=*");
   const confirm = new URLSearchParams(new URL(page.url()).hash.slice(1)).get("verify");
   assert(confirm);
-  const second = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,recordVideo});
+  const second = await newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,recordVideo});
   const phone = await second.newPage();
   await phone.goto(confirm);
   await phone.waitForURL(origin+"/account");
@@ -169,19 +174,27 @@ try {
   await phone.goto(manage);
   let receive;
   if (paid) {
-    assert.equal(await phone.getByRole("link",{name:"Открыть ссылку получателя"}).count(),0);
+    assert.equal(await phone.getByRole("textbox",{name:"Персональная ссылка получателя"}).count(),0);
     assert.equal(await phone.getByRole("button",{name:"Подготовить к вручению"}).count(),0);
+    assert.equal((await second.request.get(manage+"/card")).status(),404);
+    await phone.screenshot({path:out+"/unpaid-mobile.png",fullPage:true});
     let checkout;
-    await second.route("https://auth.robokassa.ru/**", async route => {
-      checkout = new URL(route.request().url());
-      await route.fulfill({body:"<p>Тестовый счёт Robokassa перехвачен локальным стендом.</p>",contentType:"text/html"});
+    // Capture the actual server response before the browser follows the payment redirect.
+    await second.route(manage, async route => {
+      if (route.request().method() !== "POST") return route.continue();
+      const response = await route.fetch({maxRedirects:0});
+      const location = response.headers().location ?? response.headers()["x-action-redirect"]?.split(";")[0];
+      if (!location?.startsWith("https://auth.robokassa.ru/")) return route.fulfill({response});
+      checkout = new URL(location);
+      await route.fulfill({body:"<p>Тестовый счёт Robokassa получен.</p>",contentType:"text/html"});
     });
     const requestCheckout = async () => {
+      checkout = undefined;
       await phone.goto(manage);
       await phone.locator('[name=offer]').check();
       await phone.locator('[name=privacy]').check();
-      await phone.getByRole("button",{name:/^Оплатить ·/}).click();
-      await phone.waitForURL("https://auth.robokassa.ru/**");
+      await phone.getByRole("button",{name:/^Оплатить подарок ·/}).click();
+      for (let i=0; i<100 && !checkout; i++) await new Promise(resolve=>setTimeout(resolve,100));
       assert(checkout);
       return checkout;
     };
@@ -194,6 +207,7 @@ try {
     assert.equal(receipt.items[0].payment_method,"full_payment");
     assert.equal(receipt.items[0].payment_object,"service");
     assert.equal((await requestCheckout()).searchParams.get("InvId"),first.searchParams.get("InvId"));
+    await second.unroute(manage);
     const signed = Object.fromEntries([...first.searchParams].filter(([key]) => key.startsWith("Shp_")));
     const invoice = first.searchParams.get("InvId");
     const notify = async (outSum, updates = {}, sign = true) => {
@@ -220,17 +234,37 @@ try {
     }
     await phone.reload();
     await phone.getByRole("heading",{name:"Оплата подтверждена"}).waitFor();
+    await phone.screenshot({path:out+"/payment-mobile.png",fullPage:true});
     await phone.goto(manage);
+    await phone.screenshot({path:out+"/paid-mobile.png",fullPage:true});
     await phone.getByRole("link",{name:"Продолжить редактирование"}).waitFor();
     assert.equal((await second.request.put(origin+api,{data:{...change,revision:(await (await second.request.get(origin+api,{headers:headers(token)})).json()).revision,mutation:randomUUID(),draft:{...change.draft,title:"Тепло зимы"}},headers:headers(token)})).status(),200);
-    assert.equal(await phone.getByRole("link",{name:"Открыть ссылку получателя"}).count(),0);
+    assert.equal(await phone.getByRole("textbox",{name:"Персональная ссылка получателя"}).count(),0);
     await phone.locator('[name=confirm]').check();
     await phone.getByRole("button",{name:"Подготовить к вручению"}).click();
     await phone.waitForURL("**/p/manage/*?status=published");
-    const link = phone.getByRole("link",{name:"Открыть ссылку получателя"});
-    receive = origin+await link.getAttribute("href");
+    const link = phone.getByRole("textbox",{name:"Персональная ссылка получателя"});
+    receive = await link.inputValue();
     await phone.reload();
-    assert.equal(origin+await link.getAttribute("href"),receive);
+    assert.equal(await link.inputValue(),receive);
+    await phone.screenshot({path:out+"/ready-mobile.png",fullPage:true});
+    const desk = await second.newPage();
+    await desk.setViewportSize({width:1440,height:1000});
+    await desk.goto(manage);
+    await desk.screenshot({path:out+"/ready-desktop.png",fullPage:true});
+    await desk.close();
+    if (new URL(receive).protocol === "https:") {
+      const file = await second.request.get(manage+"/card?name=1&download");
+      assert.equal(file.status(),200);
+      assert.match(file.headers()["content-disposition"],/attachment/);
+      await writeFile(out+"/personal-card.png",await file.body());
+      assert((await file.body()).equals(await (await second.request.get(manage+"/card?name=1&download")).body()));
+    }
+    await writeFile(out+"/local-links.txt",[email,manage,receive].join("\n"));
+    await phone.getByRole("link",{name:"Посмотреть готовый подарок"}).click();
+    await fram(phone).locator('#stage[data-gift-state="ready"]').waitFor({timeout:45000});
+    assert.equal(await phone.evaluate(()=>Object.keys(localStorage).filter(key=>key.includes("gift-progress:v1:recipient")).length),0);
+    await phone.goto(manage);
     const locked = await (await second.request.get(origin+api,{headers:headers(token)})).json();
     assert.equal((await second.request.put(origin+api,{data:{...change,revision:locked.revision,mutation:randomUUID()},headers:headers(token)})).status(),409);
     proof.payment = ["legal acceptance", "receipt email and amount", "same invoice on retry", "canceled and success redirects are not proof", "invalid signature rejected", "amount mismatch rejected", "cross-gift callback rejected", "concurrent callback replay", "paid editing before snapshot", "locked snapshot and stable link"];
@@ -241,7 +275,7 @@ try {
     receive = origin+await phone.getByRole("link",{name:"Открыть подарок получателя"}).getAttribute("href");
   }
   const recipientToken = new URL(receive).pathname.split("/").at(-1);
-  const receiver = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,recordVideo});
+  const receiver = await newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,recordVideo});
   if (mainOnly) await receiver.addInitScript(() => {
     window.__giftAudio = { tracks:[], gains:[] };
     const start = AudioBufferSourceNode.prototype.start;
@@ -348,7 +382,7 @@ try {
   proof.tests = ["separate gift", "no consent defaults", "stale writes rejected", "offline then synchronized", "private photo", "email one-time", "recipient scope and finale"];
   await writeFile(out+"/functional-check.json",JSON.stringify(proof,null,2));
   if (!paid) await writeFile(out+"/test-links.txt",["Тестовый email для локального входа: "+email,"Редактирование (после входа): "+edit,"Управление (после входа): "+manage,"Получатель (только локальный режим, до 7 дней): "+receive].join("\n"));
-  const localMigration = await browser.newContext();
+  const localMigration = await newContext();
   const legacyPage = await localMigration.newPage();
   await legacyPage.goto(origin+"/podarki");
   const legacyId = await legacyPage.evaluate(async () => {
@@ -374,7 +408,9 @@ try {
   const catalog=await second.newPage();
   await catalog.goto(origin+"/");
   await hiddenDevTools(catalog);
-  await catalog.getByRole("button",{name:"Открыть меню"}).click();
+  const menuButton = catalog.getByRole("button",{name:"Открыть меню"});
+  await menuButton.click();
+  await catalog.locator("#mobile-nav").waitFor();
   await catalog.screenshot({path:out+"/navigation-mobile.png"});
   await catalog.getByRole("navigation",{name:"Мобильная навигация"}).getByRole("link",{name:"Личные подарки"}).click();
   await catalog.waitForURL(origin+"/podarki");
@@ -383,6 +419,7 @@ try {
   if (recordVideo) {
     if (!mainOnly) await receiver.close();
     await second.close();
+    await phone.video().saveAs(out+"/payment-and-handoff.webm");
     await buyer.close();
   }
 } finally { await browser.close(); }
