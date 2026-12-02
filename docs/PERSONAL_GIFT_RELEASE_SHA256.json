@@ -1,5 +1,5 @@
 {
-  "app.js": "1409aae20113c6966f2e01261d2a4c55abbc8a54b4c1437ac4b317181cd9b25a",
+  "app.js": "44e9f3425149aa0361dc1a0a271a5b07618fa7cdeee46fafa71fb9e8f4796cfe",
   "assets/audio/g4/finale_long.mp3": "05f056d37ff384584644138b6e9e4e7d49f0cea1d9c6622cacd675dd9fca0f98",
   "assets/audio/g4/main_open.mp3": "c06b7acb16146a207306f774b3ee58adcaada77469ddcd9481bdda6e8f38b380",
   "assets/audio/g4/main_ready.mp3": "3cd98e7cd98b6588f261be36d53041f5ef73447796553990bc0da15fc7708385",
@@ -46,7 +46,7 @@
   "gift-loading.css": "637efe8b6d8751c00fad3a91b0d9035a0517de42a7c66a83c68500c5857bb5eb",
   "gift-loading.js": "5c56bea948f8636cf1a9b96d4fc806eae9c15086d75968da020adfe4f4201da2",
   "gift.css": "b8c4a71172b46af903885df8f9f3d7673f93c392137efe96f4b154b4074b9f25",
-  "gift.js": "3e27edf002a98f633855a5c21083759712ea8ce8db43752e8d9344a0a3bacc88",
+  "gift.js": "df65bcd1e935316777c8be6d9a3cc2b12fee3eba8e415317a1b75c00f1629f3a",
   "glass.js": "b264a85cbd11c40224c8795d5fb0c2053a8d66168fb8e37ec2e82b5f9147e000",
   "letters-editor.js": "739a9a05787fdbdd3b0d16f75ec0bca358bd74a46c94e4089f07ee7d002c7abc",
   "licenses/apache-2.0.txt": "73ba74dfaa520b49a401b5d21459a8523a146f3b7518a833eea5efa85130bf68",

@@ -375,7 +375,6 @@ let framesRendered = 0;
 let draws = [], last, nextDraw;
 let slowWindows = 0;
 let fastWindows = 0;
-let refreshBufferOnNextFrame = false;
 function resetFrameTiming() {
   last = nextDraw = undefined;
   draws = [];
@@ -568,9 +567,14 @@ const gift = giftConfig ? wireGift({config:giftConfig, ui, ornaments, recipient,
   sceneEdges:()=>({left:worldToScreen(shell.localToWorld(new THREE.Vector3(-domeRadius,domeCenter,.43))).x,
     right:photoBounds()?.right ?? innerWidth}),
   restart:()=>{
+    if (handoff && !ownerPreview && !inspecting) {
+      // Recreate the document and its WebGL context after the native dialog closes.
+      gift.progress.reset();
+      sound?.stop();
+      window.top.location.reload();
+      return false;
+    }
     resetGift({keepCamera:inEditor});
-    // The restart dialog just left the top layer. Refresh the canvas at the next paint.
-    refreshBufferOnNextFrame = true;
     resetFrameTiming();
   },
   onSampleClose: inEditor ? () => window.parent.postMessage({type:'globe-editor:sample-done'}, location.origin) : undefined,
@@ -700,11 +704,11 @@ function moveCamera() {
   }
 }
 let canvasWidth, canvasHeight, canvasDpr;
-function sizeCanvas(refresh = false) {
+function sizeCanvas() {
   const { clientWidth: width, clientHeight: height } = ui.viewport;
   if (!width || !height) return;
   const layoutChanged = width !== canvasWidth || height !== canvasHeight;
-  if (refresh || layoutChanged || canvasDpr !== profile.dpr) {
+  if (layoutChanged || canvasDpr !== profile.dpr) {
     renderer.setDrawingBufferSize(width, height, profile.dpr);
     canvasWidth = width;
     canvasHeight = height;
@@ -717,7 +721,7 @@ function sizeCanvas(refresh = false) {
   flurry?.quality(economy, height, profile.dpr);
   moveCamera();
 }
-new ResizeObserver(() => sizeCanvas()).observe(ui.viewport);
+new ResizeObserver(sizeCanvas).observe(ui.viewport);
 
 function setQuality(dpr, cap) {
   profile.dpr = dpr;
@@ -1000,10 +1004,6 @@ if (inEditor) {
 
 renderer.setAnimationLoop((now) => {
   if (document.hidden || !editorVisible) return;
-  if (refreshBufferOnNextFrame) {
-    sizeCanvas(true);
-    refreshBufferOnNextFrame = false;
-  }
   const interval = 1000 / frameLimit;
   nextDraw ??= now;
   if (now + .55 < nextDraw) return;
