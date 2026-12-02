@@ -199,6 +199,7 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
   let pending = null;
   let lift = 0;
   let restoredFocus;
+  let fadingProgress = false;
   const keepLid = () => ui.lidMode.value==='stay';
   const initialHint = ui.giftHint.textContent;
   if (recipient) {
@@ -223,6 +224,11 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
       buttons[index].title = label;
       buttons[index].classList.toggle('read',read);
     }
+    if (!fadingProgress) syncProgress();
+    onChange(running && total ? progress.count / total : 0);
+  }
+  function syncProgress() {
+    const total = ids.length;
     const next = mainAvailable();
     ui.giftProgressPanel.hidden = !recipient || !running || (total === 0 && !config.main);
     ui.giftSteps.hidden = next || total === 0;
@@ -237,7 +243,6 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
     else if (progress.count === 0) ui.giftHint.textContent = initialHint;
     else ui.giftHint.textContent = remaining === 1 ? 'Осталось одно послание. Коснись мерцающей игрушки' :
       `Осталось ${remaining} ${remaining < 5 ? 'послания' : 'посланий'}. Ищи мерцающие игрушки`;
-    onChange(running && total ? progress.count / total : 0);
   }
   function mainAvailable() { return running && !!config.main && progress.allRead && !progress.finished; }
 
@@ -255,12 +260,14 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
     };
     if (opened !== 'main') progress.add(opened);
     const shouldStart = (opened === 'main' || (!config.main && progress.allRead)) && progress.finish();
+    // Keep the visible controls in place while the immersive panel fades out.
+    if (shouldStart && recipient) fadingProgress = true;
     sync();
     if (shouldStart) { startFinale(); onCompleted?.(); }
     else if (!wasReady && mainAvailable()) sound?.play('main_ready');
     return ()=>{
       const next = recipient && mainAvailable() && ui.giftSteps.contains(focus) ? ui.giftNext : focus;
-      if (next?.getClientRects().length) next.focus({preventScroll:true});
+      if (next?.getClientRects().length && !next.closest('[inert]')) next.focus({preventScroll:true});
       resumeCamera();
     };
   }
@@ -364,12 +371,16 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
       return { id: main ? null : pending?.id, age, pulse, lift, main, ready: mainAvailable(), afterglow:progress.finished && !!config.main };
     },
     setFinaleMode(mode,phase,kind) {
+      if (fadingProgress && mode !== 'playing') {
+        fadingProgress = false;
+        syncProgress();
+      }
       const visible = recipient && running && progress.finished && mode === 'complete';
       if (ui.giftReplay.hidden === visible) ui.giftReplay.hidden = !visible;
       const label = reduced() ? 'Посмотреть финал со снегом' : 'Повторить финал';
       if (ui.giftReplay.textContent!==label) ui.giftReplay.textContent=label;
       if (ui.giftShake.hidden === visible) ui.giftShake.hidden = !visible;
-      if (recipient && running && progress.finished) {
+      if (recipient && running && progress.finished && !fadingProgress) {
         const snowing = kind==='shake' || phase==='lift' || phase==='swirl' || phase==='settle';
         const hint = mode === 'playing' ? (snowing ? 'Снег кружится в шаре' : 'Смотри, как загораются огоньки') : 'Теперь все огоньки горят для тебя';
         if (ui.giftHint.textContent !== hint) ui.giftHint.textContent = hint;
@@ -378,6 +389,7 @@ export function wireGift({ config, ui, ornaments, recipient, draft = false, prog
     reset() {
       if (pending) { letter.abort();resumeCamera(); }
       pending = null;
+      fadingProgress = false;
       progress.reset();
       ui.giftReplay.hidden = true;
       ui.giftShake.hidden = true;
