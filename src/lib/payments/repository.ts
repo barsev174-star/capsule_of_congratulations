@@ -158,7 +158,7 @@ export const requestRobokassaFullRefund = async (orderId: string, reason: string
   const opKey = await getRobokassaOperationKey({ config, invoiceId: order.provider_order_id });
   const requestId = await createRobokassaRefund({ opKey, items });
   await pool.query(`INSERT INTO payment_refunds (id, order_id, provider_refund_id, amount, status, reason, provider_payload)
-    VALUES ($1, $2, $3, $4, 'PROCESSING', $5, $6::jsonb)`, [randomUUID(), orderId, requestId, order.payable_amount, reason, JSON.stringify({ opKey, requestId })]);
+    VALUES ($1, $2, $3, $4, 'PROCESSING', $5, $6::jsonb)`, [randomUUID(), orderId, requestId, order.payable_amount, reason, JSON.stringify({ requestId })]);
   return requestId;
 };
 

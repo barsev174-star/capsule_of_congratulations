@@ -168,6 +168,18 @@
   box-shadow: var(--slv-card-shadow);
 }
 .slv-field { display: grid; gap: 4px; font-size: .88rem; font-weight: 650; }
+.slv-checkbox {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+.slv-checkbox > input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--slv-primary);
+}
 .slv-field :is(input, textarea) {
   box-sizing: border-box;
   min-height: 44px;

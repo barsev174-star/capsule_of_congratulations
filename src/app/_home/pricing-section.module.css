@@ -462,6 +462,20 @@
 
 @media (max-width: 700px) {
   .compact .totalPrice strong { font-size: clamp(1.5rem, 7.8vw, 1.9rem); }
+  .compact .cardTop {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .compact .cardTop > :first-child { display: contents; }
+  .compact .cardTop h3 { grid-area: 1 / 1; }
+  .compact .cardTop > :last-child { grid-area: 1 / 2; }
+  .compact .cardTop p {
+    grid-column: 1 / -1;
+    max-width: none;
+    margin: 0;
+  }
 
   .section {
     padding: 64px 18px;

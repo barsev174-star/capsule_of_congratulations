@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPaymentOrderById } from "@/lib/admin/repository-phase2";
 import { requireAdminRole } from "@/lib/admin/session";
-import { reconcilePaymentAdminAction, grantRepurchaseAction, requestRobokassaRefundAction, revokePaymentOrderAction, syncRobokassaRefundAction } from "../../../actions-phase2";
+import { reconcilePaymentAdminAction, grantRepurchaseAction, requestRobokassaRefundAction, revokePaymentOrderAction, reviewAdminRefundAction, syncRobokassaRefundAction } from "../../../actions-phase2";
 import { getAdminOrderFinance, listAdminPaymentEvents } from "@/lib/admin/finances";
 import { formatAdminDate, formatMoney } from "@/lib/admin/format";
 import { AdminStatus } from "../../../components/admin-status";
@@ -11,7 +11,7 @@ import { AdminDataTable, AdminDetailPanel } from "../../../components/admin-ui";
 import styles from "../../../admin.module.css";
 
 type Props = {
-  searchParams: Promise<{reconcile?:string}>;
+  searchParams: Promise<{reconcile?:string;refund?:string}>;
   params: Promise<{
     id: string;
   }>;
@@ -26,6 +26,9 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pro
     notFound();
   }
   const [finance, events, query] = await Promise.all([getAdminOrderFinance(order.id),listAdminPaymentEvents(order.id),searchParams]);
+  const reviewRefund = order.status === "PAID" && order.personalGiftReference && finance.attempts.some(attempt => attempt.mode === "live")
+    && finance.refunds.every(refund => refund.status === "CANCELED")
+    && finance.refundAudit !== "refund.request_started";
   const notices: Record<string,string> = {
     confirmed:"Robokassa сообщает, что операция проведена. Для зачисления в Slovesto требуется подтверждённое серверное уведомление.",
     missing:"Robokassa пока не нашла операцию.",pending:"Операция пока не завершена.",canceled:"Robokassa сообщает об отмене.",
@@ -95,9 +98,27 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pro
             <input name="reason" required placeholder="Причина возврата" className={styles.searchInput} />
             <AdminConfirmDialog message={`Запросить полный возврат ${formatMoney(order.amount, order.currency)}?`}>Запросить полный возврат</AdminConfirmDialog>
           </form>}
-          {finance.refundRequested && <p className={styles.analyticsNote}>{finance.refunds.length
+          {finance.refundRequested && <p className={styles.analyticsNote}>{finance.refunds.some(refund => refund.status !== "CANCELED")
             ? "Заявка на возврат сохранена. Проверьте её статус в разделе «Возвраты»."
-            : "Slovesto зафиксировал попытку возврата. Подтверждение заявки от Robokassa пока отсутствует. Проверьте заказ в разделе «Операции и возвраты» Robokassa перед повторной отправкой."}</p>}
+            : finance.refundAudit === "refund.request_rejected"
+              ? "Robokassa отклонила запрос. Для новой попытки зафиксируйте результат сверки."
+              : finance.refunds.length ? "Заявка отменена. Для новой попытки зафиксируйте результат сверки."
+                : "Slovesto зафиксировал попытку возврата. Подтверждение заявки от Robokassa пока отсутствует. Проверьте заказ в разделе «Операции и возвраты» Robokassa перед повторной отправкой."}</p>}
+          {query.refund && <p role="status">{query.refund === "reviewed" ? "Результат сверки сохранён." : "Не удалось сверить возврат. Проверьте заявку и состояние заказа."}</p>}
+          {reviewRefund && <details>
+            <summary>Сверить возврат из кабинета Robokassa</summary>
+            <form action={reviewAdminRefundAction} className={styles.filters}>
+              <input type="hidden" name="orderId" value={order.id} />
+              <label>Номер заявки на возврат <input name="requestId" className={styles.searchInput} required maxLength={36} /></label>
+              <label>Подтверждение связи со счётом <input name="reason" className={styles.searchInput} required maxLength={300} /></label>
+              <AdminConfirmDialog danger={false} message="Подтверждаете, что в кабинете Robokassa эта заявка привязана к этому счёту?">Сверить заявку</AdminConfirmDialog>
+            </form>
+            {finance.refundRequested && <form action={reviewAdminRefundAction} className={styles.filters}>
+              <input type="hidden" name="orderId" value={order.id} />
+              <label>Основание для новой попытки <input name="reason" className={styles.searchInput} required maxLength={300} /></label>
+              <AdminConfirmDialog danger={false} message="Robokassa подтвердила, что по этому счёту нет действующей заявки на возврат?">Разрешить повторную попытку</AdminConfirmDialog>
+            </form>}
+          </details>}
         </div>
 
         <div className={styles.detailLinks}>
@@ -122,7 +143,8 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pro
       ]}/></AdminDetailPanel>
       <AdminDetailPanel title="Возвраты"><AdminDataTable rows={finance.refunds} label="Возвраты заказа" columns={[
         { key:"id",label:"ID",render:(r) => r.providerRefundId ?? r.id },
-        { key:"status",label:"Статус",render:(r) => <AdminStatus domain="refund" value={r.status} /> },
+        { key:"status",label:"Статус",render:(r) => r.status === "PROCESSING" && !r.providerState
+          ? "Заявка создана" : <AdminStatus domain="refund" value={r.status} /> },
         { key:"amount",label:"Сумма",render:(r) => formatMoney(r.amount,order.currency) },
         { key:"date",label:"Завершён",render:(r) => formatAdminDate(r.completedAt,true) },
         { key:"sync",label:"Действие",render:(r) => r.providerRefundId && r.status !== "SUCCEEDED" ? <form action={syncRobokassaRefundAction}><input type="hidden" name="requestId" value={r.providerRefundId} /><AdminConfirmDialog danger={false} message="Проверить состояние возврата у Robokassa и обновить заказ?">Обновить состояние</AdminConfirmDialog></form> : "—" }

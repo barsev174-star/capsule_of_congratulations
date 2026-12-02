@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { buildRobokassaCheckoutUrl, createRobokassaRefundJwt, formatRobokassaAmount, getRobokassaOperationKey, getRobokassaOperationState, verifyRobokassaResult } from "./robokassa";
+import { buildRobokassaCheckoutUrl, createRobokassaRefund, createRobokassaRefundJwt, formatRobokassaAmount, getRobokassaOperationKey, getRobokassaOperationState, verifyRobokassaResult } from "./robokassa";
 
 const config = { merchantLogin: "shop", password1: "p1", password2: "p2", isTest: true, hashAlgorithm: "md5" as const };
 
@@ -68,13 +68,29 @@ it("distinguishes the query result from payment state and requires confirmed sta
   const operation = {config:{...config,isTest:false},invoiceId:"123"};
   const xml = (state: number) => new Response(`<OperationStateResponse>
     <Result><Code>0</Code></Result><State><Code>${state}</Code></State>
-    <Info><OpKey>fixture</OpKey></Info></OperationStateResponse>`);
+    <Info><OutSum>349.00</OutSum></Info><OpKey>fixture</OpKey></OperationStateResponse>`);
   const request = vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(xml(5)).mockResolvedValueOnce(xml(5)).mockResolvedValueOnce(xml(100));
   try {
     await expect(getRobokassaOperationState(operation)).resolves.toMatchObject({result:"0",code:"5"});
-    await expect(getRobokassaOperationKey(operation)).rejects.toThrow("confirmed operation key");
+    await expect(getRobokassaOperationKey(operation)).rejects.toMatchObject({rejected:true,providerCode:"OperationKeyUnavailable"});
     await expect(getRobokassaOperationKey(operation)).resolves.toBe("fixture");
     await expect(getRobokassaOperationState({...operation,config})).rejects.toThrow("test mode");
     expect(request).toHaveBeenCalledTimes(3);
   } finally { request.mockRestore(); }
+});
+
+it("keeps an explicit refund refusal distinct from an unverified response", async () => {
+  vi.stubEnv("ROBOKASSA_MODE","test");
+  vi.stubEnv("ROBOKASSA_TEST_PASSWORD_3","test-only-refund-key");
+  const request = vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(Response.json({
+    success:false,requestId:null,message:"NotEnoughOperationFunds"
+  })).mockResolvedValueOnce(new Response("not JSON",{status:502}));
+  try {
+    await expect(createRobokassaRefund({opKey:"fixture"})).rejects.toMatchObject({
+      rejected:true,httpStatus:200,providerCode:"NotEnoughOperationFunds"
+    });
+    const body = request.mock.calls[0][1]?.body as string;
+    expect(JSON.parse(Buffer.from(body.split(".")[1],"base64url").toString())).toEqual({OpKey:"fixture"});
+    await expect(createRobokassaRefund({opKey:"fixture"})).rejects.toMatchObject({rejected:false,httpStatus:502});
+  } finally { request.mockRestore(); vi.unstubAllEnvs(); }
 });

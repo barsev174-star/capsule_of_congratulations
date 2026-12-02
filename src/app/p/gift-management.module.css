@@ -11,6 +11,14 @@
 .page section, .page > details { background:#fff; border:1px solid #e2e5e9; border-radius:16px; padding:16px; }
 .page details summary { cursor:pointer; padding-block:8px; }
 .page .hero img { object-fit:contain; }
+.recipientForm {
+  display: grid;
+  gap: 14px;
+  max-width: 380px;
+  margin-block: 16px;
+}
+.recipientForm button { justify-self: start; margin: 0; }
+.recipientNotice { margin: 14px 0 0; }
 @media (min-width:601px) {
   .page section[data-qr-card] { display:grid; grid-template-columns:186px 1fr; column-gap:20px; align-items:start; }
   .page section[data-qr-card] > img { grid-column:1; grid-row:1 / span 6; margin:0; }
@@ -21,4 +29,6 @@
   .hero {grid-template-columns: minmax(72px,24%) 1fr;}
   .page h1 {font-size:1.75rem;}
   .hero p {margin-block:5px;}
+  .recipientForm { max-width: none; }
+  .recipientForm button { justify-self: stretch; }
 }

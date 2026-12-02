@@ -39,7 +39,7 @@ describe("personal gift preview", () => {
     vi.stubEnv("SLOVESTO_GIFT_RUNTIME_CLEARED", "1");
     vi.stubEnv("SLOVESTO_GIFT_DEMO", "1");
     vi.stubEnv("SLOVESTO_GIFT_CREATE", "1");
-    vi.stubEnv("SLOVESTO_GIFT_CHECKOUT", "1");
+    vi.stubEnv("SLOVESTO_GIFT_CHECKOUT", "0");
     vi.stubEnv("ROBOKASSA_MODE", "live");
     vi.stubEnv("DATABASE_URL", "");
     vi.stubEnv("PERSONAL_GIFT_TOKEN_SECRET", "");
@@ -50,6 +50,9 @@ describe("personal gift preview", () => {
     expect(getPersonalGiftActions(product)).toEqual({
       create: "/podarki/snezhnyy-shar/create", demo: "/podarki/snezhnyy-shar/demo", salesOpen: false
     });
+    vi.stubEnv("SLOVESTO_GIFT_CHECKOUT", "1");
+    expect(getPersonalGiftActions(product).salesOpen).toBe(true);
+    expect(getPersonalGiftActions({ ...product, settings: { catalog:true, demo:true, creation:true, checkout:false, months:12 } }).salesOpen).toBe(false);
   });
 
   it("validates the draft independently of photo and checks readiness", () => {

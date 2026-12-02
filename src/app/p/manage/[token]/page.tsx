@@ -18,6 +18,7 @@ import { recordGiftMilestone } from "@/lib/personal-gifts/insights";
 import { isSnowGlobeDraft } from "@/lib/personal-gifts/snow-globe";
 import styles from "../../gift-management.module.css";
 import { CopyGiftLink, GiftCardDownload } from "./copy-gift-link";
+import { RecipientEmailSubmit } from "./recipient-email-submit";
 import {
   expiredPersonalGift, findPersonalGift, getPersonalGiftHandoff, giftGuestCookie, giftSnapshot, giftTokenPattern,
   personalGiftServerEnabled, publishPersonalGift, publishPersonalGiftTest, testGiftHandoffEnabled
@@ -103,12 +104,13 @@ async function emailLink(token: string, form: FormData) {
   if (kind !== "manage" && kind !== "recipient" && kind !== "paid" && kind !== "ready") notFound();
   const recipient = String(form.get("recipient") ?? "").trim();
   if (kind === "recipient" && !recipientMailEnabled(gift.is_test)) notFound();
-  if (kind === "recipient" && form.get("confirmRecipient") !== "on") redirect(personalGiftPaths.manage(token)+"?status=confirm");
+  if (kind === "recipient" && form.get("confirmRecipient") !== "on") redirect(personalGiftPaths.manage(token)+"?status=recipient-confirm#recipient-email");
   if (kind === "recipient" && (recipient.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))) {
-    redirect(personalGiftPaths.manage(token) + "?status=email");
+    redirect(personalGiftPaths.manage(token) + "?status=recipient-email#recipient-email");
   }
   const status = await sendPersonalGiftEmail(gift.id, kind, { email, recipient, retry: true, rightsVersion: recipientRightsVersion }).catch(() => "error");
-  redirect(personalGiftPaths.manage(token) + "?status=" + (status === "sent" ? "delivered" : status));
+  const result = status === "sent" ? "delivered" : status;
+  redirect(personalGiftPaths.manage(token) + (kind === "recipient" ? "?status=recipient-" + result + "#recipient-email" : "?status=" + result));
 }
 
 async function trackShare(token: string) {
@@ -121,7 +123,7 @@ async function trackShare(token: string) {
 }
 
 const statusText = {
-  confirm: "Подтвердите адрес получателя перед отправкой.",
+  confirm: "Подтвердите право использовать адрес получателя.",
   email: "Укажите действующий email.",
   sent: "Отправили одноразовую ссылку. Она действует 15 минут.",
   limited: "Ссылку уже отправляли несколько раз. Попробуйте позже.",
@@ -214,11 +216,15 @@ export default async function ManageGift({ params, searchParams }: Props) {
       {delivery && <section style={{ marginBlock: 24 }}>
         <h2 className="slv-heading-3">Отправьте персональную ссылку</h2>
         <CopyGiftLink trackShare={trackShare.bind(null, token)} url={new URL(delivery.path, process.env.NEXT_PUBLIC_SITE_URL || "https://slovesto.ru").href} />
-        {recipientMailEnabled(gift.is_test) && <details><summary>Отправить по email</summary><form action={emailLink.bind(null, token)} style={{ marginBlock: 16, maxWidth: 380 }}>
+        {recipientMailEnabled(gift.is_test) && <details id="recipient-email" open={status?.startsWith("recipient-")}>
+          <summary>Отправить по email</summary>
+          {status?.startsWith("recipient-") && Object.hasOwn(statusText, status.slice(10)) &&
+            <p className={styles.recipientNotice} role="status">{statusText[status.slice(10) as keyof typeof statusText]}</p>}
+          <form action={emailLink.bind(null, token)} className={styles.recipientForm}>
           <input type="hidden" name="kind" value="recipient" />
           <label className="slv-field">Email получателя<input name="recipient" type="email" maxLength={254} required /></label>
-          <label><input type="checkbox" required name="confirmRecipient"/> Подтверждаю, что вправе использовать указанный адрес электронной почты для вручения подарка.</label>
-          <button type="submit" className="slv-button slv-button--secondary">Отправить ссылку получателю</button>
+          <label className="slv-checkbox"><input type="checkbox" required name="confirmRecipient"/><span>Подтверждаю, что вправе использовать указанный адрес электронной почты для вручения подарка.</span></label>
+          <RecipientEmailSubmit />
         </form></details>}
       </section>}
       {delivery && <GiftCardDownload path={personalGiftPaths.manage(token) + "/card"} />}

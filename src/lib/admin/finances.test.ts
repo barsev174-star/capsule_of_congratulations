@@ -2,7 +2,7 @@ import pg from "pg";
 import { randomUUID } from "node:crypto";
 const mocks = vi.hoisted(() => ({ pool: null as unknown as pg.Pool }));
 vi.mock("@/lib/db/postgres", () => ({ isPostgresConfigured: () => true, getPostgresPool: () => mocks.pool }));
-import { requestAdminRefundOnce } from "./finances";
+import { requestAdminRefundOnce, reviewAdminRefund } from "./finances";
 import { cancelAdminReminder } from "./reminders";
 
 const databaseTests = process.env.RUN_ADMIN_DB_TEST === "1" ? describe : describe.skip;
@@ -31,6 +31,18 @@ databaseTests("administrative refund protection", () => {
     const events = (await mocks.pool.query("SELECT actor_id,action,result FROM admin_action_events WHERE object_id=$1", [id])).rows;
     expect(events.some((row) => row.action === "refund.request_unknown" && row.result === "failed")).toBe(true);
     expect(JSON.stringify(events)).not.toContain("qa@example.com");
+  });
+  it("allows one retry only after recording the provider review", async () => {
+    const id = await order();
+    await mocks.pool.query(`UPDATE payment_orders SET provider='robokassa',confirmed_payment_mode='live',
+      provider_confirmed_at=now(),personal_gift_reference=$2 WHERE id=$1`, [id,randomUUID()]);
+    const provider = vi.fn().mockRejectedValueOnce(new Error("network result unknown")).mockResolvedValue("qa-request");
+    await expect(requestAdminRefundOnce(id,"qa","qa@example.com",provider)).rejects.toThrow("network result unknown");
+    await requestAdminRefundOnce(id,"qa","qa@example.com",provider);
+    expect(provider).toHaveBeenCalledTimes(1);
+    await reviewAdminRefund(id,"Провайдер подтвердил отсутствие заявки","qa@example.com");
+    await Promise.all([requestAdminRefundOnce(id,"qa","qa@example.com",provider),requestAdminRefundOnce(id,"qa","qa@example.com",provider)]);
+    expect(provider).toHaveBeenCalledTimes(2);
   });
   it("cancels a reminder once and does not cancel one already claimed for delivery", async () => {
     const pending = randomUUID(), sending = randomUUID();

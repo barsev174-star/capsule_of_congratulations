@@ -36,7 +36,7 @@ const products: readonly PersonalGiftProduct[] = [
     slug: "snezhnyy-shar",
     templateVersion: "v1",
     priceKopecks: 34_900,
-    availability: "local-preview",
+    availability: "on-sale",
     releaseAssets: { marketing: true, runtime: true },
     marketing: snowGlobeMarketing,
     runtime: { editor: "editor.html", scene: "scene.html" },

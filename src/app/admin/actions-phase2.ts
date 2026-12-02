@@ -18,7 +18,7 @@ import {
 import type { AdminUserRole, TemplateOverride } from "@/lib/admin/types";
 import { logger } from "@/lib/logger";
 import { grantRepurchase, isRevocationReason, revokePaymentOrder } from "@/lib/payments/admin";
-import { reconcileAdminPayment, requestAdminRefundOnce, syncAdminRefundOnce } from "@/lib/admin/finances";
+import { reconcileAdminPayment, requestAdminRefundOnce, reviewAdminRefund, syncAdminRefundOnce } from "@/lib/admin/finances";
 import { recordAdminAction } from "@/lib/admin/audit";
 import { sendPersonalGiftEmail } from "@/lib/personal-gifts/email";
 import { giftUuidPattern } from "@/lib/personal-gifts/repository";
@@ -72,6 +72,20 @@ export async function syncRobokassaRefundAction(formData: FormData): Promise<voi
   if (!requestId) return;
   await syncAdminRefundOnce(requestId, session.email);
   revalidatePath("/admin", "layout");
+}
+
+export async function reviewAdminRefundAction(formData: FormData): Promise<void> {
+  const session = await requireAdminRole("admin");
+  if (formData.get("adminConfirmed") !== "yes") return;
+  const orderId = String(formData.get("orderId") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  const requestId = String(formData.get("requestId") ?? "").trim().toLowerCase();
+  if (!giftUuidPattern.test(orderId) || !reason || reason.length > 300 || (requestId && !giftUuidPattern.test(requestId))) return;
+  let result = "reviewed";
+  try { await reviewAdminRefund(orderId, reason, session.email, requestId || undefined); }
+  catch { result = "review-error"; }
+  revalidatePath("/admin", "layout");
+  redirect(`/admin/orders/${orderId}?refund=${result}`);
 }
 
 export async function createMerchantAccountAction(formData: FormData): Promise<void> {

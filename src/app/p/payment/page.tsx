@@ -5,6 +5,7 @@ import { getOrganizerSession } from "@/lib/organizer/session";
 import { getPersonalGiftOrder } from "@/lib/personal-gifts/payments";
 import { giftLinks, personalGiftServerEnabled } from "@/lib/personal-gifts/repository";
 import { getPersonalGiftTemplate, personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
+import { PaymentStatusRefresh } from "./payment-status-refresh";
 
 export default async function PersonalGiftPayment({ searchParams }: {
   searchParams: Promise<{ order?: string; result?: string }>;
@@ -27,9 +28,12 @@ export default async function PersonalGiftPayment({ searchParams }: {
     : order.status === "CANCELED" || (pending && result === "canceled") ? "Оплата не завершена"
       : pending ? "Ожидаем подтверждение оплаты" : "Оплата подарка";
   return <main className={styles.page}>
-    <h1 className="slv-heading-1">{title}</h1>
+    <h1 className="slv-heading-1" aria-live="polite">{title}</h1>
     {order.status === "PAID" && <p>Вы можете ещё раз проверить содержимое и подготовить подарок к вручению.</p>}
-    {pending && <p>Если деньги списались, дождитесь подтверждения Robokassa и обновите страницу.</p>}
+    {pending && <>
+      <PaymentStatusRefresh key={id} />
+      <p>Подтверждение Robokassa может занять несколько минут. Статус обновится автоматически. Если деньги уже списались, повторная оплата не нужна.</p>
+    </>}
     <Link className="slv-button slv-button--primary" href={personalGiftPaths.manage(giftLinks(order.gift_id).manage)} prefetch={false}>
       {order.status === "PAID" ? "Перейти к подготовке подарка" : "Управление подарком"}
     </Link>

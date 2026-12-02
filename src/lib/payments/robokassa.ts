@@ -87,34 +87,48 @@ export const getRobokassaOperationState = async (input: { config: RobokassaConfi
   if (!response.ok) throw new Error("Robokassa operation lookup failed.");
   const xml = await response.text();
   const part = (tag: string) => xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "i"))?.[1] ?? "";
-  return { result: xmlValue(part("Result"), "Code")?.trim(), code: xmlValue(part("State"), "Code")?.trim(), opKey: xmlValue(part("Info"), "OpKey") };
+  return { result: xmlValue(part("Result"), "Code")?.trim(), code: xmlValue(part("State"), "Code")?.trim(), opKey: xmlValue(xml, "OpKey")?.trim() };
 };
 
 export const getRobokassaOperationKey = async (input: { config: RobokassaConfig; invoiceId: string }) => {
   const state = await getRobokassaOperationState(input);
   if (state.result !== "0" || state.code !== "100" || !state.opKey) {
-    throw new Error("Robokassa confirmed operation key is unavailable.");
+    throw new RobokassaRefundRequestError(true, null, "OperationKeyUnavailable");
   }
   return state.opKey;
 };
 
+export class RobokassaRefundRequestError extends Error {
+  constructor(readonly rejected: boolean, readonly httpStatus: number | null, readonly providerCode?: string) {
+    super(rejected ? "Robokassa declined the refund request" : "Robokassa refund request outcome is unknown");
+  }
+}
+
 export const createRobokassaRefund = async (input: { opKey: string; refundSum?: number; items?: RobokassaRefundItem[] }) => {
   const password3 = getRobokassaMode() === "test" ? process.env.ROBOKASSA_TEST_PASSWORD_3 : process.env.ROBOKASSA_LIVE_PASSWORD_3;
-  if (!password3) throw new Error("Robokassa refunds are not configured.");
+  if (!password3?.trim()) throw new RobokassaRefundRequestError(true, null, "RefundPasswordMissing");
   const response = await fetch("https://services.robokassa.ru/RefundService/Refund/Create", {
     method: "POST",
     headers: { "content-type": "text/plain; charset=utf-8" },
+    signal: AbortSignal.timeout(15000),
     body: createRobokassaRefundJwt(input.opKey, password3, input.refundSum, input.items)
   });
-  const body = await response.json() as { success?: boolean; requestId?: string | null; message?: string | null };
-  if (!response.ok || !body.success || !body.requestId) throw new Error(body.message ?? "Robokassa refund request failed.");
-  return body.requestId;
+  const body = await response.json().catch(() => null) as { success?: boolean; requestId?: string | null; message?: string | null } | null;
+  const requestId = body?.requestId;
+  if (!response.ok || body?.success !== true || typeof requestId !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(requestId)) {
+    const code = typeof body?.message === "string" && /^[A-Z][A-Za-z]{2,48}$/.test(body.message) ? body.message : undefined;
+    throw new RobokassaRefundRequestError(response.status < 500 && body?.success === false && !requestId, response.status, code);
+  }
+  return requestId;
 };
 
 export const getRobokassaRefundState = async (requestId: string) => {
-  const response = await fetch(`https://services.robokassa.ru/RefundService/Refund/GetState?id=${encodeURIComponent(requestId)}`, { cache: "no-store" });
+  const response = await fetch(`https://services.robokassa.ru/RefundService/Refund/GetState?id=${encodeURIComponent(requestId)}`, { cache: "no-store", signal: AbortSignal.timeout(10000) });
   const body = await response.json() as { requestId?: string; amount?: number; label?: "finished" | "processing" | "canceled"; message?: string };
-  if (!response.ok || !body.label) throw new Error(body.message ?? "Robokassa refund state is unavailable.");
+  if (!response.ok || !body.label || !["finished","processing","canceled"].includes(body.label)
+    || body.requestId?.toLowerCase() !== requestId.toLowerCase()) {
+    throw new Error("Robokassa refund state is unavailable.");
+  }
   return body;
 };
 

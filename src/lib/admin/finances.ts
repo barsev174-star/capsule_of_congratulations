@@ -1,8 +1,10 @@
 import { getPostgresPool, isPostgresConfigured } from "@/lib/db/postgres";
 import { getMerchantAccountById } from "@/lib/payments/merchant-accounts";
-import { getRobokassaConfig, getRobokassaMode, getRobokassaOperationState } from "@/lib/payments/robokassa";
+import { getRobokassaConfig, getRobokassaMode, getRobokassaOperationState, getRobokassaRefundState, RobokassaRefundRequestError, robokassaAmountMatches } from "@/lib/payments/robokassa";
 import { recordAdminAction } from "./audit";
 import { requestRobokassaFullRefund, syncRobokassaRefund } from "@/lib/payments/repository";
+import { logger } from "@/lib/logger";
+import { randomUUID } from "node:crypto";
 
 export type AdminPaymentAttempt = { id: string; orderId: string; amount: number; currency: string; provider: string; providerPaymentId: string | null; status: string; createdAt: string; updatedAt: string; productCode: string; giftType: string | null; orderStatus: string; confirmedAt: string | null; mode: string | null };
 const attemptFields = `a.id,a.order_id AS "orderId",a.amount,a.currency,a.provider,a.provider_payment_id AS "providerPaymentId",
@@ -31,15 +33,26 @@ export async function getAdminPaymentAttempt(id: string): Promise<AdminPaymentAt
   if (!isPostgresConfigured() || !/^[0-9a-f-]{36}$/i.test(id)) return null;
   return (await getPostgresPool().query<AdminPaymentAttempt>(`SELECT ${attemptFields} ${attemptJoin} WHERE a.id = $1`, [id])).rows[0] ?? null;
 }
-export type AdminRefund = { id: string; providerRefundId: string | null; amount: number; status: string; createdAt: string; completedAt: string | null };
-export async function getAdminOrderFinance(orderId: string): Promise<{ attempts: AdminPaymentAttempt[]; refunds: AdminRefund[]; refundRequested: boolean }> {
-  if (!isPostgresConfigured()) return { attempts: [], refunds: [], refundRequested: false };
+export type AdminRefund = { id: string; providerRefundId: string | null; providerState: string | null; amount: number; status: string; createdAt: string; completedAt: string | null };
+const refundAuditState = `SELECT action FROM admin_action_events
+  WHERE object_type='order' AND object_id=$1 AND action IN
+    ('refund.request_started','refund.request_completed','refund.request_unknown','refund.request_rejected','refund.provider_request_linked','refund.retry_allowed')
+  ORDER BY created_at DESC,id DESC LIMIT 1`;
+
+export async function getAdminOrderFinance(orderId: string) {
+  if (!isPostgresConfigured()) return { attempts: [], refunds: [], refundRequested: false, refundAudit: undefined };
   const [attempts, refunds, guard] = await Promise.all([
     listAdminPaymentAttempts({ orderId, limit: 100 }),
-    getPostgresPool().query<AdminRefund>(`SELECT id,provider_refund_id AS "providerRefundId",amount,status,created_at::text AS "createdAt",completed_at::text AS "completedAt" FROM payment_refunds WHERE order_id=$1 ORDER BY created_at DESC LIMIT 100`, [orderId]),
-    getPostgresPool().query("SELECT id FROM admin_action_events WHERE object_id=$1 AND action='refund.request_started' LIMIT 1", [orderId])
+    getPostgresPool().query<AdminRefund>(`SELECT id,provider_refund_id AS "providerRefundId",provider_payload->>'label' AS "providerState",
+      amount,status,created_at::text AS "createdAt",completed_at::text AS "completedAt"
+      FROM payment_refunds WHERE order_id=$1 ORDER BY created_at DESC LIMIT 100`, [orderId]),
+    getPostgresPool().query<{ action: string }>(refundAuditState, [orderId])
   ]);
-  return { attempts, refunds: refunds.rows, refundRequested: Boolean(guard.rows.length || refunds.rows.length) };
+  const refundAudit = guard.rows[0]?.action;
+  return { attempts, refunds: refunds.rows, refundAudit,
+    refundRequested: refundAudit !== "refund.retry_allowed" && Boolean(refundAudit || refunds.rows.length)
+      || refunds.rows.some(refund => refund.status !== "CANCELED")
+  };
 }
 
 // The durable reservation precedes the external call. Unknown provider outcomes
@@ -50,9 +63,12 @@ export async function requestAdminRefundOnce(orderId: string, reason: string, em
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`admin.refund:${orderId}`]);
-    const existing = await client.query("SELECT id FROM payment_refunds WHERE order_id=$1::uuid UNION ALL SELECT id FROM admin_action_events WHERE object_id=$1::text AND action='refund.request_started' LIMIT 1", [orderId]);
+    const existing = await client.query<{status:string}>("SELECT status FROM payment_refunds WHERE order_id=$1", [orderId]);
+    const audit = (await client.query<{action:string}>(refundAuditState, [orderId])).rows[0]?.action;
     const eligible = await client.query("SELECT id FROM payment_orders WHERE id=$1 AND status='PAID' AND total_refunded_amount=0 AND provider_order_id IS NOT NULL AND (personal_gift_reference IS NULL OR confirmed_payment_mode='live')", [orderId]);
-    if (!existing.rows.length && eligible.rows.length) {
+    const maySend = (!audit && !existing.rowCount)
+      || (audit === "refund.retry_allowed" && existing.rows.every(refund => refund.status === "CANCELED"));
+    if (maySend && eligible.rows.length) {
       await recordAdminAction({ email, action: "refund.request_started", objectType: "order", objectId: orderId, reason }, client);
       reserved = true;
     }
@@ -60,7 +76,47 @@ export async function requestAdminRefundOnce(orderId: string, reason: string, em
   } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
   if (!reserved) return;
   try { await request(orderId, reason); await recordAdminAction({ email, action: "refund.request_completed", objectType: "order", objectId: orderId, reason }); }
-  catch (error) { await recordAdminAction({ email, action: "refund.request_unknown", objectType: "order", objectId: orderId, reason, result: "failed" }); throw error; }
+  catch (error) {
+    const provider = error instanceof RobokassaRefundRequestError ? error : null;
+    await recordAdminAction({ email, action: provider?.rejected ? "refund.request_rejected" : "refund.request_unknown",
+      objectType: "order", objectId: orderId, reason, result: "failed" });
+    logger.warn("payment.refund_create_failed", "Robokassa refund creation failed", {
+      orderId, rejected: provider?.rejected ?? false, httpStatus: provider?.httpStatus, providerCode: provider?.providerCode
+    });
+    throw error;
+  }
+}
+
+export async function reviewAdminRefund(orderId: string, reason: string, email: string, requestId?: string) {
+  // GetState confirms the amount and status. The operator confirms the link to the invoice in Robokassa.
+  const state = requestId ? await getRobokassaRefundState(requestId) : null;
+  if (state && (state.requestId?.toLowerCase() !== requestId?.toLowerCase() || state.label === "canceled")) {
+    throw new Error("Refund identifier or state could not be verified");
+  }
+  const client = await getPostgresPool().connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`admin.refund:${orderId}`]);
+    const { rows: [order] } = await client.query<{payable_amount:number}>(`SELECT payable_amount FROM payment_orders
+      WHERE id=$1 AND status='PAID' AND total_refunded_amount=0 AND provider='robokassa'
+      AND confirmed_payment_mode='live' AND provider_confirmed_at IS NOT NULL AND personal_gift_reference IS NOT NULL FOR UPDATE`, [orderId]);
+    const existing = await client.query("SELECT id FROM payment_refunds WHERE order_id=$1 AND status<>'CANCELED' LIMIT 1", [orderId]);
+    const audit = (await client.query<{action:string}>(refundAuditState, [orderId])).rows[0]?.action;
+    const canceled = await client.query("SELECT id FROM payment_refunds WHERE order_id=$1 AND status='CANCELED' LIMIT 1", [orderId]);
+    if (!order || existing.rowCount || audit === "refund.request_started"
+      || (!requestId && audit !== "refund.request_unknown" && audit !== "refund.request_rejected" && !canceled.rowCount)) {
+      throw new Error("Order is not eligible for refund review");
+    }
+    if (state) {
+      if (!robokassaAmountMatches(String(state.amount), order.payable_amount)) throw new Error("Refund amount does not match");
+      await client.query(`INSERT INTO payment_refunds(id,order_id,provider_refund_id,amount,status,reason,provider_payload)
+        VALUES($1,$2,$3,$4,'PROCESSING',$5,'{}'::jsonb)`, [randomUUID(),orderId,requestId,order.payable_amount,reason]);
+    }
+    await recordAdminAction({ email, action: state ? "refund.provider_request_linked" : "refund.retry_allowed", objectType:"order", objectId:orderId, reason }, client);
+    await client.query("COMMIT");
+  } catch (error) { await client.query("ROLLBACK"); throw error; }
+  finally { client.release(); }
+  if (requestId) await syncAdminRefundOnce(requestId, email);
 }
 
 export async function syncAdminRefundOnce(requestId: string, email: string) {

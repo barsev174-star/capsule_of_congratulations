@@ -72,6 +72,7 @@ export default function DesignSystemPage() {
                   <input aria-invalid="true" aria-describedby="field-error" defaultValue="Слишком длинная надпись" />
                 </label>
                 <p id="field-error" className={styles.error}>Сократите надпись до 20 символов.</p>
+                <label className="slv-checkbox"><input type="checkbox" /><span>Подтверждаю право использовать адрес для вручения подарка.</span></label>
               </div>
             </article>
           </div>
