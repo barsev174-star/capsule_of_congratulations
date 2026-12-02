@@ -18,8 +18,12 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   const [gifts,cash]=session.role==="admin"?await Promise.all([getGiftCommerceAnalytics(days,null),getCollectiveCashPeriod(days)]):[null,null];
   const ops=session.role==="admin"?(await getPostgresPool().query("SELECT *,checked_at>now()-interval '36 hours' AS fresh,backup_at<now()-interval '36 hours' AS backup_stale FROM gift_resource_status")).rows[0]:null;
   const operations=session.role==="admin"?(await getPostgresPool().query(`SELECT
-    (SELECT count(*)::int FROM personal_gift_facts WHERE NOT is_test) AS lifetime,
-    (SELECT count(*)::int FROM admin_action_events e JOIN personal_gift_facts f ON e.object_id=f.gift_id::text
+    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test) AS lifetime,
+    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test
+      AND created_at<=now() AND ($1::int IS NULL OR created_at>=now()-$1*interval '1 day')) AS created,
+    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test AND published_at<=now()
+      AND ($1::int IS NULL OR published_at>=now()-$1*interval '1 day')) AS published,
+    (SELECT count(*)::int FROM admin_action_events e JOIN personal_gifts f ON e.object_id=f.id::text
       WHERE NOT f.is_test AND e.object_type='personal_gift' AND e.action='gift.grant' AND e.result='succeeded'
       AND e.created_at<=now() AND ($1::int IS NULL OR e.created_at>=now()-$1*interval '1 day')) AS grants,
     (SELECT count(*)::int FROM card_access_grants a JOIN cards c ON c.id=a.card_id WHERE NOT c.is_test
@@ -46,7 +50,7 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   return <>
     <AdminPageHeader title="Обзор" description="Главное о Slovesto: открытки, оплаты и события, требующие внимания."><AdminPeriodSwitch pathname="/admin" days={days} /></AdminPageHeader>
     {gifts && cash && <AdminDetailPanel title="Все подарки Slovesto"><div className={styles.overviewGrid}>
-      <AdminStatCard label="Создано подарков" value={current.created+gifts.counts.created}/>
+      <AdminStatCard label="Создано подарков" value={current.created+operations.created}/>
       <AdminStatCard label="Реальные продажи" value={cash.orders+gifts.sales.orders}/>
       <AdminStatCard label="Выдано бесплатно за период" value={operations.grants+operations.collective_grants}/>
       <AdminStatCard label="Выручка до возвратов" value={formatMoney(cash.gross+gifts.cash.gross)}/>
@@ -61,9 +65,9 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
       <AdminStatCard label="Активные сборы" value={current.active} detail="Открыты сейчас" />
       </div><Link className={styles.detailLink} href="/admin/cards">К списку открыток</Link></AdminDetailPanel>
       {gifts && <AdminDetailPanel title="Личные подарки"><dl className={styles.directionMetrics}>
-        {Object.entries({"Создано":gifts.counts.created,"Готово к оплате":operations.ready_to_pay,"Оплачено":gifts.sales.orders,
-          "Выдано бесплатно за период":operations.grants,"Подготовлено к вручению":gifts.counts.allPublished,
-          "Открыто получателями":gifts.counts.allOpened,"Выручка до возвратов":formatMoney(gifts.sales.gross)})
+        {Object.entries({"Создано":operations.created,"Готово к оплате":operations.ready_to_pay,"Подтверждённые оплаты":gifts.cash.orders,
+          "Выдано бесплатно за период":operations.grants,"Подготовлено к вручению":operations.published,
+          "Открыто получателями (по аналитике)":gifts.counts.allOpened,"Выручка до возвратов":formatMoney(gifts.cash.gross)})
           .map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl><Link className={styles.detailLink} href="/admin/personal-gifts">К списку личных подарков</Link></AdminDetailPanel>}
     </div>

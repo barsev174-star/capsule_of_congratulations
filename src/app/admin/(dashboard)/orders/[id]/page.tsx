@@ -95,7 +95,9 @@ export default async function AdminOrderDetailPage({ params, searchParams }: Pro
             <input name="reason" required placeholder="Причина возврата" className={styles.searchInput} />
             <AdminConfirmDialog message={`Запросить полный возврат ${formatMoney(order.amount, order.currency)}?`}>Запросить полный возврат</AdminConfirmDialog>
           </form>}
-          {finance.refundRequested && <p className={styles.analyticsNote}>Запрос возврата уже зарегистрирован. Повторный запрос заблокирован. Если результат неизвестен, проверьте состояние операции у провайдера.</p>}
+          {finance.refundRequested && <p className={styles.analyticsNote}>{finance.refunds.length
+            ? "Заявка на возврат сохранена. Проверьте её статус в разделе «Возвраты»."
+            : "Slovesto зафиксировал попытку возврата. Подтверждение заявки от Robokassa пока отсутствует. Проверьте заказ в разделе «Операции и возвраты» Robokassa перед повторной отправкой."}</p>}
         </div>
 
         <div className={styles.detailLinks}>
