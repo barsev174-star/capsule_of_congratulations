@@ -27,7 +27,9 @@ afterAll(async () => {
 });
 
 it.skipIf(!isolated)("isolates cohorts, skips optional steps, excludes test sales and keeps only structural facts", async () => {
-  process.env.DATABASE_URL = database!;
+  const fixtureUrl=new URL(database!);
+  fixtureUrl.searchParams.set("options","-c slovesto.fixture_analytics=on");
+  process.env.DATABASE_URL = fixtureUrl.href;
   const db = getPostgresPool();
   const base = {recipient:"Тестовый получатель",sender:"Тестовый даритель",title:"Тестовая надпись", theme:"evening"};
   const letters = [1,2,3].map(toy=>({toy,title:"",body:secretText}));

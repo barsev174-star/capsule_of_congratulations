@@ -5,6 +5,7 @@ const editorPreview = new URLSearchParams(location.search).get("mode") === "edit
 if (editorPreview) document.body.classList.add("editor-scene");
 document.addEventListener("gift-runtime:first-frame", () => {
   loading.ready();
+  if (!['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return;
   const slug = location.pathname.match(/^\/podarki\/([a-z0-9-]+)\/demo$/)?.[1];
   if (!slug || !document.cookie.split('; ').some(cookie=>cookie.startsWith('slv_advertising_touch='))) return;
   try {

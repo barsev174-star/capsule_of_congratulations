@@ -10,6 +10,7 @@ const milestones = {
 } as const;
 
 export async function recordGiftMilestone(id: string, event: keyof typeof milestones) {
+  if (process.env.NODE_ENV === "production") return;
   const column = milestones[event];
   await getPostgresPool().query(`UPDATE personal_gift_facts SET ${column}=now()
     WHERE gift_id=$1 AND ${column} IS NULL

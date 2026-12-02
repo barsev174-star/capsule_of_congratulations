@@ -64,7 +64,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
   ];
   return (
     <GiftSite product={product}>
-      <GiftProductInsights slug={product.slug} />
+      {process.env.NODE_ENV !== "production" && <GiftProductInsights slug={product.slug} />}
       <section id="hero" className={`slv-container ${styles.hero} ${!media ? styles.withoutMedia : ""}`}>
         <div className={styles.heroBody}>
           <h1 className="slv-heading-1 text-balance">{marketing.headline}</h1>

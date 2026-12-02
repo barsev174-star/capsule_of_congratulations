@@ -34,6 +34,7 @@ const handoff = recipientToken ? await receiveGift(recipientToken, ownerPreview,
   throw error;
 }) : null;
 const reportGift = event => {
+  if (!['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return Promise.resolve(false);
   if (inspecting || !handoff || (ownerPreview && event !== 'preview')) return Promise.resolve(false);
   const endpoint = location.pathname.replace(/\/runtime\/.*$/, '/insights');
   return fetch(endpoint+'?event='+event,{method:'POST',headers:{Authorization:'Bearer '+recipientToken},

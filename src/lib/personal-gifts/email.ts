@@ -17,14 +17,15 @@ export async function sendPersonalGiftEmail(giftId: string, kind: Delivery, opti
 } = {}) {
   if (!hasConfiguredEmailTransport()) return "unavailable";
   const pool = getPostgresPool();
-  const { rows: [gift] } = await pool.query<{ buyer_email: string; payment_status: string }>(
-    "SELECT buyer_email,payment_status FROM personal_gifts WHERE id=$1 AND buyer_email IS NOT NULL AND expires_at>now()",
+  const { rows: [gift] } = await pool.query<{ buyer_email: string; payment_status: string; is_test:boolean }>(
+    "SELECT buyer_email,payment_status,is_test FROM personal_gifts WHERE id=$1 AND buyer_email IS NOT NULL AND expires_at>now()",
     [giftId]
   );
   if (!gift || (options.email && gift.buyer_email !== options.email) || (kind === "paid" && gift.payment_status !== "PAID")) return "unavailable";
   const handoff = (kind === "recipient" || kind === "ready") && await getPersonalGiftHandoff(giftId, gift.buyer_email);
   if (kind === "recipient" && (!handoff || !options.recipient)) return "unavailable";
   if(kind==="recipient") {
+    if(process.env.NODE_ENV === "production" && !gift.is_test) return "unavailable";
     const address=options.recipient!.trim();
     if(address.length>254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(address)) return "unavailable";
     if(!consumePublicRateLimit({scope:"gift-email-owner",clientKey:gift.buyer_email,limit:10,windowMs:86400000}).allowed) return "limited";

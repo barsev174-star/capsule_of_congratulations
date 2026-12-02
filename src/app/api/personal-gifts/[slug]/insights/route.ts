@@ -8,6 +8,7 @@ import { findPersonalGift, findPersonalGiftRecipient, giftGuestCookie, giftUuidP
 import { getPersonalGiftProduct } from "@/lib/personal-gifts/registry";
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
+  if (process.env.NODE_ENV === "production") return new Response(null, {status:204, headers:{"Cache-Control":"no-store"}});
   const product = getPersonalGiftProduct((await params).slug);
   const headers = { "Cache-Control": "no-store" };
   const reject = (status: number) => new Response(null, { status, headers });
@@ -40,7 +41,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   }
   const visit = query.get("visit") ?? "";
   if (!giftUuidPattern.test(visit) || !["visit", "demo", "create"].includes(event ?? "")) return reject(400);
-  if (process.env.NODE_ENV === "production" && process.env.SLOVESTO_TEST_HANDOFF !== "1" && process.env.ROBOKASSA_MODE !== "test") {
+  if (process.env.SLOVESTO_TEST_HANDOFF !== "1" && process.env.ROBOKASSA_MODE !== "test") {
     await getPostgresPool().query(`INSERT INTO personal_gift_visits(visit_key,product_type,attribution,device,demo_at,create_at)
       VALUES($1,$2,$3,$4,CASE WHEN $5='demo' THEN now() END,CASE WHEN $5='create' THEN now() END)
       ON CONFLICT(visit_key,product_type) DO UPDATE SET demo_at=COALESCE(personal_gift_visits.demo_at,EXCLUDED.demo_at),

@@ -102,6 +102,7 @@ async function emailLink(token: string, form: FormData) {
   const kind = form.get("kind");
   if (kind !== "manage" && kind !== "recipient" && kind !== "paid" && kind !== "ready") notFound();
   const recipient = String(form.get("recipient") ?? "").trim();
+  if (kind === "recipient" && process.env.NODE_ENV === "production" && !gift.is_test) notFound();
   if (kind === "recipient" && form.get("confirmRecipient") !== "on") redirect(personalGiftPaths.manage(token)+"?status=confirm");
   if (kind === "recipient" && (recipient.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))) {
     redirect(personalGiftPaths.manage(token) + "?status=email");
@@ -212,12 +213,12 @@ export default async function ManageGift({ params, searchParams }: Props) {
       {delivery && <section style={{ marginBlock: 24 }}>
         <h2 className="slv-heading-3">Отправьте персональную ссылку</h2>
         <CopyGiftLink trackShare={trackShare.bind(null, token)} url={new URL(delivery.path, process.env.NEXT_PUBLIC_SITE_URL || "https://slovesto.ru").href} />
-        <details><summary>Отправить по email</summary><form action={emailLink.bind(null, token)} style={{ marginBlock: 16, maxWidth: 380 }}>
+        {(process.env.NODE_ENV !== "production" || gift.is_test) && <details><summary>Отправить по email</summary><form action={emailLink.bind(null, token)} style={{ marginBlock: 16, maxWidth: 380 }}>
           <input type="hidden" name="kind" value="recipient" />
           <label className="slv-field">Email получателя<input name="recipient" type="email" maxLength={254} required /></label>
           <label><input type="checkbox" required name="confirmRecipient"/> Подтверждаю отправку на этот адрес</label>
           <button type="submit" className="slv-button slv-button--secondary">Отправить ссылку получателю</button>
-        </form></details>
+        </form></details>}
       </section>}
       {delivery && <GiftCardDownload path={personalGiftPaths.manage(token) + "/card"} />}
       {gift.buyer_email && <details><summary>Письма и уведомления</summary><form action={emailLink.bind(null, token)}>

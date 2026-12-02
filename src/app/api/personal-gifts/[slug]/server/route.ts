@@ -106,7 +106,7 @@ export async function POST(request: Request, { params }: Context) {
   const existing = jar.get(giftGuestCookie)?.value;
   const guest = existing && giftTokenPattern.test(existing) ? existing : personalGuestSecret(creationKey);
   const session = await getOrganizerSession();
-  const attribution = buildAdvertisingSnapshot(jar.get(ADVERTISING_COOKIE)?.value, "api", personalGiftPaths.product(product.slug));
+  const attribution = buildAdvertisingSnapshot(process.env.NODE_ENV === "production" ? undefined : jar.get(ADVERTISING_COOKIE)?.value, "api", personalGiftPaths.product(product.slug));
   const created = await createPersonalGift(product, creationKey, guest, session?.email, attribution, giftDevice(request.headers.get("user-agent") ?? ""));
   if (!created) return missing();
   return refreshGuestCookie(reply(created, 201), guest);

@@ -9,6 +9,7 @@ import type { PreparedGiftPhoto, GiftCrop } from "./photo";
 type Purpose = "edit" | "manage" | "recipient";
 type Photo = { id: string; crop: GiftCrop } | null;
 type GiftRow = {
+  is_test: boolean;
   id: string;
   product_type: string;
   template_version: string;

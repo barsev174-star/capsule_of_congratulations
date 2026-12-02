@@ -79,8 +79,8 @@ END $$;
 
 CREATE TRIGGER personal_gift_facts_trigger
   AFTER INSERT OR UPDATE OF draft, photo_id, paid_at, published_at, is_test ON personal_gifts
-  FOR EACH ROW EXECUTE FUNCTION capture_personal_gift_facts();
+  FOR EACH ROW WHEN (NEW.is_test OR current_setting('slovesto.fixture_analytics',true)='on') EXECUTE FUNCTION capture_personal_gift_facts();
 
-UPDATE personal_gifts SET draft=draft;
+UPDATE personal_gifts SET draft=draft WHERE is_test OR current_setting('slovesto.fixture_analytics',true)='on';
 
 ALTER TABLE admin_action_events ADD COLUMN reason text;

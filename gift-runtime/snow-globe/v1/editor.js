@@ -18,6 +18,7 @@ let editing, photoRequest = 0;
 let letterTimer, sampleToy, returnFocus, sentLayout;
 let checkoutLabel, previewReported = false;
 function reportPreview() {
+  if (!['localhost','127.0.0.1','[::1]'].includes(location.hostname)) return;
   if (previewReported || !previewReady || viewSection() !== 'preview' || sampleToy || !runReady()
     || !/^[A-Za-z0-9_-]{43}$/.test(server ?? '') || ui.saveStatus.dataset.state !== 'saved'
     || !document.cookie.split('; ').some(cookie=>cookie.startsWith('slv_advertising_touch='))) return;
