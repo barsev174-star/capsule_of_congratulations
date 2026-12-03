@@ -1,7 +1,9 @@
 const apiOrigin = "https://api-metrika.yandex.net";
 const timeoutMs = 8_000;
 
-export type MetrikaGoal = "card_created" | "card_first_participant" | "card_activated" | "card_paid";
+export type MetrikaGoal = "card_created" | "card_first_participant" | "card_activated" | "card_paid"
+  | "gift_demo_opened" | "gift_created" | "gift_started" | "gift_ready"
+  | "gift_previewed" | "gift_checkout_started" | "gift_paid";
 type Conversion = {
   goal: MetrikaGoal;
   at: Date;
@@ -39,7 +41,7 @@ export function buildMetrikaCsv(conversion: Conversion) {
   if (!id || !/^[1-9][0-9]{0,24}$/.test(id)) throw new Error("Missing conversion identifier");
   const header = `${yclid ? "Yclid" : "ClientId"},Target,DateTime`;
   const row = `${id},${goal},${Math.floor(at.getTime() / 1_000)}`;
-  if (goal !== "card_paid") return `${header}\n${row}\n`;
+  if (goal !== "card_paid" && goal !== "gift_paid") return `${header}\n${row}\n`;
   if (!Number.isSafeInteger(amountKopecks) || !amountKopecks || amountKopecks < 0 || currency !== "RUB") {
     throw new Error("Invalid confirmed amount");
   }

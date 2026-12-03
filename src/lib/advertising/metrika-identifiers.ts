@@ -85,6 +85,15 @@ export async function withdrawMetrikaConsent(token: string) {
          AND o.event_type IN ('metrika.card_created', 'metrika.card_first_participant', 'metrika.card_activated', 'metrika.card_paid')
          AND o.delivery_status IN ('pending', 'error') AND o.delivery_next_at IS NOT NULL`, [grant]
     );
+    await client.query(
+      `UPDATE outbox_events o
+       SET delivery_status = 'unmatchable', delivery_result = '{"reason":"consent_withdrawn"}'::jsonb,
+           delivery_next_at = NULL, delivery_lease_id = NULL, delivery_lease_until = NULL
+       FROM metrika_organizer_visits v
+       WHERE v.consent_id = $1 AND o.metrika_visit_key = v.id
+         AND o.aggregate_type IN ('personal_gift', 'personal_gift_demo')
+         AND o.delivery_status IN ('pending', 'error') AND o.delivery_next_at IS NOT NULL`, [grant]
+    );
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

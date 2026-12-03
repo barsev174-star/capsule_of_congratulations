@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { getOrganizerSession } from "@/lib/organizer/session";
 import { ADVERTISING_COOKIE, buildAdvertisingSnapshot } from "@/lib/advertising/attribution";
+import { bindMetrikaVisit } from "@/lib/advertising/metrika-identifiers";
+import { METRIKA_VISIT_COOKIE } from "@/lib/advertising/metrika-visit";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { consumePublicRateLimit, getPublicClientKey } from "@/lib/security/public-rate-limit";
 import { giftDevice, giftInsightsEnabled, recordGiftMilestone } from "@/lib/personal-gifts/insights";
@@ -41,11 +43,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const visit = query.get("visit") ?? "";
   if (!giftUuidPattern.test(visit) || !["visit", "demo", "create"].includes(event ?? "")) return reject(400);
   if (process.env.SLOVESTO_TEST_HANDOFF !== "1" && process.env.ROBOKASSA_MODE !== "test") {
-    await getPostgresPool().query(`INSERT INTO personal_gift_visits(visit_key,product_type,attribution,device,demo_at,create_at)
+    const { metrikaVisitKey } = bindMetrikaVisit(attribution, jar.get(METRIKA_VISIT_COOKIE)?.value);
+    await getPostgresPool().query(`WITH recorded AS (
+      INSERT INTO personal_gift_visits(visit_key,product_type,attribution,device,demo_at,create_at)
       VALUES($1,$2,$3,$4,CASE WHEN $5='demo' THEN now() END,CASE WHEN $5='create' THEN now() END)
       ON CONFLICT(visit_key,product_type) DO UPDATE SET demo_at=COALESCE(personal_gift_visits.demo_at,EXCLUDED.demo_at),
-        create_at=COALESCE(personal_gift_visits.create_at,EXCLUDED.create_at)`,
-    [visit, product.type, attribution, giftDevice(request.headers.get("user-agent") ?? ""), event]);
+        create_at=COALESCE(personal_gift_visits.create_at,EXCLUDED.create_at)
+      RETURNING demo_at
+    )
+    SELECT enqueue_metrika_gift_goal('gift_demo_opened','personal_gift_demo',
+      md5($6::text || ':' || $2)::uuid,$6,demo_at)
+    FROM recorded WHERE $5='demo' AND $6::text IS NOT NULL`,
+    [visit, product.type, attribution, giftDevice(request.headers.get("user-agent") ?? ""), event, metrikaVisitKey ?? null]);
   }
   return reject(204);
 }

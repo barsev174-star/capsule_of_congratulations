@@ -2,6 +2,8 @@ import { configuredBySlug } from "@/lib/personal-gifts/product-settings";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { ADVERTISING_COOKIE, buildAdvertisingSnapshot } from "@/lib/advertising/attribution";
+import { bindMetrikaVisit } from "@/lib/advertising/metrika-identifiers";
+import { METRIKA_VISIT_COOKIE } from "@/lib/advertising/metrika-visit";
 import { getOrganizerSession } from "@/lib/organizer/session";
 import { personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
 import { giftInsightsEnabled, giftDevice } from "@/lib/personal-gifts/insights";
@@ -107,7 +109,9 @@ export async function POST(request: Request, { params }: Context) {
   const guest = existing && giftTokenPattern.test(existing) ? existing : personalGuestSecret(creationKey);
   const session = await getOrganizerSession();
   const attribution = buildAdvertisingSnapshot(giftInsightsEnabled() ? jar.get(ADVERTISING_COOKIE)?.value : undefined, "api", personalGiftPaths.product(product.slug));
-  const created = await createPersonalGift(product, creationKey, guest, session?.email, attribution, giftDevice(request.headers.get("user-agent") ?? ""));
+  const { metrikaVisitKey } = bindMetrikaVisit(attribution, jar.get(METRIKA_VISIT_COOKIE)?.value);
+  const created = await createPersonalGift(product, creationKey, guest, session?.email, attribution,
+    giftDevice(request.headers.get("user-agent") ?? ""), metrikaVisitKey);
   if (!created) return missing();
   return refreshGuestCookie(reply(created, 201), guest);
 }

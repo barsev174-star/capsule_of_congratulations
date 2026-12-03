@@ -14,6 +14,8 @@ type Job = {
   id: string;
   event_type: `metrika.${MetrikaGoal}`;
   aggregate_id: string;
+  aggregate_type: "card" | "personal_gift" | "personal_gift_demo";
+  metrika_visit_key: string | null;
   occurred_at: Date;
   created_at: Date;
   payload: { amountKopecks?: number; currency?: string };
@@ -26,7 +28,7 @@ type Job = {
 };
 
 type Visit = {
-  is_test: boolean;
+  excluded_reason: string | null;
   metrika_visit_key: string | null;
   consent_id: string | null;
   counter_id: string | null;
@@ -57,16 +59,18 @@ const readDays = (value: string | undefined, fallback: number) => {
   return Number.isInteger(days) && days >= 1 && days <= METRIKA_IDENTIFIER_TTL_DAYS ? days : fallback;
 };
 
-async function claimJobs() {
+async function claimJobs(collective: boolean, personalGifts: boolean) {
   return (await getPostgresPool().query<Job>(
     `WITH due AS (
        SELECT id FROM outbox_events
        WHERE delivery_status IS NOT NULL AND delivery_next_at <= clock_timestamp()
+         AND ((aggregate_type = 'card' AND $2::boolean)
+           OR (aggregate_type IN ('personal_gift', 'personal_gift_demo') AND $3::boolean))
          AND (delivery_lease_until IS NULL OR delivery_lease_until < clock_timestamp())
        ORDER BY delivery_next_at, id LIMIT 3 FOR UPDATE SKIP LOCKED
      )
      UPDATE outbox_events o SET delivery_lease_id = $1, delivery_lease_until = clock_timestamp() + interval '2 minutes'
-     FROM due WHERE o.id = due.id RETURNING o.*`, [randomUUID()]
+     FROM due WHERE o.id = due.id RETURNING o.*`, [randomUUID(), collective, personalGifts]
   )).rows;
 }
 
@@ -86,17 +90,28 @@ async function finish(job: Job, result: Result, client?: PoolClient) {
 }
 
 const readVisit = async (client: PoolClient, job: Job) => (await client.query<Visit>(
-  `SELECT c.is_test, c.metrika_visit_key, v.consent_id, v.counter_id, v.started_at, v.expires_at, v.is_direct,
-          v.yclid, v.client_id, g.expires_at AS grant_expires_at, g.withdrawn_at, g.consent_version, g.privacy_version
-   FROM cards c LEFT JOIN metrika_organizer_visits v ON v.id = c.metrika_visit_key
-   LEFT JOIN metrika_consent_grants g ON g.id = v.consent_id WHERE c.id = $1`, [job.aggregate_id]
+  `SELECT CASE
+       WHEN $2='card' AND c.is_test THEN 'test_card'
+       WHEN $2='personal_gift' THEN metrika_gift_exclusion(p)
+     END AS excluded_reason,
+     COALESCE(c.metrika_visit_key,$3) AS metrika_visit_key,
+     v.consent_id,v.counter_id,v.started_at,v.expires_at,v.is_direct,v.yclid,v.client_id,
+     g.expires_at AS grant_expires_at,g.withdrawn_at,g.consent_version,g.privacy_version
+   FROM (SELECT $1::uuid AS id) entity
+   LEFT JOIN cards c ON $2='card' AND c.id=entity.id
+   LEFT JOIN personal_gifts p ON $2='personal_gift' AND p.id=entity.id
+   LEFT JOIN metrika_organizer_visits v ON v.id=COALESCE(c.metrika_visit_key,$3)
+   LEFT JOIN metrika_consent_grants g ON g.id=v.consent_id
+   WHERE c.id IS NOT NULL OR p.id IS NOT NULL OR $2='personal_gift_demo'`,
+  [job.aggregate_id, job.aggregate_type, job.metrika_visit_key]
 )).rows[0];
 
 const recentJob = (job: Job, now: number) => now - job.created_at.getTime() < 10 * minute;
 
 function getEligibility(job: Job, visit: Visit | undefined, counter: string): Result | undefined {
   const now = Date.now();
-  if (!visit || visit.is_test) return { status: "unmatchable", reason: visit ? "test_card" : "missing_card" };
+  if (!visit) return { status: "unmatchable", reason: job.aggregate_type === "card" ? "missing_card" : "missing_gift" };
+  if (visit.excluded_reason) return { status: "unmatchable", reason: visit.excluded_reason };
   if (!visit.started_at) {
     if (now - job.occurred_at.getTime() >= METRIKA_IDENTIFIER_TTL_DAYS * day) {
       return { status: "unmatchable", reason: "outside_matching_window" };
@@ -220,14 +235,16 @@ async function processJob(job: Job, counter: string, api: MetrikaApi) {
 }
 
 export async function deliverMetrikaConversions(fetcher?: typeof fetch) {
-  if (process.env.YANDEX_METRIKA_OFFLINE_ENABLED !== "true") return { enabled: false, results: {} };
+  const collective = process.env.YANDEX_METRIKA_OFFLINE_ENABLED === "true";
+  const personalGifts = process.env.YANDEX_METRIKA_GIFT_OFFLINE_ENABLED === "true";
+  if (!collective && !personalGifts) return { enabled: false, results: {} };
   const token = process.env.YANDEX_METRIKA_OAUTH_TOKEN?.trim();
   if (!token) throw new Error("Metrika offline OAuth is not configured");
   const counter = getMetrikaCounterId();
   const api = new MetrikaApi(token, fetcher);
   const results: Partial<Record<Status | "worker_error", number>> = {};
   for (let batch = 0; batch < 2; batch += 1) {
-    const jobs = await claimJobs();
+    const jobs = await claimJobs(collective, personalGifts);
     if (!jobs.length) break;
     const completed = await Promise.allSettled(jobs.map((job) => processJob(job, counter, api)));
     for (const entry of completed) {
