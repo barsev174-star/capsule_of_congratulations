@@ -4,7 +4,7 @@ import { getPostgresPool } from "@/lib/db/postgres";
 import { buildAdvertisingSnapshot } from "@/lib/advertising/attribution";
 import { revokePaymentOrder } from "@/lib/payments/admin";
 import { syncRobokassaRefund } from "@/lib/payments/repository";
-import { controlCheckoutAllowed, createPersonalGiftCheckout, confirmPersonalGiftPayment } from "./payments";
+import { createPersonalGiftCheckout, confirmPersonalGiftPayment } from "./payments";
 import { getPersonalGiftTemplate } from "./registry";
 import {
   createPersonalGift, findPersonalGift, giftSnapshot, findPersonalGiftRecipient, getPersonalGiftHandoff, personalGuestSecret,
@@ -214,7 +214,7 @@ it.skipIf(!stage)("honours product restrictions without changing issued links or
   }
 });
 
-it.skipIf(!stage)("limits a live-mode control invoice to its verified owner, gift and time window", async () => {
+it.skipIf(!stage)("opens ordinary live checkout and closes it even for a former control buyer", async () => {
   const db = getPostgresPool();
   const key = randomUUID();
   const gift = (await createPersonalGift(product,key,personalGuestSecret(key),buyer,buildAdvertisingSnapshot()))!;
@@ -229,16 +229,15 @@ it.skipIf(!stage)("limits a live-mode control invoice to its verified owner, gif
     await db.query(`INSERT INTO merchant_accounts(id,provider,merchant_login,secret_reference,seller_full_name,seller_inn,seller_tax_status,status)
       VALUES($1,'ROBOKASSA',$2,'fixture','Local fixture','000000000000','SELF_EMPLOYED','ACTIVE')`,[localMerchant,localMerchant]);
     await expect(createPersonalGiftCheckout(args)).rejects.toThrow();
-    await db.query("INSERT INTO personal_gift_control_checkouts VALUES($1,$2,now()+interval '20 minutes')",[gift.id,buyer]);
-    expect(await controlCheckoutAllowed(randomUUID(),buyer)).toBe(false);
-    expect(await controlCheckoutAllowed(gift.id,"other@example.test")).toBe(false);
+    vi.stubEnv("SLOVESTO_GIFT_CHECKOUT","1");
     await expect(createPersonalGiftCheckout({...args,email:"other@example.test"})).rejects.toThrow();
     const url = new URL(await createPersonalGiftCheckout(args));
     expect(url.searchParams.get("OutSum")).toBe("349.00");
     expect(await createPersonalGiftCheckout(args)).toBe(url.href);
     const orders = await db.query("SELECT payable_amount,is_control_purchase FROM payment_orders WHERE personal_gift_id=$1",[gift.id]);
-    expect(orders.rows).toEqual([{payable_amount:34900,is_control_purchase:true}]);
-    await db.query("UPDATE personal_gift_control_checkouts SET expires_at=now() WHERE gift_id=$1",[gift.id]);
+    expect(orders.rows).toEqual([{payable_amount:34900,is_control_purchase:false}]);
+    await db.query("INSERT INTO personal_gift_control_checkouts VALUES($1,$2,now()+interval '20 minutes')",[gift.id,buyer]);
+    vi.stubEnv("SLOVESTO_GIFT_CHECKOUT","0");
     await expect(createPersonalGiftCheckout(args)).rejects.toThrow();
   } finally {
     await db.query("UPDATE merchant_accounts SET status='RETIRED' WHERE id=$1",[localMerchant]);

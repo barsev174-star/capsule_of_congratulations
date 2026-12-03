@@ -10,7 +10,7 @@ import {
   formatPersonalGiftPrice, getPersonalGiftTemplate, personalGiftCheckoutEnabled, personalGiftCommercialHandoffEnabled,
   personalGiftCreateEnabled, personalGiftPaths
 } from "@/lib/personal-gifts/registry";
-import { controlCheckoutAllowed, createPersonalGiftCheckout, latestPersonalGiftOrder, PersonalGiftPaymentError } from "@/lib/personal-gifts/payments";
+import { createPersonalGiftCheckout, latestPersonalGiftOrder, PersonalGiftPaymentError } from "@/lib/personal-gifts/payments";
 import { recipientMailEnabled, recipientRightsVersion, sendPersonalGiftEmail } from "@/lib/personal-gifts/email";
 import { logger } from "@/lib/logger";
 import { LocalVerificationLink } from "./local-verification-link";
@@ -149,7 +149,7 @@ export default async function ManageGift({ params, searchParams }: Props) {
   const price = formatPersonalGiftPrice({ priceKopecks: item.checkoutPriceKopecks ?? product.priceKopecks });
   const test = testGiftHandoffEnabled();
   const editable = !gift.access_revoked_at && gift.publication_status === "DRAFT" && (item.freeAccess || ["UNPAID", "PAID"].includes(gift.payment_status));
-  const canCheckout = !item.freeAccess && !item.revoked && gift.payment_status === "UNPAID" && (personalGiftCheckoutEnabled(product) || await controlCheckoutAllowed(gift.id, email));
+  const canCheckout = !item.freeAccess && !item.revoked && gift.payment_status === "UNPAID" && personalGiftCheckoutEnabled(product);
   const latestOrder = canCheckout && email ? await latestPersonalGiftOrder(gift.id, email) : undefined;
   const canPublish = (item.freeAccess || gift.payment_status === "PAID") && editable && personalGiftCommercialHandoffEnabled(product);
   const delivery = email && gift.publication_status === "PUBLISHED" && await getPersonalGiftHandoff(gift.id, email);

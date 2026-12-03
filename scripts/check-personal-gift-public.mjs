@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 
 const origin = new URL(process.argv[2] || "https://slovesto.ru");
-const preview = process.argv[3] === "--preview";
+const open = process.argv[3] === "--open";
+const preview = open || process.argv[3] === "--preview";
 const canonical = "https://slovesto.ru";
 const product = "/podarki/snezhnyy-shar";
 const api = "/api/personal-gifts/snezhnyy-shar";
@@ -41,7 +42,7 @@ const jsonLd = [...results[product].body.matchAll(/<script type="application\/ld
   .map(([, json]) => JSON.parse(json)).find((item) => item["@type"] === "Product");
 assert.equal(jsonLd?.offers?.price, "349.00");
 assert.equal(jsonLd.offers.priceCurrency, "RUB");
-assert.equal(jsonLd.offers.availability, "https://schema.org/OutOfStock");
+assert.equal(jsonLd.offers.availability, open ? "https://schema.org/InStock" : "https://schema.org/OutOfStock");
 assert.match(results["/"].body, /Создание и предпросмотр бесплатны/);
 assert.match(results["/podarki"].body, /href="\/account"/);
 assert.match(results[product].body, /Снежный шар/);
@@ -50,7 +51,12 @@ assert(results[product].body.includes("Можно ли подарить шар �
 if (preview) {
   const { body } = results[product];
   assert(body.includes(`href="${product}/create"`) && body.includes(`href="${product}/demo"`));
-  assert(body.includes("Вручение пока недоступно"));
+  if (open) {
+    for (const path of ["/", "/podarki", product]) {
+      assert.doesNotMatch(results[path].body, /вручение пока недоступно|оплата и вручение пока недоступны|после открытия продаж/i);
+    }
+    assert(body.includes("Оплата перед вручением"));
+  } else assert(body.includes("Вручение пока недоступно"));
   assert.match(results[product + "/create"].body, /<meta name="robots" content="noindex, nofollow"/);
   assert.match(results[product + "/create"].body, /editor\.html#server=new/);
   assert.match(results[product + "/demo"].response.headers.get("x-robots-tag") ?? "", /noindex/);
