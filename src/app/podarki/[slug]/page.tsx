@@ -102,7 +102,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
       </section>
 
       <section id="how-it-works" className={`slv-container ${styles.section} ${styles.story} ${!media ? styles.withoutMedia : ""}`}>
-        {media && <GiftVideo src={personalGiftPaths.runtime(product, marketing.video.file)}
+        {media && <GiftVideo src={`${personalGiftPaths.runtime(product, marketing.video.file)}?v=b-g4`}
           poster={personalGiftPaths.runtime(product, marketing.video.poster)}
           width={marketing.video.width} height={marketing.video.height} label="Как оживает снежный шар" />}
         <div>

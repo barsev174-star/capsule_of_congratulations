@@ -79,6 +79,8 @@
   padding: 0;
 }
 
+.videoSound { position: absolute; top: 12px; right: 12px; min-height: 44px; }
+
 .moments {
   display: grid;
   gap: 16px;
