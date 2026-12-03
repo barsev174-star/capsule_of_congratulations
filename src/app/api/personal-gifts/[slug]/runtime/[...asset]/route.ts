@@ -65,9 +65,9 @@ async function serve(request: Request, { params }: Context) {
     headers.set("Content-Type", type);
     headers.set("Content-Length", String(end - start + 1));
     if (extension !== ".html") {
-      const mutablePreviewFile = product.availability === "local-preview" && [".css", ".js", ".json"].includes(extension);
-      headers.set("Cache-Control", mutablePreviewFile ? "private, no-cache"
-        : product.availability === "local-preview" ? "private, max-age=3600" : "public, max-age=31536000, immutable");
+      // Runtime v1 URLs survive releases. The files behind them can change.
+      const mutable = [".css", ".js", ".json"].includes(extension);
+      headers.set("Cache-Control", mutable ? "private, no-cache" : "private, max-age=3600");
     }
     if (range) headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
     const status = range ? 206 : 200;
