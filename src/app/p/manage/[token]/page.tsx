@@ -171,8 +171,9 @@ export default async function ManageGift({ params, searchParams }: Props) {
       <p role="status">{waiting
         ? "Письмо для входа отправлено. Откройте ссылку из письма в этом браузере, чтобы вернуться к подарку."
         : "Email подтверждён, подарок сохранён. Чтобы продолжить в этом браузере, войдите по новой ссылке. Мы отправим её на подтверждённый адрес."}</p>
-      {status && Object.hasOwn(statusText, status) && <p role="status">{statusText[status as keyof typeof statusText]}</p>}
-      {status === "sent" && testGiftHandoffEnabled() && <p><LocalVerificationLink /></p>}
+      {status && !(waiting && status === "expired") && Object.hasOwn(statusText, status)
+        && <p role="status">{statusText[status as keyof typeof statusText]}</p>}
+      {status === "sent" && waiting && testGiftHandoffEnabled() && <p><LocalVerificationLink /></p>}
       {!waiting && <form action={signInAgain.bind(null, token)}>
         <button className="slv-button slv-button--primary" type="submit">Получить ссылку для входа</button>
       </form>}
@@ -218,7 +219,7 @@ export default async function ManageGift({ params, searchParams }: Props) {
       {!item.freeAccess && gift.payment_status === "REFUNDED" && <p>Средства возвращены. Вручение недоступно.</p>}
       {(item.revoked || gift.payment_status === "REVOKED") && <p>Доступ к вручению отозван.</p>}
       {item.ready && (editable || delivery) && <Link className="slv-button slv-button--secondary" href={previewHref} prefetch={false}>{delivery ? "Посмотреть готовый подарок" : "Полный предпросмотр"}</Link>}
-      {status !== "published" && status && Object.hasOwn(statusText, status)
+      {status !== "published" && status && !(waiting && status === "expired") && Object.hasOwn(statusText, status)
         && <p role="status">{statusText[status as keyof typeof statusText]}</p>}
       {justVerified && <p role="status">Email подтверждён. Подарок сохранён.</p>}
       {justVerified && canCheckout && item.ready && <p><a className="slv-button slv-button--primary" href="#payment">Продолжить оплату</a></p>}
