@@ -10,6 +10,8 @@ const themeButtons = [...document.querySelectorAll('[data-theme]')];
 const modeButtons = [...document.querySelectorAll('[data-crop-mode]')];
 const wide = matchMedia('(min-width: 900px)');
 const server = new URLSearchParams(location.hash.slice(1)).get('server');
+const editorMain = document.querySelector('main');
+if (server) editorMain.inert = true;
 const database = server ? createServerDraft(server,status) : draftDatabase();
 const required = {recipient:'Напишите, для кого подарок.', sender:'Укажите, от кого подарок.', title:'Добавьте надпись на шаре.'};
 let draft = emptyDraft(), photoRecord = null, renders = null, preview, previewReady = false, thumbnail;
@@ -572,9 +574,10 @@ const initial = await database.load().catch(() => {
 });
 if (initial) {
   restoreDraft(initial);
+  if (server) editorMain.inert = false;
   if (initial.manage) for (const link of [ui.manageDraft,ui.manageDraftMobile]) {
     link.href = '/p/manage/'+initial.manage;
     link.hidden = false;
   }
-} else if (server) document.querySelector('main').inert = true;
+}
 if (!ui.saveStatus.textContent) status('Хранится в этом браузере');
