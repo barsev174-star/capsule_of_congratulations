@@ -32,6 +32,7 @@ const sendSupportEmail = async (delivery: ClaimedSupportNotification) => {
 
   await sendTransactionalEmail({
     to,
+    audience: "internal",
     idempotencyKey: `support-request-${delivery.request.id}`,
     ...supportAlertEmail(category, delivery.request.id)
   });

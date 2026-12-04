@@ -6,6 +6,7 @@ export type TransactionalEmail = {
   to: string | string[];
   from?: string;
   replyTo?: string;
+  audience?: "user" | "internal";
   subject: string;
   html: string;
   text: string;
@@ -14,6 +15,7 @@ export type TransactionalEmail = {
 
 const sha256 = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
 const hmac = (key: Buffer | string, value: string) => createHmac("sha256", key).update(value, "utf8").digest();
+const userPostboxReplyTo = "support@slovesto.ru";
 
 export const getConfiguredEmailProvider = (): EmailProvider | null => {
   const configured = process.env.EMAIL_PROVIDER?.trim().toLowerCase();
@@ -86,10 +88,11 @@ const sendWithPostbox = async (input: Required<Pick<TransactionalEmail, "from">>
   const endpoint = new URL(process.env.YANDEX_POSTBOX_ENDPOINT?.trim() || "https://postbox.cloud.yandex.net");
   if (endpoint.protocol !== "https:") throw new Error("Yandex Cloud Postbox endpoint must use HTTPS");
   const path = "/v2/email/outbound-emails";
+  const replyTo = input.audience === "internal" ? input.replyTo : userPostboxReplyTo;
   const body = JSON.stringify({
     FromEmailAddress: input.from,
     Destination: { ToAddresses: Array.isArray(input.to) ? input.to : [input.to] },
-    ...(input.replyTo ? { ReplyToAddresses: [input.replyTo] } : {}),
+    ...(replyTo ? { ReplyToAddresses: [replyTo] } : {}),
     Content: {
       Simple: {
         Subject: { Data: input.subject, Charset: "UTF-8" },

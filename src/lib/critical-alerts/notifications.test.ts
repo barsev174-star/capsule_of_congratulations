@@ -39,7 +39,9 @@ describe("critical alert notifications", () => {
   });
 
   it("sends a neutral email without private fields", async () => {
-    vi.stubEnv("RESEND_API_KEY", "key");
+    vi.stubEnv("EMAIL_PROVIDER", "postbox");
+    vi.stubEnv("YANDEX_POSTBOX_ACCESS_KEY_ID", "access-key-id");
+    vi.stubEnv("YANDEX_POSTBOX_SECRET_ACCESS_KEY", "secret-key");
     vi.stubEnv("EMAIL_FROM", "Slovesto <hello@slovesto.ru>");
     vi.stubEnv("CRITICAL_ALERT_EMAIL", "alerts@slovesto.ru");
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
@@ -48,12 +50,13 @@ describe("critical alert notifications", () => {
     await sendCriticalAlert(delivery);
 
     const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
-    expect(body.to).toEqual(["alerts@slovesto.ru"]);
-    expect(body.text).toContain("critical.publication");
-    expect(body.text).toContain(delivery.errorId);
-    expect(body.text).not.toContain("private@example.com");
-    expect(body.html).not.toContain("card-1");
-    expect(body.html).toContain("#202124");
+    expect(body.Destination.ToAddresses).toEqual(["alerts@slovesto.ru"]);
+    expect(body.ReplyToAddresses).toBeUndefined();
+    expect(body.Content.Simple.Body.Text.Data).toContain("critical.publication");
+    expect(body.Content.Simple.Body.Text.Data).toContain(delivery.errorId);
+    expect(body.Content.Simple.Body.Text.Data).not.toContain("private@example.com");
+    expect(body.Content.Simple.Body.Html.Data).not.toContain("card-1");
+    expect(body.Content.Simple.Body.Html.Data).toContain("#202124");
   });
 
 });

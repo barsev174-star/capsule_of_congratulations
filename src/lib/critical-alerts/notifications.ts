@@ -17,6 +17,7 @@ const sendCriticalAlertEmail = async (delivery: CriticalAlertDelivery) => {
   if (!hasConfiguredEmailTransport()) throw new Error("Critical alert email is not configured");
   await sendTransactionalEmail({
     to: configuredEmail(),
+    audience: "internal",
     idempotencyKey: `critical-alert-${delivery.id}`,
     ...criticalAlertEmail(delivery.event, delivery.errorId)
   });

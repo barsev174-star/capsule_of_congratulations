@@ -17,7 +17,7 @@ describe("transactional email transport", () => {
 
     await sendTransactionalEmail({
       to: "user@example.com",
-      replyTo: "support@slovesto.ru",
+      replyTo: "previous-reply@example.com",
       subject: "Проверка",
       html: "<p>Письмо</p>",
       text: "Письмо"
@@ -37,6 +37,22 @@ describe("transactional email transport", () => {
       Destination: { ToAddresses: ["user@example.com"] },
       ReplyToAddresses: ["support@slovesto.ru"],
       Content: { Simple: { Subject: { Data: "Проверка", Charset: "UTF-8" } } }
+    });
+  });
+
+  it("adds the support reply address when a user email does not supply one", async () => {
+    vi.stubEnv("EMAIL_PROVIDER", "postbox");
+    vi.stubEnv("EMAIL_FROM", "Slovesto <hello@mail.slovesto.ru>");
+    vi.stubEnv("YANDEX_POSTBOX_ACCESS_KEY_ID", "access-key-id");
+    vi.stubEnv("YANDEX_POSTBOX_SECRET_ACCESS_KEY", "secret-key");
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{}"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await sendTransactionalEmail({ to: "user@example.com", subject: "Проверка", html: "x", text: "x" });
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({
+      FromEmailAddress: "Slovesto <hello@mail.slovesto.ru>",
+      ReplyToAddresses: ["support@slovesto.ru"]
     });
   });
 

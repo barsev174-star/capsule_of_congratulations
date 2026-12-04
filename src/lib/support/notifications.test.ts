@@ -42,7 +42,9 @@ describe("support notifications", () => {
 
   it("sends the notification to support and keeps the contact and message in the admin panel", async () => {
     vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("RESEND_API_KEY", "resend-key");
+    vi.stubEnv("EMAIL_PROVIDER", "postbox");
+    vi.stubEnv("YANDEX_POSTBOX_ACCESS_KEY_ID", "access-key-id");
+    vi.stubEnv("YANDEX_POSTBOX_SECRET_ACCESS_KEY", "secret-key");
     vi.stubEnv("EMAIL_FROM", "Slovesto <hello@slovesto.ru>");
     vi.stubEnv("SUPPORT_NOTIFICATION_EMAIL", "support@slovesto.ru");
     const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
@@ -52,11 +54,11 @@ describe("support notifications", () => {
 
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(String(init.body));
-    expect(body.to).toEqual(["support@slovesto.ru"]);
-    expect(body.reply_to).toBeUndefined();
-    expect(body.html).toContain("/admin/support?request=" + delivery.request.id);
-    expect(body.html).not.toContain(delivery.request.email);
-    expect(body.text).not.toContain(delivery.request.message);
+    expect(body.Destination.ToAddresses).toEqual(["support@slovesto.ru"]);
+    expect(body.ReplyToAddresses).toBeUndefined();
+    expect(body.Content.Simple.Body.Html.Data).toContain("/admin/support?request=" + delivery.request.id);
+    expect(body.Content.Simple.Body.Html.Data).not.toContain(delivery.request.email);
+    expect(body.Content.Simple.Body.Text.Data).not.toContain(delivery.request.message);
   });
 
 });
