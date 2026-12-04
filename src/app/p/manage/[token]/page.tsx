@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requestOrganizerAccess } from "@/lib/organizer/service";
+import { hasPendingPersonalGiftAccess } from "@/lib/organizer/repository";
 import { getOrganizerSession } from "@/lib/organizer/session";
 import {
   formatPersonalGiftPrice, getPersonalGiftTemplate, personalGiftCheckoutEnabled, personalGiftCommercialHandoffEnabled,
@@ -14,13 +15,14 @@ import { createPersonalGiftCheckout, latestPersonalGiftOrder, PersonalGiftPaymen
 import { recipientMailEnabled, recipientRightsVersion, sendPersonalGiftEmail } from "@/lib/personal-gifts/email";
 import { logger } from "@/lib/logger";
 import { LocalVerificationLink } from "./local-verification-link";
+import { GiftStatusRefresh } from "../../gift-status-refresh";
 import { recordGiftMilestone } from "@/lib/personal-gifts/insights";
 import { isSnowGlobeDraft } from "@/lib/personal-gifts/snow-globe";
 import styles from "../../gift-management.module.css";
 import { CopyGiftLink, GiftCardDownload } from "./copy-gift-link";
 import { RecipientEmailSubmit } from "./recipient-email-submit";
 import {
-  expiredPersonalGift, findPersonalGift, getPersonalGiftHandoff, giftGuestCookie, giftSnapshot, giftTokenPattern,
+  expiredPersonalGift, findPersonalGift, findPersonalGiftSignIn, getPersonalGiftHandoff, giftGuestCookie, giftSnapshot, giftTokenPattern,
   personalGiftServerEnabled, publishPersonalGift, publishPersonalGiftTest, testGiftHandoffEnabled
 } from "@/lib/personal-gifts/repository";
 
@@ -46,10 +48,24 @@ async function claim(token: string, form: FormData) {
   if (gift.buyer_email || String(form.get("website") ?? "")) notFound();
   const manage = personalGiftPaths.manage(token);
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) redirect(manage + "?status=email");
+  await sendAccess(token, gift.id, email);
+}
+
+async function signInAgain(token: string) {
+  "use server";
+  if (!personalGiftServerEnabled() || !personalGiftCreateEnabled()) notFound();
+  const jar = await cookies();
+  const gift = await findPersonalGiftSignIn(token, "manage", jar.get(giftGuestCookie)?.value);
+  if (!gift) notFound();
+  await sendAccess(token, gift.id, gift.buyer_email);
+}
+
+async function sendAccess(token: string, giftId: string, email: string) {
+  const manage = personalGiftPaths.manage(token);
   let status = "sent";
   let devAccessUrl: string | undefined;
   try {
-    const result = await requestOrganizerAccess(email, { claimPersonalGiftId: gift.id });
+    const result = await requestOrganizerAccess(email, { claimPersonalGiftId: giftId });
     if (result.limited) status = "limited";
     else devAccessUrl = result.devAccessUrl;
   } catch { status = "error"; }
@@ -125,10 +141,10 @@ async function trackShare(token: string) {
 const statusText = {
   confirm: "Подтвердите право использовать адрес получателя.",
   email: "Укажите действующий email.",
-  sent: "Отправили одноразовую ссылку. Она действует 15 минут.",
   limited: "Ссылку уже отправляли несколько раз. Попробуйте позже.",
   error: "Не удалось отправить письмо. Попробуйте ещё раз.",
   unavailable: "Действие сейчас недоступно. Проверьте состояние подарка.",
+  expired: "Ссылка больше не действует. Подарок сохранён. Запросите новое письмо.",
   checkout: "Платёж не начат. Проверьте готовность подарка и подтверждение условий оплаты.",
   published: "Подарок готов к вручению. Скопируйте ссылку получателя.",
   delivered: "Почтовый сервис принял письмо к отправке."
@@ -136,16 +152,37 @@ const statusText = {
 
 export default async function ManageGift({ params, searchParams }: Props) {
   const { token } = await params;
-  if (personalGiftServerEnabled() && personalGiftCreateEnabled()) {
-    const [session, jar] = await Promise.all([getOrganizerSession(), cookies()]);
-    if (await expiredPersonalGift(token, session?.email, jar.get(giftGuestCookie)?.value)) {
+  if (!personalGiftServerEnabled() || !personalGiftCreateEnabled()) notFound();
+  const [{ status, preview, view }, session, jar] = await Promise.all([searchParams, getOrganizerSession(), cookies()]);
+  const email = session?.email;
+  const guest = jar.get(giftGuestCookie)?.value;
+  const gift = await findPersonalGift(token, "manage", email, guest);
+  if (!gift) {
+    if (await expiredPersonalGift(token, email, guest)) {
       return <main className={styles.page}><h1 className="slv-heading-1">Срок хранения подарка истёк</h1>
         <p>Послания и фотография больше недоступны.</p><Link href="/podarki">Личные подарки</Link></main>;
     }
+    const signIn = await findPersonalGiftSignIn(token, "manage", guest);
+    if (!signIn) notFound();
+    const waiting = await hasPendingPersonalGiftAccess(signIn.id);
+    return <main className={styles.page}>
+      <h1 className="slv-heading-1">Войдите, чтобы продолжить</h1>
+      <GiftStatusRefresh />
+      <p role="status">{waiting
+        ? "Письмо для входа отправлено. Откройте ссылку из письма в этом браузере, чтобы вернуться к подарку."
+        : "Email подтверждён, подарок сохранён. Чтобы продолжить в этом браузере, войдите по новой ссылке. Мы отправим её на подтверждённый адрес."}</p>
+      {status && Object.hasOwn(statusText, status) && <p role="status">{statusText[status as keyof typeof statusText]}</p>}
+      {status === "sent" && testGiftHandoffEnabled() && <p><LocalVerificationLink /></p>}
+      {!waiting && <form action={signInAgain.bind(null, token)}>
+        <button className="slv-button slv-button--primary" type="submit">Получить ссылку для входа</button>
+      </form>}
+    </main>;
   }
-  const { gift, product, email } = await readManage(token);
-  const { status, preview, view } = await searchParams;
+  const product = await configuredProduct(getPersonalGiftTemplate(gift.product_type, gift.template_version));
+  if (!product || !personalGiftCreateEnabled(product)) notFound();
   const item = giftSnapshot(gift, true, product);
+  const waiting = !gift.buyer_email && await hasPendingPersonalGiftAccess(gift.id);
+  const justVerified = Boolean(gift.buyer_email && (status === "sent" || status === "verified"));
   const price = formatPersonalGiftPrice({ priceKopecks: item.checkoutPriceKopecks ?? product.priceKopecks });
   const test = testGiftHandoffEnabled();
   const editable = !gift.access_revoked_at && gift.publication_status === "DRAFT" && (item.freeAccess || ["UNPAID", "PAID"].includes(gift.payment_status));
@@ -183,17 +220,25 @@ export default async function ManageGift({ params, searchParams }: Props) {
       {item.ready && (editable || delivery) && <Link className="slv-button slv-button--secondary" href={previewHref} prefetch={false}>{delivery ? "Посмотреть готовый подарок" : "Полный предпросмотр"}</Link>}
       {status !== "published" && status && Object.hasOwn(statusText, status)
         && <p role="status">{statusText[status as keyof typeof statusText]}</p>}
-      {status === "sent" && test && <p><LocalVerificationLink /></p>}
+      {justVerified && <p role="status">Email подтверждён. Подарок сохранён.</p>}
+      {justVerified && canCheckout && item.ready && <p><a className="slv-button slv-button--primary" href="#payment">Продолжить оплату</a></p>}
+      {status === "sent" && waiting && test && <p><LocalVerificationLink /></p>}
       {editable && <p><Link className="slv-button slv-button--secondary" referrerPolicy="no-referrer" href={personalGiftPaths.edit(item.edit)} prefetch={false}>Продолжить редактирование</Link></p>}
+      {waiting && <section>
+        <h2 className="slv-heading-3">Проверьте почту</h2>
+        <p role="status">Письмо отправлено. Подарок сохранён. Подтвердите email по ссылке из письма, чтобы продолжить оплату. Ссылка действует 15 минут.</p>
+        <GiftStatusRefresh />
+      </section>}
+      {!waiting && !gift.buyer_email && status === "sent" && <p role="status">{statusText.expired}</p>}
       {!gift.buyer_email && (
-        <form action={claim.bind(null, token)} style={{ maxWidth: 380 }}>
+        <form action={claim.bind(null, token)} style={{ maxWidth: 380 }} hidden={waiting}>
           <label className="slv-field">Email для восстановления доступа<input name="email" type="email" maxLength={254} required autoComplete="email" /></label>
           <input name="website" tabIndex={-1} autoComplete="off" hidden />
           <p>Подтвердите адрес, чтобы открывать подарок в кабинете и редактировать с другого устройства.</p>
           <button className="slv-button slv-button--secondary" type="submit">Отправить ссылку</button>
         </form>
       )}
-      {canCheckout && <section style={{ marginBlock: 24 }}>
+      {canCheckout && <section id="payment" style={{ marginBlock: 24 }}>
         <h2 className="slv-heading-3">Оплата подарка</h2>
         {latestOrder?.status === "CREATED" && <p role="status">Счёт создан. Если вы уже оплатили подарок, <Link href={"/p/payment?order=" + latestOrder.id}>проверьте подтверждение оплаты</Link>.</p>}
         {latestOrder?.status === "CANCELED" && <p>Платёж не завершён. Вы можете повторить оплату.</p>}
@@ -205,7 +250,7 @@ export default async function ManageGift({ params, searchParams }: Props) {
             <button type="submit" className="slv-button slv-button--primary">Оплатить подарок · {price}</button>
           </form>}
       </section>}
-      {canPublish && <section style={{ marginBlock: 24 }}>
+      {canPublish && <section id="payment" style={{ marginBlock: 24 }}>
         <h2 className="slv-heading-3">Вручение</h2>
         <form action={publish.bind(null, token)}>
           <p>После подготовки подарка к вручению изменить его содержимое будет нельзя. Убедитесь, что всё готово.</p>
@@ -213,7 +258,7 @@ export default async function ManageGift({ params, searchParams }: Props) {
           <button type="submit" className="slv-button slv-button--primary" disabled={!item.ready}>Подготовить к вручению</button>
         </form>
       </section>}
-      {delivery && <section style={{ marginBlock: 24 }}>
+      {delivery && <section id="payment" style={{ marginBlock: 24 }}>
         <h2 className="slv-heading-3">Отправьте персональную ссылку</h2>
         <CopyGiftLink trackShare={trackShare.bind(null, token)} url={new URL(delivery.path, process.env.NEXT_PUBLIC_SITE_URL || "https://slovesto.ru").href} />
         {recipientMailEnabled(gift.is_test) && <details id="recipient-email" open={status?.startsWith("recipient-")}>

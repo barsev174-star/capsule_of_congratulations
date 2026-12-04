@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { getOrganizerAccountVerifyUrl } from "@/lib/routes/card-links";
-import { countRecentMagicLinks, consumeMagicLink, deleteUnusedMagicLink, storeMagicLink } from "./repository";
+import { countRecentMagicLinks, consumeMagicLink, deleteUnusedMagicLink, findPersonalGiftAccessReference, storeMagicLink } from "./repository";
 import type { OrganizerLinkContext } from "./repository";
 import { sendOrganizerAccessEmail } from "./email";
 
@@ -35,3 +35,5 @@ export const requestOrganizerAccess = async (
 };
 
 export const verifyOrganizerAccess = (token: string) => consumeMagicLink(hashToken(token));
+export const resumeExpiredPersonalGiftAccess = (token: string, guestHash: string | null, email?: string) =>
+  findPersonalGiftAccessReference(hashToken(token), guestHash, email);

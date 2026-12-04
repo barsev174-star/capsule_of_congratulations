@@ -16,7 +16,7 @@ export const sendOrganizerAccessEmail = async ({ email, accessUrl, idempotencyKe
   }
 
   if (claimPersonalGift) {
-    const message = "Подтвердите адрес, чтобы сохранить доступ к личному подарку и открыть его в своём кабинете Slovesto.";
+    const message = "Подтвердите адрес, чтобы открыть свой личный подарок в Slovesto и продолжить с текущего шага.";
     await sendTransactionalEmail({
       to: email, replyTo, idempotencyKey,
       subject: "Подтвердите email для личного подарка — Slovesto",

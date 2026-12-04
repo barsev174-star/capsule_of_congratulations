@@ -142,6 +142,18 @@ export async function expiredPersonalGift(token: string, email?: string, guest?:
 
 export const findPersonalGift = authorizedGift;
 
+// The original guest can request a fresh sign-in link to the confirmed mailbox.
+// Neither the guest cookie nor a gift token authorizes reading a claimed gift.
+export async function findPersonalGiftSignIn(token: string, purpose: "edit" | "manage", guest?: string) {
+  if (!giftTokenPattern.test(token) || !guest || !giftTokenPattern.test(guest)) return null;
+  const { rows } = await getPostgresPool().query<{ id: string; buyer_email: string }>(
+    `SELECT g.id, g.buyer_email FROM personal_gifts g JOIN personal_gift_tokens t ON t.gift_id=g.id
+      WHERE t.token_hash=$1 AND t.purpose=$2 AND g.guest_hash=$3 AND g.buyer_email IS NOT NULL AND g.expires_at>now()`,
+    [hashGiftSecret(token), purpose, hashGiftSecret(guest)]
+  );
+  return rows[0] ?? null;
+}
+
 export async function savePersonalGift(product: PersonalGiftProduct, token: string, email: string | undefined, guest: string | undefined, revision: number,
   mutation: string, draft: unknown, photo: Photo, upload: PreparedGiftPhoto | null, analyticsConsent=false) {
   return withPersonalGiftTransaction(async (client) => {

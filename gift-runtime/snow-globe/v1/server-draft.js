@@ -100,10 +100,12 @@ export function createServerDraft(token, onStatus) {
     return sending;
   }
 
-  window.addEventListener('online', () => {
+  function retrySave() {
     if (!current?.dirty) return;
     flush().then(()=>onStatus('✓ Черновик сохранён на сервере','saved'), error=>onStatus(error.message,'error'));
-  });
+  }
+  window.addEventListener('online', retrySave);
+  window.addEventListener('focus', retrySave);
 
   async function create(snapshot) {
     const migration = Boolean(snapshot);

@@ -181,6 +181,7 @@ export const consumeMagicLink = async (tokenHash: string): Promise<{
   returnPath: string | null;
   claimCardId: string | null;
   transferCardId: string | null;
+  claimPersonalGiftId?: string | null;
 } | null> => {
   if (isPostgresConfigured()) {
     const result = await getPostgresPool().query<{
@@ -188,6 +189,7 @@ export const consumeMagicLink = async (tokenHash: string): Promise<{
       returnPath: string | null;
       claimCardId: string | null;
       transferCardId: string | null;
+      claimPersonalGiftId: string | null;
     }>(
       `WITH access AS (
          UPDATE organizer_magic_links SET used_at = now()
@@ -195,10 +197,12 @@ export const consumeMagicLink = async (tokenHash: string): Promise<{
          RETURNING email, return_path, claim_card_id, transfer_card_id, claim_personal_gift_id
        ), claimed AS (
          UPDATE personal_gifts SET buyer_email=access.email FROM access
-         WHERE personal_gifts.id=access.claim_personal_gift_id AND buyer_email IS NULL AND personal_gifts.expires_at>now()
+         WHERE personal_gifts.id=access.claim_personal_gift_id AND personal_gifts.expires_at>now()
+           AND (buyer_email IS NULL OR buyer_email=access.email)
          RETURNING id
        )
-       SELECT email, return_path AS "returnPath", claim_card_id AS "claimCardId", transfer_card_id AS "transferCardId"
+       SELECT email, return_path AS "returnPath", claim_card_id AS "claimCardId", transfer_card_id AS "transferCardId",
+              claim_personal_gift_id AS "claimPersonalGiftId"
        FROM access WHERE claim_personal_gift_id IS NULL OR EXISTS (SELECT 1 FROM claimed)`,
       [tokenHash]
     );
@@ -218,3 +222,22 @@ export const consumeMagicLink = async (tokenHash: string): Promise<{
     transferCardId: items[index].transferCardId ?? null
   };
 };
+
+export async function hasPendingPersonalGiftAccess(giftId: string) {
+  const { rows } = await getPostgresPool().query<{ pending: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM organizer_magic_links
+      WHERE claim_personal_gift_id=$1 AND used_at IS NULL AND expires_at>now()) AS pending`, [giftId]
+  );
+  return rows[0].pending;
+}
+
+export async function findPersonalGiftAccessReference(tokenHash: string, guestHash: string | null, email?: string) {
+  if (!isPostgresConfigured() || (!guestHash && !email)) return null;
+  const { rows } = await getPostgresPool().query<{ id: string }>(
+    `SELECT g.id FROM organizer_magic_links l JOIN personal_gifts g ON g.id=l.claim_personal_gift_id
+      WHERE l.token_hash=$1 AND g.expires_at>now() AND (
+        g.buyer_email=$3 OR (g.guest_hash=$2 AND (g.buyer_email IS NULL OR g.buyer_email=l.email))
+      )`, [tokenHash, guestHash, email ?? null]
+  );
+  return rows[0]?.id ?? null;
+}

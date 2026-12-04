@@ -517,6 +517,20 @@ async function switchDraft(load) {
 }
 ui.confirmReset.addEventListener('click', () => switchDraft(database.create));
 
+if (server) {
+  let leaving = false;
+  for (const link of [ui.previewPayment,ui.manageDraft,ui.manageDraftMobile]) {
+    link.addEventListener('click', async event => {
+      event.preventDefault();
+      if (leaving || !link.hasAttribute('href')) return;
+      leaving = true;
+      try {
+        if (await save(database.flush)) window.top.location.assign(link.href);
+      } finally { leaving = false; }
+    });
+  }
+}
+
 function restoreDraft(snapshot) {
   checkoutLabel = snapshot.manage && snapshot.checkoutLabel;
   if (checkoutLabel) {
