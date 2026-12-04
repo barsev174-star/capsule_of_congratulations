@@ -40,7 +40,7 @@ describe("support notifications", () => {
     expect(getConfiguredSupportNotificationChannels()).toEqual(["email"]);
   });
 
-  it("sends the support email to the configured mailbox with a safe reply-to", async () => {
+  it("sends the notification to support and keeps the contact and message in the admin panel", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("RESEND_API_KEY", "resend-key");
     vi.stubEnv("EMAIL_FROM", "Slovesto <hello@slovesto.ru>");
@@ -53,8 +53,10 @@ describe("support notifications", () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(String(init.body));
     expect(body.to).toEqual(["support@slovesto.ru"]);
-    expect(body.reply_to).toBe("anna@example.com");
-    expect(body.html).toContain("Не работает &lt;кнопка&gt;");
+    expect(body.reply_to).toBeUndefined();
+    expect(body.html).toContain("/admin/support?request=" + delivery.request.id);
+    expect(body.html).not.toContain(delivery.request.email);
+    expect(body.text).not.toContain(delivery.request.message);
   });
 
 });

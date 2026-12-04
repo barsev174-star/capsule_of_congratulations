@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getConfiguredCriticalAlertChannels,
-  getVisibleCriticalAlertContext,
   sendCriticalAlert
 } from "./notifications";
 import type { CriticalAlertDelivery } from "./types";
@@ -39,10 +38,6 @@ describe("critical alert notifications", () => {
     expect(getConfiguredCriticalAlertChannels()).toEqual(["email"]);
   });
 
-  it("keeps only safe operational context", () => {
-    expect(getVisibleCriticalAlertContext(delivery.context)).toEqual({ operation: "publish", cardId: "card-1" });
-  });
-
   it("sends a neutral email without private fields", async () => {
     vi.stubEnv("RESEND_API_KEY", "key");
     vi.stubEnv("EMAIL_FROM", "Slovesto <hello@slovesto.ru>");
@@ -55,7 +50,9 @@ describe("critical alert notifications", () => {
     const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
     expect(body.to).toEqual(["alerts@slovesto.ru"]);
     expect(body.text).toContain("critical.publication");
+    expect(body.text).toContain(delivery.errorId);
     expect(body.text).not.toContain("private@example.com");
+    expect(body.html).not.toContain("card-1");
     expect(body.html).toContain("#202124");
   });
 

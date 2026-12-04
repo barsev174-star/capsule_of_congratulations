@@ -37,7 +37,7 @@ describe("event reminder emails", () => {
     await sendEventReminderConfirmationEmail(reminder, "token");
     const request = vi.mocked(fetch).mock.calls[0][1];
     const body = JSON.parse(String(request?.body));
-    expect(body.subject).toBe("Напоминание сохранено — День рождения");
+    expect(body.subject).toBe("Напоминание сохранено — Slovesto");
     expect(body.text).toContain("https://example.com/reminders/cancel/token");
     expect(request?.headers).toMatchObject({ "Idempotency-Key": `event-reminder-confirmation-${reminder.id}` });
   });
@@ -52,8 +52,10 @@ describe("event reminder emails", () => {
   it("uses the agreed subject and CTA for the scheduled reminder", async () => {
     await sendEventReminderEmail(reminder);
     const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
-    expect(body.subject).toBe("Пора собрать открытку: Мама");
-    expect(body.text).toContain("Через 7 дней — День рождения.");
+    expect(body.subject).toBe("Пора собрать открытку — Slovesto");
+    expect(body.text).toContain("До события осталось 7 дней.");
+    expect(body.text).not.toContain(reminder.recipientName);
+    expect(body.html).not.toContain(reminder.occasionText);
     expect(body.text).toContain("Собрать открытку: https://example.com/manage/new");
   });
 
