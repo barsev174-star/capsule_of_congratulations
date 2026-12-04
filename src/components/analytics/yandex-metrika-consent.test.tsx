@@ -31,7 +31,7 @@ const storePreviousConsent = () => {
   const decidedAt = new Date(Date.now() - 86_400_000).toISOString();
   const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
   window.localStorage.setItem(ANALYTICS_CONSENT_STORAGE_KEY, JSON.stringify({
-    decision: "accepted", consentVersion: "2026-08-26", privacyVersion: "2026-08-28", decidedAt, expiresAt
+    decision: "accepted", consentVersion: "2026-12-02", privacyVersion: LEGAL_VERSIONS.privacy, decidedAt, expiresAt
   }));
   const legacy = {
     landing_type: "teacher", landing_path: "/gruppovaya-otkrytka/uchitelyu", first_touch_at: decidedAt,
