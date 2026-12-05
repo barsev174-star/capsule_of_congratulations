@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
 import {
   advertisingLandings, buildAdvertisingSnapshot, getCreationPath, parseBrowserAttribution,
-  metrikaAdvertisingParams, readLandingTouch, readLegacyFirstTouch, updateBrowserAttribution, type BrowserAttribution
+  isMetrikaSafePageQuery, metrikaAdvertisingParams, readLandingTouch, readLegacyFirstTouch, updateBrowserAttribution, type BrowserAttribution
 } from "./attribution";
 
 const format = (attribution: BrowserAttribution) => encodeURIComponent(JSON.stringify({
@@ -20,10 +20,10 @@ describe("advertising attribution", () => {
     const value = touch(path, "?utm_source=yandex&utm_medium=cpc&utm_campaign=campaign&utm_content=banner&utm_term=teachers&direct_campaign_id=9007199254740993&direct_group_id=25&direct_ad_id=30&yclid=40&ClientID=50&key=private", 1);
     expect(value).toMatchObject({
       landing_path: path, kind: "tagged", utm_source: "yandex", utm_medium: "cpc",
-      utm_campaign: "campaign", utm_content: "banner", utm_term: "teachers",
+      utm_campaign: "campaign", utm_content: "banner",
       direct_campaign_id: "9007199254740993", direct_group_id: "25", direct_ad_id: "30"
     });
-    expect(JSON.stringify(value)).not.toMatch(/40"|50"|private|yclid|ClientID/);
+    expect(JSON.stringify(value)).not.toMatch(/40"|50"|private|yclid|ClientID|teachers/);
   });
 
   it("preserves first touch, separates the last indirect visit and chooses the last Direct touch", () => {
@@ -60,6 +60,31 @@ describe("advertising attribution", () => {
       + "&utm_content=11&utm_content=22&utm_term=private.person&direct_device=mobile&private=/p/edit/token&email=x@example.test");
     expect(Object.fromEntries(query)).toEqual({ yclid:"12345678",utm_source:"yandex",utm_medium:"cpc",utm_campaign:"717022142",
       direct_campaign_id:"717022142",direct_source_type:"search",direct_device:"mobile" });
+  });
+
+  it("permits the known Direct landing formats without adding placement or empty macros to the manual hit", () => {
+    const search = "?utm_source=yandex&utm_medium=cpc&utm_campaign=717022142&direct_source_type=search&direct_placement=none&direct_device=desktop&direct_phrase_id=123&direct_retargeting_id=0";
+    const context = "?utm_source=yandex&utm_medium=cpc&utm_campaign=717047009&direct_source_type=context&direct_placement=com.block.juggle&direct_device=mobile&direct_phrase_id=0&utm_term=0&direct_retargeting_id=";
+    expect(isMetrikaSafePageQuery(search)).toBe(true);
+    expect(isMetrikaSafePageQuery(context)).toBe(true);
+    expect(isMetrikaSafePageQuery(context + "&token=qa")).toBe(false);
+    expect(isMetrikaSafePageQuery(context.replace("com.block.juggle", "name@example.test"))).toBe(false);
+    expect(isMetrikaSafePageQuery(context.replace("utm_term=0", "utm_term=private-phrase"))).toBe(false);
+    expect(metrikaAdvertisingParams(context).has("direct_placement")).toBe(false);
+    expect(metrikaAdvertisingParams(context).has("direct_retargeting_id")).toBe(false);
+  });
+
+  it.each([
+    ["yandex", "https://ya.ru/", "https://yandex.ru/search/?text=synthetic-phrase"],
+    ["google", "https://www.google.com/", "https://www.google.co.uk/search?q=synthetic-phrase"]
+  ])("retains the organic provider name for %s without recording the referring URL or search", (source, origin, search) => {
+    const landing = advertisingLandings.snowGlobe;
+    const expected = { landing_path: landing, landing_type: "snowGlobe", kind: "organic", utm_source: source, utm_medium: "organic" };
+    expect(touch(landing, "", 1, origin)).toEqual({ ...expected, at: expect.any(String) });
+    expect(touch(landing, "?utm_term=synthetic-phrase", 1, search)).toEqual({ ...expected, at: expect.any(String) });
+    expect(touch(landing, "?utm_source=yandex&utm_medium=cpc&utm_term=12345", 1, search)).toMatchObject({
+      kind: "tagged", utm_source: "yandex", utm_medium: "cpc", utm_term: "12345"
+    });
   });
 
   it("expires touches independently and requires current observed consent", () => {

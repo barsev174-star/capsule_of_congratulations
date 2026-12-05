@@ -25,6 +25,8 @@ const directCategories = { direct_source_type: ["search", "context"], direct_dev
 type Tags = Partial<Record<(typeof utmKeys)[number] | (typeof directIds)[number] |
   keyof typeof directCategories | "direct_placement", string>>;
 const numericTag = /^[1-9]\d{0,19}$/;
+const directPlacement = /^(?:[a-z][a-z\d-]{0,30}\.)+[a-z][a-z\d-]{0,30}$/i;
+const isDirectPlacement = (value: string) => value.length <= 95 && directPlacement.test(value) && !/\d{7,}/.test(value);
 const snowGlobeChannels: Record<string, string> = { "717022142": "search", "717047009": "context" };
 type RecordValue = Record<string, unknown>;
 
@@ -72,6 +74,7 @@ const readTags = (get: (key: string) => unknown): Tags => {
   for (const key of utmKeys) {
     const value = get(key);
     if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,63}$/i.test(value)) continue;
+    if (key === "utm_term" && !(yandex && numericTag.test(value))) continue;
     if (/[A-Za-z0-9_-]{43}/.test(value)) continue; // Private gift capabilities must never become campaign labels.
     const directNumericUtm = yandex && key !== "utm_source" && key !== "utm_medium" && numericTag.test(value);
     if (/\d{7,}/.test(value) && !directNumericUtm && !directIds.some((directKey) => tags[directKey] === value)) continue;
@@ -87,8 +90,7 @@ const readTags = (get: (key: string) => unknown): Tags => {
     const campaignChannel = snowGlobeChannels[tags.direct_campaign_id ?? ""];
     if (!tags.direct_source_type && campaignChannel) tags.direct_source_type = campaignChannel;
     const placement = get("direct_placement");
-    if (tags.direct_source_type === "context" && typeof placement === "string" && placement.length <= 95 &&
-        /^(?:[a-z][a-z\d-]{0,30}\.)+[a-z][a-z\d-]{0,30}$/i.test(placement) && !/\d{7,}/.test(placement)) {
+    if (tags.direct_source_type === "context" && typeof placement === "string" && isDirectPlacement(placement)) {
       tags.direct_placement = placement.toLowerCase();
     }
   }
@@ -115,6 +117,21 @@ export function metrikaAdvertisingParams(search: string): URLSearchParams {
     if (value) safe.set(key, value);
   }
   return safe;
+}
+
+export function isMetrikaSafePageQuery(search: string): boolean {
+  const raw = new URLSearchParams(search);
+  const safe = metrikaAdvertisingParams(search);
+  const isDirect = safe.get("utm_source") === "yandex" && safe.get("utm_medium") === "cpc";
+  return [...raw].every(([key, value]) => {
+    if (raw.getAll(key).length !== 1) return false;
+    if (safe.get(key) === value) return true;
+    if (!isDirect) return false;
+    if (key === "direct_placement") {
+      return value === "" || value === "none" || (safe.get("direct_source_type") === "context" && isDirectPlacement(value));
+    }
+    return (key === "utm_term" || key === "direct_phrase_id" || key === "direct_retargeting_id") && (value === "" || value === "0");
+  });
 }
 
 const landingType = (path: string) =>

@@ -209,6 +209,18 @@ describe("YandexMetrikaConsent", () => {
     }
   });
 
+  it("keeps the validated placement in first-party attribution and removes it before the external SDK starts", async () => {
+    navigation.pathname = "/podarki/snezhnyy-shar";
+    window.history.replaceState({}, "", navigation.pathname + "?utm_source=yandex&utm_medium=cpc&utm_campaign=717047009"
+      + "&yclid=123456789&direct_placement=com.block.juggle&direct_phrase_id=0");
+    render(<YandexMetrikaConsent />);
+    await userEvent.click(await screen.findByRole("button", { name: "Разрешить" }));
+    await waitFor(() => expect(document.querySelector("script[data-yandex-metrika]")).not.toBeNull());
+    expect(parseBrowserAttribution(getCookie(ADVERTISING_COOKIE))?.advertisingTouch?.direct_placement).toBe("com.block.juggle");
+    expect(window.location.search).toContain("yclid=123456789");
+    expect(window.location.search).not.toMatch(/direct_placement|direct_phrase_id/);
+  });
+
   it("keeps Metrika disabled after refusal", async () => {
     const user = userEvent.setup();
     render(<YandexMetrikaConsent />);

@@ -13,10 +13,9 @@ import {
 import {
   captureAdvertisingTouch, ensureCurrentLandingFirstTouch, removeAdvertisingTouchCookie, removeFirstTouchCookie, resetAdvertisingPage
 } from "@/lib/client-landing-attribution";
-import { isAdvertisingLanding } from "@/lib/advertising/attribution";
+import { isAdvertisingLanding, isMetrikaSafePageQuery, metrikaAdvertisingParams } from "@/lib/advertising/attribution";
 import { captureMetrikaVisit, flushMetrikaWithdrawals, forgetMetrikaVisit, withdrawMetrikaVisit } from "@/lib/advertising/client-metrika-visit";
 import { getMetrikaCounterId } from "@/lib/advertising/metrika-visit";
-import { metrikaAdvertisingParams } from "@/lib/advertising/attribution";
 import { hasGiftAnalyticsTestCookie } from "@/lib/personal-gifts/analytics-test-cookie";
 import { NEW_YEAR_LANDING_PATH } from "@/lib/landing-attribution";
 import styles from "./yandex-metrika-consent.module.css";
@@ -67,8 +66,7 @@ const safeReferrer = () => {
 const isSafeDocumentUrl = (value: string, origin: string) => {
   const url = new URL(value);
   if (url.origin !== origin || url.username || url.password || !PUBLIC_ANALYTICS_PATHS.has(url.pathname) || url.hash) return false;
-  const allowed = metrikaAdvertisingParams(url.search);
-  return [...url.searchParams].every(([key, parameter]) => allowed.get(key) === parameter);
+  return isMetrikaSafePageQuery(url.search);
 };
 
 const canRunMetrikaOnDocument = () => {
@@ -97,6 +95,17 @@ const queueMetrika = (target: MetrikaWindow) => {
 };
 
 const loadMetrika = () => {
+  const pageUrl = safePageUrl();
+  const { searchParams } = new URL(pageUrl);
+  if ([...new URLSearchParams(window.location.search)].some(([key]) => !searchParams.has(key))) {
+    try {
+      // The SDK also sends its own initialization request from the current address.
+      window.history.replaceState(window.history.state, "", pageUrl);
+    } catch {
+      captureMetrikaVisit();
+      return;
+    }
+  }
   const target = window as MetrikaWindow;
   Reflect.set(target, counterDisableKey, false);
   const ym = queueMetrika(target);
@@ -126,7 +135,7 @@ const loadMetrika = () => {
     target.__slovestoMetrikaInitialized = true;
   }
 
-  ym(YANDEX_METRIKA_ID, "hit", safePageUrl(), { referer: safeReferrer() });
+  ym(YANDEX_METRIKA_ID, "hit", pageUrl, { referer: safeReferrer() });
   captureMetrikaVisit((receive) => ym(YANDEX_METRIKA_ID, "getClientID", receive));
 };
 
