@@ -54,7 +54,10 @@ it.skipIf(!isolated)("isolates cohorts, skips optional steps, excludes test sale
   await recordGiftMilestone(ids[0],"completed");
   const recent = (await getGiftCommerceAnalytics(7,"snow-globe",source))!;
   expect(recent.counts).toMatchObject({created:2,started:2,ready:2,paid:0,opened:0});
-  expect(recent.visits).toEqual({visits:1,demos:0,creates:1});
+  expect(recent.visits).toEqual({
+    visits:1, demos:0, creates:1, landings:null, demo_clicks:null, demo_loads:null,
+    demo_ready:null, demo_errors:null, editor_entries:null, editor_ready:null, editor_errors:null, first_frame_ms:null
+  });
   expect(recent.sales).toEqual({orders:1,gross:24900,refunds:0});
   const all = (await getGiftCommerceAnalytics(30,"snow-globe",source))!;
   expect(all.counts).toMatchObject({created:3,ready:3,preview:0,paid:1,published:1,opened:1,completed:1});

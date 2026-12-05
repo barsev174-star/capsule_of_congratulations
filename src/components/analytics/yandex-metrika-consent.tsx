@@ -64,6 +64,28 @@ const safeReferrer = () => {
   }
 };
 
+const isSafeDocumentUrl = (value: string, origin: string) => {
+  const url = new URL(value);
+  if (url.origin !== origin || url.username || url.password || !PUBLIC_ANALYTICS_PATHS.has(url.pathname) || url.hash) return false;
+  const allowed = metrikaAdvertisingParams(url.search);
+  return [...url.searchParams].every(([key, parameter]) => allowed.get(key) === parameter);
+};
+
+const canRunMetrikaOnDocument = () => {
+  const { href, origin } = window.location;
+  try {
+    if (!isSafeDocumentUrl(href, origin)) return false;
+    const navigation = window.performance.getEntriesByType?.("navigation")[0];
+    if (navigation && !isSafeDocumentUrl(navigation.name, origin)) return false;
+    if (!document.referrer) return true;
+    const referrer = new URL(document.referrer);
+    const safe = safeReferrer();
+    return Boolean(safe && new URL(safe).href === referrer.href);
+  } catch {
+    return false;
+  }
+};
+
 const queueMetrika = (target: MetrikaWindow) => {
   if (target.ym) return target.ym;
   const ym: MetrikaFunction = (...args: unknown[]) => {
@@ -83,6 +105,7 @@ const loadMetrika = () => {
     const script = document.createElement("script");
     script.async = true;
     script.src = `https://mc.yandex.ru/metrika/tag.js?id=${YANDEX_METRIKA_ID}`;
+    script.referrerPolicy = "no-referrer";
     script.dataset.yandexMetrika = String(YANDEX_METRIKA_ID);
     document.head.appendChild(script);
   }
@@ -94,8 +117,11 @@ const loadMetrika = () => {
       clickmap: false,
       ecommerce: false,
       trackLinks: false,
+      trackHash: false,
       sendTitle: false,
-      accurateTrackBounce: true
+      accurateTrackBounce: false,
+      disableYtm: true,
+      ssr: false
     });
     target.__slovestoMetrikaInitialized = true;
   }
@@ -106,6 +132,15 @@ const loadMetrika = () => {
 
 const suspendMetrika = () => {
   Reflect.set(window, counterDisableKey, true);
+};
+
+const stopMetrika = () => {
+  const target = window as MetrikaWindow;
+  suspendMetrika();
+  target.ym?.(YANDEX_METRIKA_ID, "destruct");
+  document.querySelectorAll(`script[data-yandex-metrika="${YANDEX_METRIKA_ID}"]`).forEach((script) => script.remove());
+  delete target.__slovestoMetrikaInitialized;
+  delete target.ym;
 };
 
 const clearMetrikaCookies = () => {
@@ -136,13 +171,8 @@ const clearMetrikaStorage = (storage: Storage) => {
 };
 
 const revokeMetrika = (consent: "unset" | "declined") => {
-  const target = window as MetrikaWindow;
-  suspendMetrika();
   if (consent === "declined") withdrawMetrikaVisit();
-  target.ym?.(YANDEX_METRIKA_ID, "destruct");
-  document.querySelectorAll(`script[data-yandex-metrika="${YANDEX_METRIKA_ID}"]`).forEach((script) => script.remove());
-  delete target.__slovestoMetrikaInitialized;
-  delete target.ym;
+  stopMetrika();
   clearMetrikaCookies();
   try { clearMetrikaStorage(window.localStorage); } catch { /* Storage can be blocked. */ }
   try { clearMetrikaStorage(window.sessionStorage); } catch { /* Storage can be blocked. */ }
@@ -173,8 +203,16 @@ export function YandexMetrikaConsent() {
       if (event.key === ANALYTICS_CONSENT_STORAGE_KEY || event.key === null) setConsent(readAnalyticsConsent());
     };
     const openPreferences = () => setPreferencesOpen(true);
+    const stopOnUnsafeNavigation = () => {
+      if (trackedPath.current && !canRunMetrikaOnDocument()) {
+        stopMetrika();
+        trackedPath.current = null;
+      }
+    };
     window.addEventListener("storage", syncConsent);
     window.addEventListener(ANALYTICS_PREFERENCES_EVENT, openPreferences);
+    window.addEventListener("hashchange", stopOnUnsafeNavigation);
+    window.addEventListener("popstate", stopOnUnsafeNavigation);
     window.addEventListener("online", flushMetrikaWithdrawals);
     window.addEventListener("focus", flushMetrikaWithdrawals);
     flushMetrikaWithdrawals();
@@ -182,6 +220,8 @@ export function YandexMetrikaConsent() {
       window.cancelAnimationFrame(consentFrame);
       window.removeEventListener("storage", syncConsent);
       window.removeEventListener(ANALYTICS_PREFERENCES_EVENT, openPreferences);
+      window.removeEventListener("hashchange", stopOnUnsafeNavigation);
+      window.removeEventListener("popstate", stopOnUnsafeNavigation);
       window.removeEventListener("online", flushMetrikaWithdrawals);
       window.removeEventListener("focus", flushMetrikaWithdrawals);
     };
@@ -197,13 +237,15 @@ export function YandexMetrikaConsent() {
     }
     if (canCaptureAdvertisingTouch) captureAdvertisingTouch();
     else resetAdvertisingPage();
-    if (pathname.startsWith("/podarki/") && hasGiftAnalyticsTestCookie(document.cookie)) {
-      suspendMetrika();
+    if (!isPublicAnalyticsPage || (pathname.startsWith("/podarki/") && hasGiftAnalyticsTestCookie(document.cookie))) {
+      stopMetrika();
       trackedPath.current = null;
       return;
     }
-    if (!isPublicAnalyticsPage) {
-      suspendMetrika();
+    if (!canRunMetrikaOnDocument()) {
+      // The SDK can read the original address and referrer independently of the manual hit.
+      stopMetrika();
+      captureMetrikaVisit();
       trackedPath.current = null;
       return;
     }

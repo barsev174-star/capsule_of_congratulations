@@ -119,7 +119,7 @@ describe("YandexMetrikaConsent", () => {
   });
 
   it("captures the original click and ClientID and keeps its binding through a direct example visit", async () => {
-    window.history.replaceState({}, "", "/?yclid=123456789&ClientID=111111");
+    window.history.replaceState({}, "", "/?yclid=123456789");
     const { rerender } = render(<YandexMetrikaConsent />);
     await userEvent.click(await screen.findByRole("button", { name: "Разрешить" }));
     const binding = getCookie(METRIKA_VISIT_COOKIE)!;
@@ -138,7 +138,7 @@ describe("YandexMetrikaConsent", () => {
     const receive = commands[getClientId][2] as (value: string) => void;
     receive("222222222");
     expect(calls()[1].body).toMatchObject({ grant, visit, yclid: "123456789", clientId: "222222222" });
-    expect(document.cookie).not.toMatch(/123456789|222222222|111111/);
+    expect(document.cookie).not.toMatch(/123456789|222222222/);
 
     navigation.pathname = "/example";
     window.history.replaceState({}, "", "/example");
@@ -168,36 +168,45 @@ describe("YandexMetrikaConsent", () => {
     expect(vi.mocked(fetch).mock.lastCall?.[1]?.body).toBe(JSON.stringify({ withdraw: token }));
   });
 
-  it("sends a public hit without its query or a private same-origin referring path", async () => {
+  it("does not run the external SDK if it could read a private referrer", async () => {
     const referrer = vi.spyOn(document, "referrer", "get").mockReturnValue(window.location.origin + "/manage/private?token=hidden");
     try {
-      window.history.replaceState({}, "", "/?utm_source=yandex&yclid=unwanted");
       saveAnalyticsConsent("accepted");
       render(<YandexMetrikaConsent />);
-      await waitFor(() => expect(testWindow().ym?.a).toContainEqual([
-        YANDEX_METRIKA_ID, "hit", window.location.origin + "/", { referer: window.location.origin }
-      ]));
+      await waitFor(() => expect(fetch).toHaveBeenCalled());
+      expect(document.querySelector("script[data-yandex-metrika]")).toBeNull();
+      expect(testWindow().ym).toBeUndefined();
     } finally {
       referrer.mockRestore();
     }
   });
 
-  it("retains a direct demo or editor's validated advertising tags after consent", async () => {
+  it("retains validated attribution locally without starting the SDK on a page with private parameters", async () => {
     navigation.pathname = "/podarki/snezhnyy-shar/demo";
     window.history.replaceState({}, "", navigation.pathname
       + "?utm_source=yandex&utm_medium=cpc&utm_campaign=717047009&yclid=123456789&token=secret&utm_term=name@example.test");
     render(<YandexMetrikaConsent />);
     expect(testWindow().ym).toBeUndefined();
     await userEvent.click(await screen.findByRole("button", { name: "Разрешить" }));
-    await waitFor(() => {
-      const hit = testWindow().ym?.a?.find((args) => args[1] === "hit");
-      const url = new URL(String(hit?.[2]));
-      expect(url.pathname).toBe(navigation.pathname);
-      expect(url.searchParams.get("yclid")).toBe("123456789");
-      expect(url.searchParams.get("direct_source_type")).toBe("context");
-      expect(url.searchParams.has("utm_term")).toBe(false);
-      expect(url.searchParams.has("token")).toBe(false);
-    });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(JSON.parse(String(vi.mocked(fetch).mock.lastCall?.[1]?.body))).toMatchObject({ yclid: "123456789" });
+    expect(parseBrowserAttribution(getCookie(ADVERTISING_COOKIE))?.advertisingTouch?.direct_source_type).toBe("context");
+    expect(vi.mocked(fetch).mock.lastCall?.[1]?.body).not.toMatch(/token|secret|example\.test/);
+    expect(document.querySelector("script[data-yandex-metrika]")).toBeNull();
+  });
+
+  it("does not load the SDK after an in-app transition from an unsafe document", async () => {
+    const navigationEntry = vi.spyOn(window.performance, "getEntriesByType").mockReturnValue([
+      { name: window.location.origin + "/?token=hidden" } as PerformanceEntry
+    ]);
+    try {
+      saveAnalyticsConsent("accepted");
+      render(<YandexMetrikaConsent />);
+      await waitFor(() => expect(fetch).toHaveBeenCalled());
+      expect(testWindow().ym).toBeUndefined();
+    } finally {
+      navigationEntry.mockRestore();
+    }
   });
 
   it("keeps Metrika disabled after refusal", async () => {
@@ -231,7 +240,9 @@ describe("YandexMetrikaConsent", () => {
         clickmap: false,
         ecommerce: false,
         trackLinks: false,
-        sendTitle: false
+        sendTitle: false,
+        disableYtm: true,
+        ssr: false
       })],
       [YANDEX_METRIKA_ID, "hit", expect.stringMatching(/^http:\/\/localhost(?::\d+)?\/$/), expect.any(Object)]
     ]));
@@ -276,27 +287,27 @@ describe("YandexMetrikaConsent", () => {
     saveAnalyticsConsent("accepted");
     ensureCurrentLandingFirstTouch();
     const firstCookie = getCookie("slv_first_touch");
-    window.history.replaceState({}, "", "/?utm_source=other");
+    window.history.replaceState({}, "", "/?utm_source=yandex&utm_medium=cpc");
     const { rerender } = render(<YandexMetrikaConsent />);
     await waitFor(() => expect(testWindow().disableYaCounter111957811).toBe(false));
     expect(getCookie("slv_first_touch")).toBe(firstCookie);
     expect(parseBrowserAttribution(getCookie(ADVERTISING_COOKIE))).toMatchObject({
       firstTouch: { utm_source: "telegram" },
-      lastNonDirectTouch: { utm_source: "other" }
+      lastNonDirectTouch: { utm_source: "yandex" }
     });
     expect(testWindow().ym?.a?.filter((args) => args[1] === "hit")).toHaveLength(1);
     navigation.pathname = "/manage/private";
     window.history.replaceState({}, "", navigation.pathname);
     rerender(<YandexMetrikaConsent />);
     expect(testWindow().disableYaCounter111957811).toBe(true);
-    expect(testWindow().ym?.a?.filter((args) => args[1] === "hit")).toHaveLength(1);
+    expect(testWindow().ym).toBeUndefined();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     navigation.pathname = "/";
     window.history.replaceState({}, "", "/");
     rerender(<YandexMetrikaConsent />);
     expect(testWindow().disableYaCounter111957811).toBe(false);
     expect(getCookie("slv_first_touch")).toBe(firstCookie);
-    expect(testWindow().ym?.a?.filter((args) => args[1] === "hit")).toHaveLength(2);
+    expect(testWindow().ym?.a?.filter((args) => args[1] === "hit")).toHaveLength(1);
   });
 
   it("captures homepage UTM when consent is given after the page has loaded", async () => {
@@ -305,8 +316,7 @@ describe("YandexMetrikaConsent", () => {
     expect(document.cookie).not.toContain("slv_first_touch=");
     await userEvent.setup().click(await screen.findByRole("button", { name: "Разрешить" }));
     expect(decodeURIComponent(document.cookie)).toContain('"utm_campaign":"launch"');
-    const hit = testWindow().ym?.a?.find((args) => args[1] === "hit");
-    expect(hit?.[2]).not.toContain("?");
+    expect(testWindow().ym).toBeUndefined();
   });
 
   it.each(["/gruppovaya-otkrytka/uchitelyu", "/gruppovaya-otkrytka/vospitatelyu", "/gruppovaya-otkrytka/kollege", "/gruppovaya-otkrytka/den-rozhdeniya"])("asks for consent on a direct visit to %s", async (pathname) => {

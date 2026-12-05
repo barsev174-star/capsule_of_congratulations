@@ -221,11 +221,16 @@ describe.runIf(process.env.RUN_METRIKA_DB_TEST === "1")("offline Metrika on isol
     expect((await jobs(noConsent)).map((row) => row.event_type)).toEqual(["metrika.card_created"]);
 
     const withdrawn = bind();
-    await visitRequest({ ...withdrawn.data, clientId }, withdrawn.cookie);
+    expect((await visitRequest({ ...withdrawn.data, clientId }, withdrawn.cookie)).status).toBe(204);
     const thenRevoked = await draft(withdrawn);
+    const formerVisit = await visit(thenRevoked);
+    expect(formerVisit).toMatchObject({ yclid, client_id: clientId });
     expect((await visitRequest({ withdraw: withdrawn.data.grant })).status).toBe(204);
     await visitRequest({ ...withdrawn.data, clientId }, withdrawn.cookie);
-    expect(await visit(thenRevoked)).toMatchObject({ yclid: null, client_id: null });
+    expect((await db.query("SELECT yclid, client_id FROM metrika_organizer_visits WHERE id=$1", [formerVisit.id])).rows)
+      .toEqual([{ yclid: null, client_id: null }]);
+    expect((await db.query("SELECT metrika_visit_key, advertising_attribution FROM cards WHERE id=$1", [thenRevoked])).rows)
+      .toEqual([{ metrika_visit_key: null, advertising_attribution: null }]);
 
     const old = bind();
     await visitRequest(old.data, old.cookie);
