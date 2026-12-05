@@ -3,6 +3,7 @@ import Link from "next/link";
 import { HomeHeader } from "../_home/header";
 import { HomeFooter } from "../_home/footer";
 import { getPersonalGiftActions, personalGiftPaths } from "@/lib/personal-gifts/registry";
+import { GiftRuntimeFrame } from "./gift-runtime-frame";
 import styles from "./gift-site.module.css";
 
 type Product = Parameters<typeof getPersonalGiftActions>[0];
@@ -65,13 +66,12 @@ export function GiftEditor({ product, server }: { product: Product; server?: str
   const document = personalGiftPaths.runtime(product, product.runtime.editor);
   return (
     <main>
-      <iframe
+      <GiftRuntimeFrame
         key={server ?? document}
         className={styles.experience}
+        slug={product.slug} entry="editor" token={server === "new" ? undefined : server}
         title={`Редактор подарка «${product.marketing.name}»`}
         src={server ? `${document}#server=${encodeURIComponent(server)}` : document}
-        referrerPolicy="no-referrer"
-        allow="autoplay"
       />
       <noscript>Для интерактивного подарка нужен JavaScript.</noscript>
     </main>

@@ -1,7 +1,9 @@
 import { createHmac } from "node:crypto";
 import ExcelJS from "exceljs";
 import { isProductTemplateId, occasions } from "@/lib/cards/templates";
+import { listPersonalGiftTemplates } from "@/lib/personal-gifts/registry";
 import type { AdvertisingExportData } from "./export-data";
+import type { GiftAdvertisingExport } from "./export-gifts";
 import type { ExportRange } from "./export-range";
 
 type Column = { label: string; width: number; format?: string };
@@ -57,7 +59,12 @@ function addSheet(
   sheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: Math.max(sheet.rowCount, 4), column: columns.length } };
 }
 
-export async function buildAdvertisingWorkbook(data: AdvertisingExportData, range: ExportRange, secret: string) {
+type WorkbookDates = Pick<AdvertisingExportData, "as_of" | "start_at" | "end_at">;
+type WorkbookData = WorkbookDates & { collective: AdvertisingExportData | null; personal: GiftAdvertisingExport | null };
+type LocalTime = (value: string | null) => Date | null;
+type CohortLabel = (label: string) => string;
+
+export async function buildAdvertisingWorkbook(data: WorkbookData, range: ExportRange, secret: string) {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Slovesto";
   workbook.created = new Date(data.as_of);
@@ -70,10 +77,19 @@ export async function buildAdvertisingWorkbook(data: AdvertisingExportData, rang
     // Excel has no timezone-aware timestamp type. Encode the report's local wall-clock time.
     return new Date(formatter.format(new Date(value)).replace(" ", "T") + "Z");
   };
-  const cardKey = (id: string) => "card_" + createHmac("sha256", secret)
-    .update("advertising-export:card:v1:" + id).digest("hex").slice(0, 24);
   const cohort = (str: string) => `${str} · ${range.zone}`;
+  if (data.collective) addCollectiveSheets(workbook, data.collective, range, secret, localTime, cohort);
+  if (data.personal) addGiftSheets(workbook, data.personal, data, secret, localTime, cohort);
+  return workbook.xlsx.writeBuffer();
+}
 
+const exportKey = (kind: "card" | "gift", id: string, secret: string) =>
+  kind + "_" + createHmac("sha256", secret).update(`advertising-export:${kind}:v1:${id}`).digest("hex").slice(0, 24);
+
+function addCollectiveSheets(workbook: ExcelJS.Workbook, data: AdvertisingExportData, range: ExportRange,
+  secret: string, localTime: LocalTime, cohort: CohortLabel
+) {
+  const cardKey = (id: string) => exportKey("card", id, secret);
   addSheet(workbook, "Кампании", cohort("Когорта даты касания Директа"), [
     column("Дата касания", 16, dayFormat), column("Источник", 14), column("Канал", 12), column("Кампания (UTM)", 26),
     column("ID кампании", 23, "@"), column("ID группы", 23, "@"), column("ID объявления", 23, "@"), column("Модель", 28),
@@ -162,5 +178,78 @@ export async function buildAdvertisingWorkbook(data: AdvertisingExportData, rang
   const quality = workbook.getWorksheet("Качество данных")!;
   for (const row of [5, 6, 7]) quality.getCell(`B${row}`).numFmt = timestampFormat;
   quality.getCell("B18").numFmt = "0.0%";
-  return workbook.xlsx.writeBuffer();
+}
+
+function addGiftSheets(workbook: ExcelJS.Workbook, data: GiftAdvertisingExport, dates: WorkbookDates,
+  secret: string, localTime: LocalTime, cohort: CohortLabel
+) {
+  const products = new Map(listPersonalGiftTemplates().map((gift) => [gift.type, gift.marketing.name]));
+  const productName = (type: string) => products.get(type) ?? "Тип не определён";
+  const dimensions = [
+    column("Источник", 20), column("Канал", 16), column("Кампания (UTM)", 24),
+    column("ID кампании", 23, "@"), column("Устройство", 19)
+  ];
+  const deviceLabels: Record<string, string> = { mobile: "Смартфон", tablet: "Планшет", desktop: "Компьютер" };
+  const giftTag = (value: string | null, campaignId: string | null = null) =>
+    value && /[a-z\d_-]{43}/i.test(value) ? null : safeTag(value, [campaignId]);
+  const sourceCells = (row: Pick<GiftAdvertisingExport["visits"][number], "source" | "medium" | "campaign" | "campaign_id" | "device">) => {
+    const campaignId = directId(row.campaign_id);
+    return [giftTag(row.source), giftTag(row.medium), giftTag(row.campaign, campaignId),
+      campaignId, row.device ? deviceLabels[row.device] ?? null : null];
+  };
+  const adColumns = [column("Поиск / РСЯ", 16), column("Площадка", 31), column("ID объявления", 22, "@"),
+    column("ID фразы", 22, "@"), column("ID условия ретаргетинга", 24, "@")];
+  const adCells = (row: Pick<GiftAdvertisingExport["visits"][number], "channel" | "placement" | "ad_id" | "phrase_id" | "retargeting_id">) =>
+    [row.channel === "search" ? "Поиск" : row.channel === "context" ? "РСЯ" : null, giftTag(row.placement),
+      directId(row.ad_id), directId(row.phrase_id), directId(row.retargeting_id)];
+  addSheet(workbook, "Источники подарков", cohort("Визиты с согласием на аналитику · дата начала визита"), [
+    column("Дата", 16, dayFormat), column("Продукт", 25), ...dimensions,
+    column("Записано визитов", 18), column("Открывали демо", 18), column("Нажимали «Создать»", 20), ...adColumns
+  ], data.visits.map((v) => [day(v.day), productName(v.product_type), ...sourceCells(v), v.visits, v.demos, v.creates, ...adCells(v)]));
+
+  addSheet(workbook, "Личные подарки", cohort("Коммерческие черновики по дате создания · итоги к дате снимка"), [
+    column("ID для сверки", 34, "@"), column("Продукт", 25), column("Создан", 22, timestampFormat), ...dimensions,
+    column("Есть данные о заполнении", 22), column("Начато заполнение", 22, timestampFormat),
+    column("Готов к оплате", 22, timestampFormat), column("Предпросмотр", 22, timestampFormat),
+    column("Посланий на дату снимка", 21), column("Начата оплата", 22, timestampFormat),
+    column("Подтверждена оплата", 22, timestampFormat), column("Оплачено заказов", 20),
+    column("Выручка до возвратов, ₽", 25, moneyFormat), ...adColumns, column("Первая кампания", 22, "@"),
+    column("Первый переход к оплате", 24, timestampFormat), column("Ошибка оплаты", 22, timestampFormat),
+    column("Категория ошибки оплаты", 25)
+  ], data.gifts.map((g) => [exportKey("gift", g.id, secret), productName(g.product_type),
+    localTime(g.created_at), ...sourceCells(g), g.has_facts ? "Да" : "Нет данных", localTime(g.started_at),
+    localTime(g.ready_at), localTime(g.previewed_at), g.notes, localTime(g.checkout_at), localTime(g.paid_at),
+    g.paid_orders, rub(g.gross), ...adCells(g), directId(g.first_campaign_id),
+    localTime(g.checkout_clicked_at), localTime(g.checkout_error_at), g.checkout_error_kind]), { freezeId: true });
+
+  addSheet(workbook, "Полнота данных подарков", cohort("Период и правила учёта"), [
+    column("Показатель", 38), column("Значение", 28, timestampFormat), column("Как читать результат", 110)
+  ], [
+    ["Начало периода", localTime(dates.start_at) ?? "Вся история", "Включительно."],
+    ["Конец периода", localTime(dates.end_at), "Исключая указанную дату и время."],
+    ["Снимок данных", localTime(dates.as_of), "Стадии черновика и оплата учитываются к этому моменту."],
+    ["Источники", null, "Используется последнее размеченное касание Директа, при его отсутствии — первый вход. Отсутствие ID кампании не позволяет разделить Поиск и РСЯ."],
+    ["Визиты, демо и нажатия", null, "Визиты учитываются после согласия, по идентификатору сессии продукта. Демо и нажатия считаются максимум один раз на визит. Связь действий до создания с конкретным черновиком не сохраняется."],
+    ["Коммерческие черновики", null, "Тестовые подарки, контрольные покупки и бесплатные выдачи исключены. Для визитов до создания принадлежность к исключённым подаркам неизвестна."],
+    ["Пустые поля", null, "Устройство, источник, стадии заполнения и число посланий могут быть неизвестны. Время стадии не выводится, если событие не зарегистрировано."],
+    ["Новые этапы загрузки", null, "Лист «Этапы и ошибки подарков» содержит зарегистрированные события. За период до сбора новые этапы отсутствуют."],
+    ["Сверка с Директом", null, "Клики, расходы и рекламные площадки без зафиксированного визита сверяются в Директе. Уникальные посетители доступны в Метрике."]
+  ], { wrapLast: true });
+
+  const stages: Record<string,string> = {
+    landing: "Вход на посадочную", demo_click: "Клик «Посмотреть пример»", demo_start: "Начата загрузка демо",
+    demo_ready: "Первый кадр демо", demo_error: "Ошибка демо", editor_entry: "Вход в редактор",
+    editor_ready: "Редактор готов", editor_error: "Ошибка редактора"
+  };
+  const errors: Record<string,string> = { webgl:"WebGL",resource:"Ресурс",timeout:"Таймаут",
+    initialization:"Запуск",draft:"Доступ к черновику" };
+  const entryLabels: Record<string,string> = { landing:"Посадочная",demo:"Демо",editor:"Редактор" };
+  addSheet(workbook, "Этапы и ошибки подарков", cohort("Зарегистрированные события · час события · когорта визита"), [
+    column("Час", 22, timestampFormat), column("Продукт", 25), column("Этап", 29),
+    column("Тип входа", 18), column("Категория ошибки", 20), ...dimensions, ...adColumns,
+    column("Семейство браузера", 20), column("События", 14), column("Измерено загрузок", 21),
+    column("Среднее до кадра, мс", 22, "0")
+  ], data.signals.map((s) => [new Date(s.hour + "Z"),productName(s.product_type),stages[s.event] ?? null,
+    entryLabels[s.entry_kind ?? ""] ?? null,errors[s.detail] ?? null,...sourceCells(s),...adCells(s),
+    s.browser_family,s.entries,s.timed,s.avg_ms]));
 }

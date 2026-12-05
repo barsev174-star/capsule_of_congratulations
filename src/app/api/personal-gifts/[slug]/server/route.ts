@@ -6,12 +6,15 @@ import { bindMetrikaVisit } from "@/lib/advertising/metrika-identifiers";
 import { METRIKA_VISIT_COOKIE } from "@/lib/advertising/metrika-visit";
 import { getOrganizerSession } from "@/lib/organizer/session";
 import { personalGiftCreateEnabled, personalGiftPaths } from "@/lib/personal-gifts/registry";
-import { giftInsightsEnabled, giftDevice } from "@/lib/personal-gifts/insights";
+import { giftInsightsEnabled, giftDevice, linkGiftVisit } from "@/lib/personal-gifts/insights";
+import { isGiftAnalyticsTest } from "@/lib/personal-gifts/analytics-test";
+import { giftAnalyticsTestCookie } from "@/lib/personal-gifts/analytics-test-cookie";
 import { maxPhotoBytes, parseGiftCrop, prepareGiftPhoto } from "@/lib/personal-gifts/photo";
 import { consumePublicRateLimit, getPublicClientKey, rateLimitHeaders } from "@/lib/security/public-rate-limit";
 import {
   createPersonalGift, findPersonalGift, findPersonalGiftRecipient, getPersonalGiftPhoto, giftGuestCookie,
-  giftSnapshot, giftTokenPattern, giftUuidPattern, personalGiftServerEnabled, personalGuestSecret, savePersonalGift
+  giftSnapshot, giftTokenPattern, giftUuidPattern, personalGiftServerEnabled, personalGuestSecret, savePersonalGift,
+  withPersonalGiftTransaction
 } from "@/lib/personal-gifts/repository";
 
 type Context = { params: Promise<{ slug: string }> };
@@ -102,7 +105,8 @@ export async function POST(request: Request, { params }: Context) {
   const body = await boundedBody(request, 2048);
   if (!body) return invalid();
   let creationKey: string;
-  try { creationKey = JSON.parse(body.toString()).creationKey; } catch { return invalid(); }
+  let visit: unknown;
+  try { ({ creationKey, visit } = JSON.parse(body.toString())); } catch { return invalid(); }
   if (typeof creationKey !== "string" || !giftUuidPattern.test(creationKey)) return invalid();
   const jar = await cookies();
   const existing = jar.get(giftGuestCookie)?.value;
@@ -110,9 +114,15 @@ export async function POST(request: Request, { params }: Context) {
   const session = await getOrganizerSession();
   const attribution = buildAdvertisingSnapshot(giftInsightsEnabled() ? jar.get(ADVERTISING_COOKIE)?.value : undefined, "api", personalGiftPaths.product(product.slug));
   const { metrikaVisitKey } = bindMetrikaVisit(attribution, jar.get(METRIKA_VISIT_COOKIE)?.value);
-  const created = await createPersonalGift(product, creationKey, guest, session?.email, attribution,
-    giftDevice(request.headers.get("user-agent") ?? ""), metrikaVisitKey);
+  const test = isGiftAnalyticsTest(jar.get(giftAnalyticsTestCookie)?.value);
+  const agent = request.headers.get("user-agent") ?? "";
+  const created = await createPersonalGift(product, creationKey, guest, session?.email, attribution, giftDevice(agent), metrikaVisitKey, test);
   if (!created) return missing();
+  if (attribution.consentObserved && typeof visit === "string" && giftUuidPattern.test(visit)) {
+    await withPersonalGiftTransaction((client) => linkGiftVisit(
+      client, visit, created.id, product.type, attribution, agent, test ? undefined : metrikaVisitKey, test
+    )).catch(() => undefined);
+  }
   return refreshGuestCookie(reply(created, 201), guest);
 }
 

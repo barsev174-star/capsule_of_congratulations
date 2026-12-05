@@ -11,7 +11,11 @@ import { personalGiftOfferVersion } from "./terms";
 type PaymentMode = ReturnType<typeof getRobokassaMode>;
 export const personalGiftPaymentKind = "personal-gift";
 
-export class PersonalGiftPaymentError extends Error {}
+export class PersonalGiftPaymentError extends Error {
+  constructor(message: string, readonly analyticsKind: "validation" | "provider" | "internal" = "validation") {
+    super(message);
+  }
+}
 
 export async function createPersonalGiftCheckout(input: {
   giftId: string;
@@ -27,7 +31,7 @@ export async function createPersonalGiftCheckout(input: {
   }
   const mode = getRobokassaMode();
   const merchant = await getActiveRobokassaMerchantAccount(mode);
-  if (!merchant) throw new PersonalGiftPaymentError("Оплата временно недоступна.");
+  if (!merchant) throw new PersonalGiftPaymentError("Оплата временно недоступна.", "provider");
   const config = getRobokassaConfig(merchant, mode);
   const amount = product.priceKopecks;
 

@@ -18,17 +18,17 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   const [gifts,cash]=session.role==="admin"?await Promise.all([getGiftCommerceAnalytics(days,null),getCollectiveCashPeriod(days)]):[null,null];
   const ops=session.role==="admin"?(await getPostgresPool().query("SELECT *,checked_at>now()-interval '36 hours' AS fresh,backup_at<now()-interval '36 hours' AS backup_stale FROM gift_resource_status")).rows[0]:null;
   const operations=session.role==="admin"?(await getPostgresPool().query(`SELECT
-    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test) AS lifetime,
-    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test
+    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test AND analytics_test_at IS NULL) AS lifetime,
+    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test AND analytics_test_at IS NULL
       AND created_at<=now() AND ($1::int IS NULL OR created_at>=now()-$1*interval '1 day')) AS created,
-    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test AND published_at<=now()
+    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test AND analytics_test_at IS NULL AND published_at<=now()
       AND ($1::int IS NULL OR published_at>=now()-$1*interval '1 day')) AS published,
     (SELECT count(*)::int FROM admin_action_events e JOIN personal_gifts f ON e.object_id=f.id::text
       WHERE NOT f.is_test AND e.object_type='personal_gift' AND e.action='gift.grant' AND e.result='succeeded'
       AND e.created_at<=now() AND ($1::int IS NULL OR e.created_at>=now()-$1*interval '1 day')) AS grants,
     (SELECT count(*)::int FROM card_access_grants a JOIN cards c ON c.id=a.card_id WHERE NOT c.is_test
       AND a.reason_code<>'QA_TEST' AND a.granted_at<=now() AND ($1::int IS NULL OR a.granted_at>=now()-$1*interval '1 day')) AS collective_grants,
-    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test AND readiness='READY' AND expires_at>now() AND
+    (SELECT count(*)::int FROM personal_gifts WHERE NOT is_test AND analytics_test_at IS NULL AND readiness='READY' AND expires_at>now() AND
       payment_status='UNPAID' AND free_granted_at IS NULL AND access_revoked_at IS NULL
       AND ($1::int IS NULL OR created_at>=now()-$1*interval '1 day')) AS ready_to_pay,
     (SELECT count(*)::int FROM personal_gift_email_deliveries d JOIN personal_gifts g ON g.id=d.gift_id

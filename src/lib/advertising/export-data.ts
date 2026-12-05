@@ -2,6 +2,7 @@ import { getPostgresPool } from "@/lib/db/postgres";
 import { analyticsLandings } from "@/lib/admin/acquisition-analytics";
 import { provenLiveRobokassaSql } from "@/lib/payments/analytics";
 import { maxExportCards, type ExportRange } from "./export-range";
+import { giftAdvertisingExportSql, type GiftAdvertisingExport } from "./export-gifts";
 
 type Counts = {
   created: number;
@@ -88,15 +89,17 @@ export type AdvertisingExportData = {
 
 export class AdvertisingExportLimitError extends Error {}
 
-// Campaigns select by touch date. All card/participant rows and page-cohort
-// results select by creation date. Outcomes in both cohorts run to the snapshot.
-export const advertisingExportSql = `
-WITH bounds AS (
+const exportBounds = `bounds AS (
   SELECT now() AS as_of, $1::text AS zone,
     CASE WHEN $2::date IS NOT NULL THEN $2::date::timestamp AT TIME ZONE $1
          WHEN $4::int IS NOT NULL THEN now() - $4::int * interval '24 hours' END AS start_at,
     CASE WHEN $3::date IS NOT NULL THEN ($3::date + 1)::timestamp AT TIME ZONE $1 ELSE now() END AS end_at
-), landings AS (
+)`;
+
+// Campaigns select by touch date. All card/participant rows and page-cohort
+// results select by creation date. Outcomes in both cohorts run to the snapshot.
+export const advertisingExportSql = `
+WITH ${exportBounds}, landings AS (
   SELECT * FROM unnest($5::text[], $6::text[]) AS l(landing, path)
 ), scope AS MATERIALIZED (
   SELECT c.id, c.created_at, c.is_test, c.purged_at, c.purged_participation_counts,
@@ -249,21 +252,34 @@ SELECT b.as_of, b.start_at, b.end_at, (SELECT count(*) FROM scope) > $7 AS overf
   (SELECT to_jsonb(q) FROM quality q) AS quality
 FROM bounds b`;
 
-export async function getAdvertisingExportData(range: ExportRange): Promise<AdvertisingExportData> {
+const personalAdvertisingSql = giftAdvertisingExportSql(exportBounds);
+type ExportSelection = { collective: boolean; gifts: boolean; giftType: string | null };
+type ExportTimestamps = Pick<AdvertisingExportData, "as_of" | "start_at" | "end_at" | "overflow">;
+
+export async function getAdvertisingExportData(range: ExportRange, selection: ExportSelection = {
+  collective: true, gifts: false, giftType: null
+}) {
   const client = await getPostgresPool().connect();
   try {
-    await client.query("BEGIN READ ONLY");
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     await client.query("SET LOCAL statement_timeout = '12s'");
     await client.query("SET LOCAL lock_timeout = '2s'");
-    const { rows: [data] } = await client.query<AdvertisingExportData>(advertisingExportSql, [
-      range.zone, range.from, range.to, range.days, analyticsLandings.map((item) => item.id),
+    const bounds = [range.zone, range.from, range.to, range.days];
+    const collective = selection.collective ? (await client.query<AdvertisingExportData>(advertisingExportSql, [
+      ...bounds, analyticsLandings.map((item) => item.id),
       analyticsLandings.map((item) => item.path), maxExportCards
-    ]);
-    if (data.overflow) throw new AdvertisingExportLimitError();
+    ])).rows[0] : null;
+    if (collective?.overflow) throw new AdvertisingExportLimitError();
+    const personal = selection.gifts ? (await client.query<GiftAdvertisingExport & ExportTimestamps>(
+      personalAdvertisingSql, [...bounds, selection.giftType, maxExportCards]
+    )).rows[0] : null;
+    if (personal?.overflow) throw new AdvertisingExportLimitError();
+    const data = collective ?? personal;
+    if (!data) throw new Error("Missing advertising export dataset");
     await client.query("COMMIT");
     // pg's native timestamptz decoder returns Date for the three top-level fields.
     return {
-      ...data,
+      collective, personal,
       as_of: new Date(data.as_of).toISOString(),
       start_at: data.start_at ? new Date(data.start_at).toISOString() : null,
       end_at: new Date(data.end_at).toISOString()

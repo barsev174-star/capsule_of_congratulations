@@ -75,7 +75,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       </form>
       <GiftCommerceReport report={gifts} tab={tab} />
     </>}
-    {tab === "sources" && acquisition && <AdvertisingExportForm key={days ?? "all"} days={days} />}
+    {tab === "sources" && (acquisition || gifts) && <AdvertisingExportForm
+      key={`${product}:${range?.from ?? days ?? "all"}:${range?.to ?? ""}`}
+      days={days} product={product} range={range} />}
     {collective && tab === "sources" && <CardAttributionReport groups={attribution} />}
     {collective && commerceTab && <AcquisitionReport report={acquisition} days={days} mode={tab}
       journey={tab === "funnel" ? <CardJourneyReport counts={journey} days={days} /> : undefined} />}

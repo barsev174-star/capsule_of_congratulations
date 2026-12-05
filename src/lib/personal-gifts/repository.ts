@@ -78,17 +78,17 @@ export function giftSnapshot(row: GiftRow, includeManagement = true, product = g
 }
 
 export async function createPersonalGift(product: PersonalGiftProduct, creationKey: string, guest: string,
-  email: string | undefined, attribution: AdvertisingSnapshot, device?: string, metrikaVisitKey?: string) {
+  email: string | undefined, attribution: AdvertisingSnapshot, device?: string, metrikaVisitKey?: string, analyticsTest = false) {
   return withPersonalGiftTransaction(async (client) => {
     const id = randomUUID();
     const guestHash = hashGiftSecret(guest);
     if (attribution.consentObserved) await client.query("SET LOCAL slovesto.consented_gift_event = 'on'");
     const keyHash = hashGiftSecret(creationKey);
     const result = await client.query<GiftRow>(
-      `INSERT INTO personal_gifts(id, product_type, template_version, creator_key_hash, guest_hash, buyer_email, price_kopecks, attribution, is_test,retention_months,metrika_visit_key)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      `INSERT INTO personal_gifts(id, product_type, template_version, creator_key_hash, guest_hash, buyer_email, price_kopecks, attribution, is_test,retention_months,metrika_visit_key,analytics_test_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,CASE WHEN $12 THEN now() END)
          ON CONFLICT(creator_key_hash) DO NOTHING RETURNING *`,
-      [id, product.type, product.templateVersion, keyHash, guestHash, email ?? null, product.priceKopecks, attribution, process.env.NODE_ENV !== "production" || process.env.ROBOKASSA_MODE === "test" || process.env.SLOVESTO_TEST_HANDOFF === "1",product.settings?.months ?? 12, attribution.consentObserved ? metrikaVisitKey ?? null : null]
+      [id, product.type, product.templateVersion, keyHash, guestHash, email ?? null, product.priceKopecks, attribution, process.env.NODE_ENV !== "production" || process.env.ROBOKASSA_MODE === "test" || process.env.SLOVESTO_TEST_HANDOFF === "1",product.settings?.months ?? 12, attribution.consentObserved && !analyticsTest ? metrikaVisitKey ?? null : null, analyticsTest]
     );
     const gift = result.rows[0];
     if (!gift) {

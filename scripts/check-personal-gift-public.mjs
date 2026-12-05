@@ -60,7 +60,7 @@ if (preview) {
   assert.match(results[product + "/create"].body, /<meta name="robots" content="noindex, nofollow"/);
   assert.match(results[product + "/create"].body, /editor\.html#server=new/);
   assert.match(results[product + "/demo"].response.headers.get("x-robots-tag") ?? "", /noindex/);
-  assert.match(results[product + "/demo"].body, /<base href="[^"]+\/runtime\/v1\/"/);
+  assert.match(results[product + "/demo"].body, /\/runtime\/v1\/scene\.html\?mode=demo/);
 }
 assert.match(results[product].body, /property="og:image" content="[^"]*landscape\.webp"/);
 assert.match(results["/sitemap.xml"].body, /https:\/\/slovesto\.ru\/podarki<\/loc>/);

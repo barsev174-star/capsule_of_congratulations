@@ -24,7 +24,11 @@ const access = new URLSearchParams(location.hash.slice(1));
 const ownerPreview = access.has('owner');
 const inspecting = access.has('inspection');
 const recipientToken = access.get(inspecting ? 'inspection' : ownerPreview ? 'owner' : 'recipient');
-const isPublicDemo = /^\/podarki\/[a-z0-9-]+\/demo\/?$/.test(location.pathname);
+const isPublicDemo = /^\/podarki\/[a-z0-9-]+\/demo\/?$/.test(location.pathname)
+  || (requested.get('mode') === 'demo' && window.parent !== window && !recipientToken);
+if (isPublicDemo && window.parent !== window) {
+  THREE.DefaultLoadingManager.onError = () => document.dispatchEvent(new Event('gift-runtime:resource-error'));
+}
 if (!recipientToken && (!isPublicDemo && !inEditor || inspecting || ownerPreview || access.has('recipient'))) {
   throw new Error('Подарок недоступен.');
 }

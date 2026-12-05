@@ -16,7 +16,7 @@ import { recipientMailEnabled, recipientRightsVersion, sendPersonalGiftEmail } f
 import { logger } from "@/lib/logger";
 import { LocalVerificationLink } from "./local-verification-link";
 import { GiftStatusRefresh } from "../../gift-status-refresh";
-import { recordGiftMilestone } from "@/lib/personal-gifts/insights";
+import { recordGiftCheckoutSignal, recordGiftMilestone } from "@/lib/personal-gifts/insights";
 import { isSnowGlobeDraft } from "@/lib/personal-gifts/snow-globe";
 import styles from "../../gift-management.module.css";
 import { CopyGiftLink, GiftCardDownload } from "./copy-gift-link";
@@ -86,12 +86,17 @@ async function checkout(token: string, form: FormData) {
   "use server";
   const { gift, product, email } = await readManage(token);
   if (!email || gift.buyer_email !== email) notFound();
+  const jar = await cookies();
+  const track = Boolean(parseBrowserAttribution(jar.get(ADVERTISING_COOKIE)?.value));
+  if (track) await recordGiftCheckoutSignal(gift.id).catch(() => undefined);
   let url: string;
   try {
     url = await createPersonalGiftCheckout({
       giftId: gift.id, product, email, offerAccepted: form.get("offer") === "on", privacyAccepted: form.get("privacy") === "on"
     });
   } catch (error) {
+    if (track) await recordGiftCheckoutSignal(gift.id,
+      error instanceof PersonalGiftPaymentError ? error.analyticsKind : "internal").catch(() => undefined);
     if (!(error instanceof PersonalGiftPaymentError)) {
       logger.error("payment.personal_gift_checkout_failed", "Personal gift checkout failed", { failure: error });
     }

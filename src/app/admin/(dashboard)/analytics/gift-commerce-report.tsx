@@ -16,6 +16,7 @@ export function GiftCommerceReport({ report, tab }: { report: Report; tab: strin
       <AdminDataTable label="Источники личных подарков" rows={sources} columns={[
         {key:"source",label:"Источник / UTM",render:s=><>{s.source==="direct"?"Прямой вход":s.source==="unknown"?"Источник не определён":s.source==="no-consent"?"Нет данных о согласии":s.source} · {s.medium} · {s.campaign}<span className={styles.cellSecondary}>{s.content} · {s.term}</span></>},
         {key:"entry",label:"Первый вход / устройство",render:s=>s.landing+" · "+s.device},
+        {key:"placement",label:"Размещение",render:s=>[s.channel==="search"?"Поиск":s.channel==="context"?"РСЯ":null,s.placement].filter(Boolean).join(" · ") || "—"},
         {key:"visits",label:"Визиты",render:s=>s.visits},
         {key:"draft",label:"Создано / начато / готово",render:s=>[s.created,s.started,s.ready].join(" / ")},
         {key:"paid",label:"Покупки",render:s=>s.paid+" · "+percent(s.paid,s.created)},
@@ -29,6 +30,12 @@ export function GiftCommerceReport({ report, tab }: { report: Report; tab: strin
   const marketing = [{id:"visit",label:"Посещения страницы",count:visits.visits,parent:null},
     {id:"demo",label:"Открыто демо · по желанию",count:visits.demos,parent:visits.visits},
     {id:"create",label:"Открыто создание",count:visits.creates,parent:visits.visits}];
+  const technical = [
+    ["Вход на посадочную",visits.landings],["Нажатие «Посмотреть пример»",visits.demo_clicks],
+    ["Начата загрузка демо",visits.demo_loads],["Первый кадр демо",visits.demo_ready],["Ошибка демо",visits.demo_errors],
+    ["Вход в редактор",visits.editor_entries],["Редактор готов",visits.editor_ready],["Ошибка редактора",visits.editor_errors],
+    ["Переход к оплате",counts.checkoutClicks],["Ошибка при переходе к оплате",counts.checkoutErrors]
+  ] as const;
   const shapeRows = (["ready","paid"] as const).map(group=>{
     const rows = shapes.filter(shape=>shape.group===group);
     const sum = (predicate:(shape:Report["shapes"][number])=>boolean) => rows.reduce((total,row)=>total+(predicate(row)?row.count:0),0);
@@ -50,6 +57,11 @@ export function GiftCommerceReport({ report, tab }: { report: Report; tab: strin
     <AdminDetailPanel title="Визиты личных подарков">
       <p className={styles.analyticsNote}>Сессии с согласием. Открытие создания сравнивается с визитами независимо от демо.</p>
       <Funnel rows={marketing} base={visits.visits} />
+      <AdminDataTable label="Загрузка и переходы" rows={technical.map(([id,count])=>({id,count}))} columns={[
+        {key:"event",label:"Этап",render:row=>row.id},
+        {key:"count",label:"Зарегистрировано",render:row=>row.count ?? "Нет данных"}
+      ]} />
+      {visits.first_frame_ms !== null && <p className={styles.analyticsNote}>Среднее время до первого кадра · {number.format(visits.first_frame_ms/1000)} с</p>}
     </AdminDetailPanel>
     <AdminDetailPanel title="Воронка личных подарков">
       <p className={styles.analyticsNote}>Когорта по созданию черновика. Поздние оплаты учитываются в когорте. Предпросмотр — необязательная ветка от готового содержимого.</p>

@@ -13,6 +13,9 @@ import { consumeMagicLink, storeMagicLink } from "@/lib/organizer/repository";
 import { createPersonalGiftCheckout } from "@/lib/personal-gifts/payments";
 import { giftGuestCookie } from "@/lib/personal-gifts/repository";
 import { getPersonalGiftTemplate } from "@/lib/personal-gifts/registry";
+import { createGiftAnalyticsTestCookie } from "@/lib/personal-gifts/analytics-test";
+import { giftAnalyticsTestCookie } from "@/lib/personal-gifts/analytics-test-cookie";
+import { recordGiftCheckoutSignal } from "@/lib/personal-gifts/insights";
 import { ADVERTISING_COOKIE, readLandingTouch, updateBrowserAttribution } from "./attribution";
 import { deliverMetrikaConversions } from "./metrika-delivery";
 import { METRIKA_VISIT_COOKIE } from "./metrika-visit";
@@ -51,7 +54,7 @@ beforeAll(async () => {
     ROBOKASSA_MODE: "live", ROBOKASSA_HASH_ALGORITHM: "SHA256",
     ROBOKASSA_LIVE_PASSWORD_1: "synthetic-gift-checkout", ROBOKASSA_LIVE_PASSWORD_2: password2,
     YANDEX_METRIKA_OFFLINE_ENABLED: "false", YANDEX_METRIKA_GIFT_OFFLINE_ENABLED: "false",
-    YANDEX_METRIKA_OAUTH_TOKEN: "synthetic-metrika"
+    YANDEX_METRIKA_OAUTH_TOKEN: "synthetic-metrika", ADMIN_SESSION_SECRET: "synthetic-admin-session-secret"
   })) vi.stubEnv(k,v);
   await db().query(`DELETE FROM outbox_events WHERE metrika_visit_key IN
     (SELECT id FROM metrika_organizer_visits WHERE yclid=$1 AND client_id=$2)`, [yclid,clientId]);
@@ -85,8 +88,8 @@ async function attribution() {
   return grant;
 }
 
-async function newGift() {
-  const response = await createGift(request(path + "/server", "POST", { creationKey: randomUUID() }), ctx);
+async function newGift(visit?: string) {
+  const response = await createGift(request(path + "/server", "POST", { creationKey: randomUUID(), visit }), ctx);
   expect(response.status).toBe(201);
   const match = response.headers.get("set-cookie")?.match(new RegExp(`${giftGuestCookie}=([^;]+)`));
   jar.set(giftGuestCookie, match![1]);
@@ -95,11 +98,20 @@ async function newGift() {
 
 it.skipIf(!isolated)("routes all seven goals from a consented visit through a signed, repeatable ResultURL", async () => {
   const grant = await attribution();
-  const demo = path + "/insights?event=demo&visit=" + randomUUID();
+  const visit = randomUUID();
+  const demo = path + "/insights?event=demoReady&entry=demo&duration=1234&visit=" + visit;
   expect((await insights(request(demo, "POST"), ctx)).status).toBe(204);
   expect((await insights(request(demo, "POST"), ctx)).status).toBe(204);
 
-  const gift = await newGift();
+  const gift = await newGift(visit);
+  const editor = path + "/insights?event=editorReady&entry=editor&visit=" + visit;
+  expect((await insights(request(editor,"POST",undefined,gift.edit),ctx)).status).toBe(204);
+  const measures = await db().query(`SELECT e.event,e.duration_ms,v.entry_kind
+    FROM personal_gift_visit_events e JOIN personal_gift_visits v USING(visit_key,product_type)
+    WHERE e.visit_key=$1 ORDER BY e.event`, [visit]);
+  expect(measures.rows).toEqual([{event:"demo_ready",duration_ms:1234,entry_kind:"demo"},
+    {event:"editor_ready",duration_ms:null,entry_kind:"demo"}]);
+  expect((await db().query(`SELECT gift_id FROM personal_gift_visit_links WHERE visit_key=$1`,[visit])).rows).toEqual([{gift_id:gift.id}]);
   const save = (revision: number, ready: boolean) => saveGift(request(path + "/server", "PUT", {
     revision, mutation: randomUUID(), photo: null, draft: {
       recipient: "Synthetic recipient", sender: ready ? "Synthetic sender" : "", title: ready ? "Synthetic title" : "",
@@ -111,6 +123,15 @@ it.skipIf(!isolated)("routes all seven goals from a consented visit through a si
   expect((await save(2, false)).status).toBe(200);
   expect((await save(3, true)).status).toBe(200);
   for (let i=0; i<2; i++) expect((await insights(request(path + "/insights?event=preview", "POST", undefined, gift.edit), ctx)).status).toBe(204);
+  expect((await insights(request(path + "/insights?event=checkoutClick", "POST", undefined, gift.edit), ctx)).status).toBe(204);
+  await recordGiftCheckoutSignal(gift.id,"provider");
+  await recordGiftCheckoutSignal(gift.id,"internal");
+  const signals = await db().query(`SELECT checkout_clicked_at,checkout_error_at,checkout_error_kind
+    FROM personal_gift_facts WHERE gift_id=$1`, [gift.id]);
+  expect(signals.rows[0]).toMatchObject({
+    checkout_clicked_at:expect.any(Date),checkout_error_at:expect.any(Date),checkout_error_kind:"provider"
+  });
+  expect((await insights(request(path + "/insights?event=checkoutSaveError", "POST", undefined, gift.edit), ctx)).status).toBe(204);
 
   const hash = id();
   await storeMagicLink(buyer, hash, new Date(Date.now() + 60_000), { claimPersonalGiftId: gift.id });
@@ -181,6 +202,18 @@ it.skipIf(!isolated)("excludes refused, withdrawn, test, free and control activi
   const test = await newGift();
   vi.stubEnv("SLOVESTO_TEST_HANDOFF","0");
   expect((await jobs(test.id)).rows).toHaveLength(0);
+
+  jar.set(giftAnalyticsTestCookie,createGiftAnalyticsTestCookie());
+  const qaVisit = randomUUID();
+  const qa = await newGift(qaVisit);
+  const qaDemo = path + "/insights?event=demoReady&entry=demo&visit=" + qaVisit;
+  expect((await insights(request(qaDemo,"POST"),ctx)).status).toBe(204);
+  expect((await jobs(qa.id)).rows).toHaveLength(0);
+  expect((await db().query("SELECT analytics_test_at FROM personal_gift_facts WHERE gift_id=$1",[qa.id])).rows[0])
+    .toMatchObject({analytics_test_at:expect.any(Date)});
+  expect((await db().query(`SELECT personal_gift_test_visit(v) AS testing FROM personal_gift_visits v WHERE visit_key=$1`,[qaVisit])).rows)
+    .toEqual([{testing:true}]);
+  jar.delete(giftAnalyticsTestCookie);
 
   const free = await newGift();
   await administerGift(free.id,"grant",buyer,"Synthetic reason","invitation");

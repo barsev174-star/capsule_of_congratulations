@@ -6,6 +6,7 @@ import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/admin/advertising-export/route";
 import { getPostgresPool } from "@/lib/db/postgres";
+import { getGiftCommerceAnalytics } from "@/lib/admin/gift-commerce-analytics";
 import { parseExportRange } from "./export-range";
 
 const session = vi.hoisted(() => ({ role: null as string | null }));
@@ -37,6 +38,7 @@ describe("advertising export date selection", () => {
     expect((await GET(request)).status).toBe(403);
     session.role = "admin";
     expect((await GET(new Request(request.url + "&from=2026-11-17"))).status).toBe(400);
+    expect((await GET(new Request(request.url + "&product=unknown"))).status).toBe(400);
   });
 });
 
@@ -53,6 +55,8 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
   const orderIds: string[] = [];
   const eventIds: string[] = [];
   const auditIds: string[] = [];
+  const giftIds: string[] = [];
+  const visitIds: string[] = [];
   let db: ReturnType<typeof getPostgresPool>;
 
   beforeAll(() => {
@@ -72,7 +76,11 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
     await db.query("DELETE FROM telemetry_events WHERE id = ANY($1::uuid[])", [eventIds]);
     await db.query("DELETE FROM contributions WHERE card_id = ANY($1::uuid[])", [cardIds]);
     await db.query("DELETE FROM payment_refunds WHERE order_id = ANY($1::uuid[])", [orderIds]);
+    await db.query("DELETE FROM payment_attempts WHERE order_id = ANY($1::uuid[])", [orderIds]);
     await db.query("DELETE FROM payment_orders WHERE id = ANY($1::uuid[])", [orderIds]);
+    await db.query("DELETE FROM personal_gift_visits WHERE visit_key = ANY($1::uuid[])", [visitIds]);
+    await db.query("DELETE FROM personal_gift_facts WHERE gift_id = ANY($1::uuid[])", [giftIds]);
+    await db.query("DELETE FROM personal_gifts WHERE id = ANY($1::uuid[])", [giftIds]);
     await db.query("DELETE FROM cards WHERE id = ANY($1::uuid[])", [cardIds]);
     await db.end();
   });
@@ -236,5 +244,82 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, new Uint8Array(bytes));
     }
+  }, 15_000);
+
+  it("exports the selected gift cohort and preserves missing data and privacy", async () => {
+    const attribution = { consentObserved: true, firstTouch: { utm_source: "google", utm_medium: "organic" },
+      advertisingTouch: { utm_source: "yandex", utm_medium: "cpc", direct_campaign_id: campaignId, utm_campaign: campaignId } };
+    async function gift(type: string, createdAt: string, options: { test?: boolean; free?: boolean; tracked?: boolean } = {}) {
+      const id = randomUUID();
+      giftIds.push(id);
+      await db.query(`INSERT INTO personal_gifts(id,product_type,template_version,creator_key_hash,guest_hash,buyer_email,
+        draft,price_kopecks,attribution,created_at,updated_at,is_test,free_granted_at)
+        VALUES($1,$2,'v1',$1::uuid::text,$1::uuid::text,'private-gift@example.test',$3,34900,$4,$5,$5,$6,
+        CASE WHEN $7 THEN $5::timestamptz END)`,
+      [id, type, { notes: [{ body: "Secret message" }] }, options.tracked ? attribution : null, createdAt,
+        options.test ?? false, options.free ?? false]);
+      if (options.tracked) {
+        await db.query(`INSERT INTO personal_gift_facts(gift_id,product_type,created_at,is_test,started_at,content,attribution,device)
+          VALUES($1,$2,$3,false,$3,'{"notes":1}',$4,'mobile')`, [id, type, createdAt, attribution]);
+      }
+      return id;
+    }
+
+    await gift("snow-globe", date(0, 20, 1), { tracked: true });
+    const checkoutGift = await gift("snow-globe", date(1, 21));
+    await gift("snow-globe", date(-1, 18)); // Before local midnight.
+    await gift("snow-globe", date(1), { test: true });
+    await gift("snow-globe", date(1), { free: true });
+    await gift("other-fixture", date(1));
+    const order = randomUUID();
+    orderIds.push(order);
+    await db.query(`INSERT INTO payment_orders(id,personal_gift_id,personal_gift_reference,amount,payable_amount,currency,
+      status,provider,paid_at,created_at,updated_at,confirmed_payment_mode,provider_confirmed_at)
+      VALUES($1,$2,$2,34900,34900,'RUB','PAID','robokassa',$3,$3,$3,'live',$3)`, [order, checkoutGift, date(3)]);
+    await db.query(`INSERT INTO payment_attempts(id,order_id,provider,status,amount,currency,idempotency_key,created_at,checkout_mode)
+      VALUES($1,$2,'robokassa','SUCCEEDED',34900,'RUB',$1::uuid::text,$3,'live')`, [randomUUID(), order, date(3)]);
+    const visit = randomUUID();
+    visitIds.push(visit);
+    await db.query(`INSERT INTO personal_gift_visits(visit_key,product_type,visited_at,demo_at,create_at,attribution,device,entry_kind)
+      VALUES($1,'snow-globe',$2,$2,$2,$3,'mobile','demo')`, [visit, date(0, 20), attribution]);
+    await db.query(`INSERT INTO personal_gift_visit_events(visit_key,product_type,event,duration_ms,occurred_at)
+      VALUES($1,'snow-globe','demo_ready',2710,$2)`, [visit, date(0, 20)]);
+
+    session.role = "admin";
+    const request = `http://localhost/api/admin/advertising-export?from=${from}&to=${to}&zone=Asia%2FYekaterinburg&product=`;
+    const { rows: [{ base_time: auditStarted }] } = await db.query<{ base_time: Date }>("SELECT clock_timestamp() AS base_time");
+    const readBook = async (product: string) => {
+      const response = await GET(new Request(request + product));
+      if (!response.ok) throw new Error(await response.text());
+      const book = new ExcelJS.Workbook();
+      await book.xlsx.load(await response.arrayBuffer());
+      return book;
+    };
+    const book = await readBook("snow-globe");
+    expect(book.worksheets.map((sheet) => sheet.name)).toEqual([
+      "Источники подарков", "Личные подарки", "Полнота данных подарков", "Этапы и ошибки подарков"
+    ]);
+    const [visits, gifts] = book.worksheets;
+    expect(gifts.rowCount - 4).toBe(2);
+    expect(gifts.getCell("C5").value).toEqual(new Date(date(1, 1, 1)));
+    expect([gifts.getCell("D5").value, gifts.getCell("G5").value, gifts.getCell("M5").value])
+      .toEqual(["yandex", campaignId, 1]);
+    expect(gifts.getCell("Q6").value).toBe(349);
+    expect(gifts.getCell("N6").value).toEqual(new Date(date(3, 5)));
+    expect(gifts.getCell("I6").value).toBe("Нет данных");
+    expect(gifts.getCell("M6").value).toBeNull();
+    expect([visits.getCell("H5").value, visits.getCell("I5").value, visits.getCell("J5").value]).toEqual([1, 1, 1]);
+    expect(book.getWorksheet("Этапы и ошибки подарков")?.getCell("S5").value).toBe(2710);
+    const dashboard = await getGiftCommerceAnalytics(null, "snow-globe", undefined, { from, to });
+    expect(dashboard?.visits).toMatchObject({ visits:1, demos:1, demo_ready:1, first_frame_ms:2710 });
+    expect((await readBook("personal")).getWorksheet("Личные подарки")?.rowCount).toBe(7);
+    expect((await readBook("all")).worksheets).toHaveLength(9);
+    const contents = JSON.stringify(book.worksheets.flatMap((sheet) => sheet.getSheetValues()));
+    expect(contents).not.toMatch(/private-gift@example|Secret message/);
+    for (const id of giftIds) expect(contents).not.toContain(id);
+    const auditActor = "env:" + createHash("sha256").update("export-qa@example.test").digest("hex");
+    const audit = await db.query<{ id: string }>(`SELECT id FROM admin_action_events
+      WHERE action='analytics.advertising_export' AND actor_id=$1 AND created_at >= $2`, [auditActor, auditStarted]);
+    auditIds.push(...audit.rows.map(({ id }) => id));
   }, 15_000);
 });

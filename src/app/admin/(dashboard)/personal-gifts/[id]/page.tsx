@@ -48,7 +48,8 @@ export default async function PersonalGiftAdminDetail({ params,searchParams }: {
         <input type="hidden" name="giftId" value={gift.id}/><label className={styles.filterField}>Основание просмотра <input className={styles.searchInput} required name="reason" maxLength={240} placeholder="Номер обращения или другое основание"/></label>
         <button className={styles.actionButton} name="view" value="content">Посмотреть заполнение</button><button className={styles.actionButton} name="view" value="scene">Посмотреть подарок</button>
       </form>}
-      {Object.entries(giftOperations).map(([operation,label])=><details className={styles.disclosure} key={operation}><summary>{label}</summary>
+      {Object.entries(giftOperations).filter(([operation]) => operation !== "markTest" || !gift.is_test)
+        .map(([operation,label])=><details className={styles.disclosure} key={operation}><summary>{label}</summary>
         <form action={administerGiftAction} className={styles.filters}>
           <input type="hidden" name="giftId" value={gift.id}/><input type="hidden" name="operation" value={operation}/>
           {operation==="grant" && <select className={styles.statusSelect} name="reason" aria-label="Причина выдачи">{Object.entries(freeReasons).map(([key,text])=><option key={key} value={key}>{text}</option>)}</select>}

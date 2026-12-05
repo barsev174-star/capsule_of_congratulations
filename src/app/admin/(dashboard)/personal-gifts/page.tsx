@@ -1,10 +1,14 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { requireAdminRole } from "@/lib/admin/session";
 import { listAdminPersonalGifts } from "@/lib/admin/personal-gifts";
 import { formatAdminDate, formatMoney, parsePage, parsePeriod } from "@/lib/admin/format";
 import { AdminDataTable, AdminFilterBar, AdminPageHeader, AdminPagination } from "../../components/admin-ui";
 import { AdminStatusBadge } from "../../components/admin-ui";
 import { getPersonalGiftTemplate, listPersonalGiftTemplates } from "@/lib/personal-gifts/registry";
+import { isGiftAnalyticsTest } from "@/lib/personal-gifts/analytics-test";
+import { giftAnalyticsTestCookie } from "@/lib/personal-gifts/analytics-test-cookie";
+import { giftAnalyticsTestMode } from "../../actions-phase2";
 import styles from "../../admin.module.css";
 
 const path = "/admin/personal-gifts";
@@ -25,8 +29,15 @@ export default async function PersonalGiftsAdmin({ searchParams }: { searchParam
   const params = await searchParams;
   const page = parsePage(params.page);
   const rows = await listAdminPersonalGifts({ ...params, days: params.days ? parsePeriod(params.days) : null, offset: (page-1)*20 });
+  const test = isGiftAnalyticsTest((await cookies()).get(giftAnalyticsTestCookie)?.value);
   return <>
-    <AdminPageHeader title="Личные подарки" description="Черновики, заказы и состояние вручения." />
+    <AdminPageHeader title="Личные подарки" description="Черновики, заказы и состояние вручения.">
+      <form action={giftAnalyticsTestMode}>
+        <button className={styles.actionButton} name="mode" value={test ? "disable" : "enable"}>
+          {test ? "Завершить тест аналитики в этом браузере" : "Включить тест аналитики на 1 час"}
+        </button>
+      </form>
+    </AdminPageHeader>
     <AdminFilterBar resetHref={path}>
       <label className={styles.filterField}>Поиск<input className={styles.searchInput} type="search" name="search" defaultValue={params.search} placeholder="ID подарка, заказа, операции или email" /></label>
       {filters.map(([name,label,options]) => <label key={name} className={styles.filterField}>{label}

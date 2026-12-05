@@ -1,27 +1,45 @@
 import { attachGiftLoading } from "./gift-loading.js";
 
-const loading = attachGiftLoading(document.getElementById("giftLoading"));
-const editorPreview = new URLSearchParams(location.search).get("mode") === "editor" && window.parent !== window;
-if (editorPreview) document.body.classList.add("editor-scene");
+const mode = new URLSearchParams(location.search).get("mode");
+const embedded = window.parent !== window;
+const demo = embedded && mode === "demo";
+const send = (type, options = {}) => {
+  if (demo) window.parent.postMessage({ type: "slovesto:demo-" + type, ...options }, location.origin);
+};
+let state;
+let failure;
+let resourceError = false;
+const loading = attachGiftLoading(document.getElementById("giftLoading"), (detail) => {
+  state = "error";
+  failure = detail;
+  send("error", {detail});
+});
+if (embedded && mode === "editor") document.body.classList.add("editor-scene");
+if (demo) {
+  document.addEventListener("gift-runtime:resource-error", () => {
+    resourceError = true;
+    send("error", {detail:"resource"});
+  }, { once:true });
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== "slovesto:demo-status") return;
+    if (resourceError && failure !== "resource") send("error", {detail:"resource"});
+    if (state === "ready") send("ready");
+    if (state === "error") send("error", {detail:failure});
+  });
+}
 document.addEventListener("gift-runtime:first-frame", () => {
   loading.ready();
-  if (!document.cookie.split('; ').some(c => c.startsWith('slv_advertising_touch='))) return;
-  const slug = location.pathname.match(/^\/podarki\/([a-z0-9-]+)\/demo$/)?.[1];
-  if (!slug || !document.cookie.split('; ').some(cookie=>cookie.startsWith('slv_advertising_touch='))) return;
-  try {
-    const [visit, lastActivity] = (sessionStorage.getItem('slovesto:gift-visit:'+slug) ?? '').split(':');
-    if (!visit || Date.now()-Number(lastActivity) >= 30*60_000) return;
-    void fetch('/api/personal-gifts/'+slug+'/insights?event=demo&visit='+encodeURIComponent(visit),
-      {method:'POST',keepalive:true,referrerPolicy:'strict-origin'}).catch(()=>undefined);
-  } catch { /* Optional reporting. */ }
-}, { once: true });
-document.addEventListener("webglcontextlost", () => loading.fail("Браузер потерял связь с 3D-сценой."), true);
+  if (state === "error") return;
+  state = "ready";
+  send("ready", {duration:performance.now()});
+}, { once:true });
+document.addEventListener("webglcontextlost", () => loading.fail("Браузер потерял связь с 3D-сценой.", "webgl"), true);
 
 try {
   await import("./app.js");
 } catch (error) {
-  loading.fail(error?.name === "GiftWebGLUnavailable"
-    ? "Для снежного шара нужен браузер с поддержкой WebGL 2."
-    : undefined);
+  const unsupported = error?.name === "GiftWebGLUnavailable";
+  loading.fail(unsupported ? "Для снежного шара нужен браузер с поддержкой WebGL 2." : undefined,
+    unsupported ? "webgl" : resourceError ? "resource" : "initialization");
   console.warn("Снежный шар не запустился", error?.name);
 }

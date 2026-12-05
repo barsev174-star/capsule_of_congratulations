@@ -1,11 +1,13 @@
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
 import { landingPaths, parseLandingAttribution } from "@/lib/landing-attribution";
+import { readMetrikaIdentifier } from "./metrika-visit";
 
 export const ADVERTISING_COOKIE = "slv_advertising_touch";
 export const EXAMPLE_LANDING_PATH = "/example";
 export const advertisingLandings = {
   ...landingPaths, example: EXAMPLE_LANDING_PATH,
-  personalGifts: "/podarki", snowGlobe: "/podarki/snezhnyy-shar"
+  personalGifts: "/podarki", snowGlobe: "/podarki/snezhnyy-shar",
+  snowGlobeDemo: "/podarki/snezhnyy-shar/demo", snowGlobeEditor: "/podarki/snezhnyy-shar/create"
 } as const;
 const allowedPaths = new Set<string>(Object.values(advertisingLandings));
 const creationPaths = new Set([...allowedPaths, "/manage/new", "/create"]);
@@ -17,8 +19,13 @@ export const advertisingWindowSeconds = () => getWindowDays() * 86_400;
 export const isAdvertisingLanding = (path: string) => allowedPaths.has(path);
 
 const utmKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"] as const;
-const directKeys = ["direct_campaign_id", "direct_group_id", "direct_ad_id"] as const;
-type Tags = Partial<Record<(typeof utmKeys)[number] | (typeof directKeys)[number], string>>;
+const coreDirectKeys = ["direct_campaign_id", "direct_group_id", "direct_ad_id"] as const;
+const directIds = [...coreDirectKeys, "direct_phrase_id", "direct_retargeting_id"] as const;
+const directCategories = { direct_source_type: ["search", "context"], direct_device: ["desktop", "mobile", "tablet"] } as const;
+type Tags = Partial<Record<(typeof utmKeys)[number] | (typeof directIds)[number] |
+  keyof typeof directCategories | "direct_placement", string>>;
+const numericTag = /^[1-9]\d{0,19}$/;
+const snowGlobeChannels: Record<string, string> = { "717022142": "search", "717047009": "context" };
 type RecordValue = Record<string, unknown>;
 
 export type AdvertisingTouch = Tags & {
@@ -31,6 +38,7 @@ export type AdvertisingTouch = Tags & {
 export type BrowserAttribution = {
   firstTouch: AdvertisingTouch;
   lastNonDirectTouch?: AdvertisingTouch;
+  firstAdvertisingTouch?: AdvertisingTouch;
   advertisingTouch?: AdvertisingTouch;
   consentVersion: string;
   consentExpiresAt: string;
@@ -46,6 +54,7 @@ export type AdvertisingSnapshot = {
   consentVersion?: string;
   firstTouch?: AdvertisingTouch;
   lastNonDirectTouch?: AdvertisingTouch;
+  firstAdvertisingTouch?: AdvertisingTouch;
   advertisingTouch?: AdvertisingTouch;
 };
 
@@ -54,19 +63,59 @@ const asRecord = (value: unknown): RecordValue | null =>
 
 const readTags = (get: (key: string) => unknown): Tags => {
   const tags: Tags = {};
-  for (const key of directKeys) {
+  const yandex = String(get("utm_source") ?? "").toLowerCase() === "yandex" &&
+    String(get("utm_medium") ?? "").toLowerCase() === "cpc";
+  for (const key of directIds) {
     const value = get(key);
-    if (typeof value === "string" && /^[1-9]\d{0,19}$/.test(value)) tags[key] = value;
+    if (typeof value === "string" && numericTag.test(value)) tags[key] = value;
   }
   for (const key of utmKeys) {
     const value = get(key);
     if (typeof value !== "string" || !/^[a-z0-9][a-z0-9_.-]{0,63}$/i.test(value)) continue;
     if (/[A-Za-z0-9_-]{43}/.test(value)) continue; // Private gift capabilities must never become campaign labels.
-    if (/\d{7,}/.test(value) && !directKeys.some((directKey) => tags[directKey] === value)) continue;
+    const directNumericUtm = yandex && key !== "utm_source" && key !== "utm_medium" && numericTag.test(value);
+    if (/\d{7,}/.test(value) && !directNumericUtm && !directIds.some((directKey) => tags[directKey] === value)) continue;
     tags[key] = key === "utm_source" || key === "utm_medium" ? value.toLowerCase() : value;
+  }
+  if (yandex) {
+    if (!tags.direct_campaign_id && tags.utm_campaign && numericTag.test(tags.utm_campaign)) tags.direct_campaign_id = tags.utm_campaign;
+    if (!tags.direct_ad_id && tags.utm_content && numericTag.test(tags.utm_content)) tags.direct_ad_id = tags.utm_content;
+    for (const [key, values] of Object.entries(directCategories) as [keyof typeof directCategories, readonly string[]][]) {
+      const value = get(key);
+      if (typeof value === "string" && values.includes(value)) tags[key] = value;
+    }
+    const campaignChannel = snowGlobeChannels[tags.direct_campaign_id ?? ""];
+    if (!tags.direct_source_type && campaignChannel) tags.direct_source_type = campaignChannel;
+    const placement = get("direct_placement");
+    if (tags.direct_source_type === "context" && typeof placement === "string" && placement.length <= 95 &&
+        /^(?:[a-z][a-z\d-]{0,30}\.)+[a-z][a-z\d-]{0,30}$/i.test(placement) && !/\d{7,}/.test(placement)) {
+      tags.direct_placement = placement.toLowerCase();
+    }
   }
   return tags;
 };
+
+// Keep only structured advertising identifiers in the external page hit.
+export function metrikaAdvertisingParams(search: string): URLSearchParams {
+  const input = new URLSearchParams(search);
+  const get = (key: string) => input.getAll(key).length === 1 ? input.get(key) : null;
+  const tags = readTags(get);
+  const safe = new URLSearchParams();
+  const yclid = readMetrikaIdentifier(get("yclid"));
+  if (yclid) safe.set("yclid", yclid);
+  if (tags.utm_source !== "yandex" || tags.utm_medium !== "cpc") return safe;
+  safe.set("utm_source", "yandex");
+  safe.set("utm_medium", "cpc");
+  for (const key of ["utm_campaign", "utm_content", "utm_term", ...directIds] as const) {
+    const value = tags[key];
+    if (value && numericTag.test(value)) safe.set(key, value);
+  }
+  for (const key of ["direct_source_type", "direct_device"] as const) {
+    const value = tags[key];
+    if (value) safe.set(key, value);
+  }
+  return safe;
+}
 
 const landingType = (path: string) =>
   (Object.keys(advertisingLandings) as (keyof typeof advertisingLandings)[])
@@ -79,7 +128,7 @@ export function readLandingTouch(path: string, search: string, externalReferrer:
   const type = landingType(path);
   if (!type) return null;
   const params = new URLSearchParams(search);
-  const tags = readTags((key) => params.get(key));
+  const tags = readTags((key) => params.getAll(key).length === 1 ? params.get(key) : null);
   const touch: AdvertisingTouch = { landing_path: path, landing_type: type, at: now.toISOString(), kind: "unknown", ...tags };
   if (Object.keys(tags).length) return { ...touch, kind: "tagged" };
   try {
@@ -132,11 +181,14 @@ export function parseBrowserAttribution(value: string | undefined, now = new Dat
     const ad = parseTouch(raw.advertisingTouch, now);
     const lastNonDirectTouch = last?.kind !== "unknown" ? last : undefined;
     const advertisingTouch = ad?.kind === "tagged" && isTaggedDirect(ad) ? ad : undefined;
-    const firstTouch = [parseTouch(raw.firstTouch, now), lastNonDirectTouch, advertisingTouch]
+    const firstAd = parseTouch(raw.firstAdvertisingTouch, now);
+    const firstAdvertisingTouch = firstAd && isTaggedDirect(firstAd) ? firstAd : advertisingTouch;
+    const firstTouch = [parseTouch(raw.firstTouch, now), lastNonDirectTouch, advertisingTouch, firstAdvertisingTouch]
       .filter((touch): touch is AdvertisingTouch => Boolean(touch))
       .sort((left, right) => left.at.localeCompare(right.at))[0];
     if (!firstTouch) return null;
-    return { firstTouch, lastNonDirectTouch, advertisingTouch, consentVersion: raw.consentVersion, consentExpiresAt: raw.consentExpiresAt };
+    return { firstTouch, lastNonDirectTouch, firstAdvertisingTouch, advertisingTouch,
+      consentVersion: raw.consentVersion, consentExpiresAt: raw.consentExpiresAt };
   } catch {
     return null;
   }
@@ -148,12 +200,16 @@ export function updateBrowserAttribution(
   consentExpiresAt: string,
   legacyFirstTouch?: AdvertisingTouch
 ): BrowserAttribution {
+  const previousAd = existing?.advertisingTouch;
+  const identified = (value: AdvertisingTouch) => Boolean(value.direct_campaign_id || value.utm_campaign);
+  const ad = isTaggedDirect(touch) && (!previousAd || !identified(previousAd) || identified(touch)) ? touch : previousAd;
   return {
     consentVersion: LEGAL_VERSIONS.analyticsConsent,
     consentExpiresAt,
     firstTouch: existing?.firstTouch ?? legacyFirstTouch ?? touch,
     lastNonDirectTouch: touch.kind !== "unknown" ? touch : existing?.lastNonDirectTouch,
-    advertisingTouch: isTaggedDirect(touch) ? touch : existing?.advertisingTouch
+    firstAdvertisingTouch: existing?.firstAdvertisingTouch ?? existing?.advertisingTouch ?? (isTaggedDirect(touch) ? touch : undefined),
+    advertisingTouch: ad
   };
 }
 
@@ -173,7 +229,7 @@ export function buildAdvertisingSnapshot(value?: string, entryPoint?: Advertisin
   const attribution = parseBrowserAttribution(value);
   const advertisingTouch = attribution?.advertisingTouch;
   const quality = advertisingTouch
-    ? directKeys.every((key) => advertisingTouch[key]) ? "complete_tags" : "partial"
+    ? coreDirectKeys.every((key) => advertisingTouch[key]) ? "complete_tags" : "partial"
     : attribution ? "first_touch_only" : "unknown";
   return {
     version: 1, model: "last_tagged_direct", quality, entryPoint, creationPath,
@@ -181,6 +237,7 @@ export function buildAdvertisingSnapshot(value?: string, entryPoint?: Advertisin
     consentVersion: attribution?.consentVersion,
     firstTouch: attribution?.firstTouch,
     lastNonDirectTouch: attribution?.lastNonDirectTouch,
+    firstAdvertisingTouch: attribution?.firstAdvertisingTouch,
     advertisingTouch
   };
 }

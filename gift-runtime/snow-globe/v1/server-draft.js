@@ -33,8 +33,13 @@ async function fetchSnapshot(token) {
 }
 
 async function start(creationKey) {
+  let visit;
+  try {
+    const slug = location.pathname.match(/^\/api\/personal-gifts\/([a-z0-9-]+)\/runtime\//)?.[1];
+    if (slug) visit = sessionStorage.getItem('slovesto:gift-visit:'+slug)?.split(':')[0];
+  } catch { /* Optional analytics. */ }
   const response = await fetch(endpoint, {method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({creationKey}), cache:'no-store', referrerPolicy:'no-referrer'});
+    body:JSON.stringify({creationKey,visit}), cache:'no-store', referrerPolicy:'no-referrer'});
   if (!response.ok) throw new Error('Не удалось создать подарок на сервере. Обновите страницу для повторной попытки.');
   return response.json();
 }

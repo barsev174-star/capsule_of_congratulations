@@ -2,19 +2,24 @@
 
 import { useState, type FormEvent } from "react";
 import type { AdminPeriod } from "@/lib/admin/format";
+import type { ReportRange } from "@/lib/admin/report-range";
 import { advertisingExportPath, maxExportDays } from "@/lib/advertising/export-range";
 import styles from "../../admin.module.css";
 
-export function AdvertisingExportForm({ days }: { days: AdminPeriod }) {
+export function AdvertisingExportForm({ days, product, range }: { days: AdminPeriod; product: string; range?: ReportRange }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
   async function download(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    const params = new URLSearchParams({ days: days === null ? "all" : String(days) });
+    const params = new URLSearchParams({ product, days: days === null ? "all" : String(days) });
     for (const [key, value] of new FormData(event.currentTarget)) {
       if (typeof value === "string" && value) params.set(key, value);
+    }
+    if (range && !params.has("from") && !params.has("to")) {
+      params.set("from", range.from);
+      params.set("to", range.to);
     }
     setError("");
     setPending(true);
@@ -47,7 +52,7 @@ export function AdvertisingExportForm({ days }: { days: AdminPeriod }) {
         <button type="submit" className={styles.filterButton} disabled={pending}>
           {pending ? "Готовим XLSX…" : "Скачать рекламную аналитику"}
         </button>
-        <p className={styles.analyticsNote}>По умолчанию · {days === null ? "всё время" : `${days} дней`}</p>
+        <p className={styles.analyticsNote}>По умолчанию · {range ? `${range.from} — ${range.to}` : days === null ? "всё время" : `${days} дней`}</p>
       </div>
       <details className={styles.disclosure}>
         <summary>Диапазон и часовой пояс</summary>
@@ -56,7 +61,7 @@ export function AdvertisingExportForm({ days }: { days: AdminPeriod }) {
           <label className={styles.filterField}>Дата по<input type="date" name="to" /></label>
           <div className={styles.filterField}>
             <label htmlFor="advertising-export-zone">Часовой пояс</label>
-            <select id="advertising-export-zone" name="zone" defaultValue="Europe/Moscow">
+            <select id="advertising-export-zone" name="zone" defaultValue={range ? "Asia/Yekaterinburg" : "Europe/Moscow"}>
               <option value="Europe/Moscow">Москва (UTC+3)</option>
               <option value="Asia/Yekaterinburg">Екатеринбург (UTC+5)</option>
             </select>

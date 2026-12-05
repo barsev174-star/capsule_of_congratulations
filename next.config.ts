@@ -25,6 +25,13 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Referrer-Policy", value: "strict-origin" }]
       },
       {
+        source: "/podarki/:slug/demo",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" }
+        ]
+      },
+      {
         source: "/account/verify",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },

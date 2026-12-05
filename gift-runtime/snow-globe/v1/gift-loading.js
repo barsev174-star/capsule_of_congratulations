@@ -1,5 +1,5 @@
 // The scene calls ready after its first complete frame.
-export function attachGiftLoading(container) {
+export function attachGiftLoading(container, onFailure) {
   const stage = container.closest(".stage");
   const viewport = stage.querySelector(".viewport");
   const message = container.querySelector("[role=status]");
@@ -10,7 +10,7 @@ export function attachGiftLoading(container) {
     if (state !== "loading") return;
     message.textContent = "Сцена загружается дольше обычного.";
   }, 10_000);
-  const timeout = setTimeout(() => fail("Подарок не успел загрузиться."), 50_000);
+  const timeout = setTimeout(() => fail("Подарок не успел загрузиться.", "timeout"), 50_000);
 
   function update(next) {
     state = next;
@@ -24,7 +24,7 @@ export function attachGiftLoading(container) {
     clearTimeout(timeout);
   }
 
-  function fail(text = "Не удалось загрузить подарок.") {
+  function fail(text = "Не удалось загрузить подарок.", kind = "initialization") {
     if (state === "error") return;
     finish();
     update("error");
@@ -32,6 +32,7 @@ export function attachGiftLoading(container) {
     container.removeAttribute("aria-hidden");
     message.textContent = text;
     retry.hidden = false;
+    onFailure?.(kind);
   }
 
   retry.addEventListener("click", () => window.location.reload());

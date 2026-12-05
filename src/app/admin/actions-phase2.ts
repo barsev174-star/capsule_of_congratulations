@@ -3,6 +3,7 @@ import { getAdminPersonalGift } from "@/lib/admin/personal-gifts";
 
 import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getAdminAuthEnv, hashAdminPassword } from "@/lib/admin/auth";
 import { requireAdminRole } from "@/lib/admin/session";
@@ -22,6 +23,8 @@ import { reconcileAdminPayment, requestAdminRefundOnce, reviewAdminRefund, syncA
 import { recordAdminAction } from "@/lib/admin/audit";
 import { sendPersonalGiftEmail } from "@/lib/personal-gifts/email";
 import { giftUuidPattern } from "@/lib/personal-gifts/repository";
+import { createGiftAnalyticsTestCookie } from "@/lib/personal-gifts/analytics-test";
+import { giftAnalyticsTestCookie, giftAnalyticsTestLifetime } from "@/lib/personal-gifts/analytics-test-cookie";
 import { createMerchantAccount } from "@/lib/payments/merchant-accounts";
 
 const adminRoles: AdminUserRole[] = ["admin", "moderator", "support"];
@@ -272,6 +275,19 @@ export async function administerGiftAction(form:FormData) {
   const success=await administerGift(id,operation as keyof typeof giftOperations,session.email,String(form.get("comment")??"").trim(),String(form.get("reason")??""));
   revalidatePath("/admin/personal-gifts");
   redirect(success && operation==="delete"?"/admin/personal-gifts":"/admin/personal-gifts/"+id+"?result="+(success?"ok":"unavailable"));
+}
+
+export async function giftAnalyticsTestMode(form: FormData) {
+  const admin = await requireAdminRole("admin");
+  const mode = form.get("mode");
+  if (mode !== "enable" && mode !== "disable") return;
+  await recordAdminAction({email:admin.email,action:"analytics.gift_test_mode",objectType:"report",objectId:mode});
+  const jar = await cookies();
+  jar.set(giftAnalyticsTestCookie, mode === "enable" ? createGiftAnalyticsTestCookie() : "", {
+    sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/",
+    maxAge: mode === "enable" ? giftAnalyticsTestLifetime : 0
+  });
+  revalidatePath("/admin/personal-gifts");
 }
 
 export async function inspectGiftAction(form:FormData) {

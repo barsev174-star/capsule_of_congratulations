@@ -526,8 +526,17 @@ if (server) {
       event.preventDefault();
       if (leaving || !link.hasAttribute('href')) return;
       leaving = true;
+      const logCheckout = event => {
+        if (link !== ui.previewPayment || !document.cookie.split('; ').some(c=>c.startsWith('slv_advertising_touch='))) return;
+        const endpoint = location.pathname.replace(/\/runtime\/.*$/, '/insights');
+        void fetch(endpoint+'?event='+event,{method:'POST',headers:{Authorization:'Bearer '+server},keepalive:true,
+          referrerPolicy:'strict-origin'}).catch(()=>undefined);
+      };
+      logCheckout('checkoutClick');
       try {
-        if (await save(database.flush)) window.top.location.assign(link.href);
+        if (await save(database.flush)) {
+          window.top.location.assign(link.href);
+        } else logCheckout('checkoutSaveError');
       } finally { leaving = false; }
     });
   }
@@ -569,11 +578,13 @@ function restoreDraft(snapshot) {
 }
 
 const initial = await database.load().catch(() => {
+  if (window.parent !== window) window.parent.postMessage({type:'slovesto:editor-error',detail:'draft'},location.origin);
   status(server ? 'Черновик недоступен. Проверьте подключение или вход в аккаунт.' : 'Локальное хранилище недоступно', 'error');
   return server ? null : {draft:emptyDraft(), photo:null};
 });
 if (initial) {
   restoreDraft(initial);
+  if (window.parent !== window) window.parent.postMessage({type:'slovesto:editor-ready'},location.origin);
   if (server) editorMain.inert = false;
   if (initial.manage) for (const link of [ui.manageDraft,ui.manageDraftMobile]) {
     link.href = '/p/manage/'+initial.manage;

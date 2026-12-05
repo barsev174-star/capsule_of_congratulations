@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
 import {
   advertisingLandings, buildAdvertisingSnapshot, getCreationPath, parseBrowserAttribution,
-  readLandingTouch, readLegacyFirstTouch, updateBrowserAttribution, type BrowserAttribution
+  metrikaAdvertisingParams, readLandingTouch, readLegacyFirstTouch, updateBrowserAttribution, type BrowserAttribution
 } from "./attribution";
 
 const format = (attribution: BrowserAttribution) => encodeURIComponent(JSON.stringify({
@@ -39,6 +39,27 @@ describe("advertising attribution", () => {
       lastNonDirectTouch: { landing_path: "/example", utm_source: "google" },
       advertisingTouch: { landing_path: advertisingLandings.teacher, utm_campaign: "second", direct_ad_id: "3" }
     });
+  });
+
+  it("preserves Direct numeric IDs and separates the first and last campaign from untagged returns", () => {
+    const first = touch(advertisingLandings.snowGlobeDemo,
+      "?utm_source=yandex&utm_medium=cpc&utm_campaign=717022142&utm_content=9007199254740993", 5);
+    const second = touch(advertisingLandings.snowGlobeEditor,
+      "?utm_source=yandex&utm_medium=cpc&utm_campaign=717047009&utm_content=120000001&direct_placement=com.block.juggle", 4);
+    let state = updateBrowserAttribution(null, first, consentTill);
+    state = updateBrowserAttribution(state, second, consentTill);
+    state = updateBrowserAttribution(state, touch("/podarki/snezhnyy-shar", "?utm_source=yandex&utm_medium=cpc", 2), consentTill);
+    expect(buildAdvertisingSnapshot(format(state))).toMatchObject({
+      firstAdvertisingTouch: { direct_campaign_id:"717022142", direct_ad_id:"9007199254740993", direct_source_type:"search" },
+      advertisingTouch: { direct_campaign_id:"717047009", direct_source_type:"context", direct_placement:"com.block.juggle" }
+    });
+  });
+
+  it("allows only structured, nonambiguous fields in the external query", () => {
+    const query = metrikaAdvertisingParams("?utm_source=yandex&utm_medium=cpc&utm_campaign=717022142&yclid=12345678"
+      + "&utm_content=11&utm_content=22&utm_term=private.person&direct_device=mobile&private=/p/edit/token&email=x@example.test");
+    expect(Object.fromEntries(query)).toEqual({ yclid:"12345678",utm_source:"yandex",utm_medium:"cpc",utm_campaign:"717022142",
+      direct_campaign_id:"717022142",direct_source_type:"search",direct_device:"mobile" });
   });
 
   it("expires touches independently and requires current observed consent", () => {

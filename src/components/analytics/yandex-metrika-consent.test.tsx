@@ -182,6 +182,24 @@ describe("YandexMetrikaConsent", () => {
     }
   });
 
+  it("retains a direct demo or editor's validated advertising tags after consent", async () => {
+    navigation.pathname = "/podarki/snezhnyy-shar/demo";
+    window.history.replaceState({}, "", navigation.pathname
+      + "?utm_source=yandex&utm_medium=cpc&utm_campaign=717047009&yclid=123456789&token=secret&utm_term=name@example.test");
+    render(<YandexMetrikaConsent />);
+    expect(testWindow().ym).toBeUndefined();
+    await userEvent.click(await screen.findByRole("button", { name: "Разрешить" }));
+    await waitFor(() => {
+      const hit = testWindow().ym?.a?.find((args) => args[1] === "hit");
+      const url = new URL(String(hit?.[2]));
+      expect(url.pathname).toBe(navigation.pathname);
+      expect(url.searchParams.get("yclid")).toBe("123456789");
+      expect(url.searchParams.get("direct_source_type")).toBe("context");
+      expect(url.searchParams.has("utm_term")).toBe(false);
+      expect(url.searchParams.has("token")).toBe(false);
+    });
+  });
+
   it("keeps Metrika disabled after refusal", async () => {
     const user = userEvent.setup();
     render(<YandexMetrikaConsent />);

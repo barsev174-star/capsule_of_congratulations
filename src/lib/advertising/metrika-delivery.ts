@@ -93,6 +93,7 @@ const readVisit = async (client: PoolClient, job: Job) => (await client.query<Vi
   `SELECT CASE
        WHEN $2='card' AND c.is_test THEN 'test_card'
        WHEN $2='personal_gift' THEN metrika_gift_exclusion(p)
+       WHEN $2='personal_gift_demo' AND metrika_test_gift_demo($3,entity.id) THEN 'test_gift'
      END AS excluded_reason,
      COALESCE(c.metrika_visit_key,$3) AS metrika_visit_key,
      v.consent_id,v.counter_id,v.started_at,v.expires_at,v.is_direct,v.yclid,v.client_id,
@@ -126,7 +127,9 @@ function getEligibility(job: Job, visit: Visit | undefined, counter: string): Re
   if (Math.max(now, job.occurred_at.getTime()) >= visit.started_at.getTime() + windowDays * day) {
     return { status: "unmatchable", reason: "outside_matching_window" };
   }
-  if (visit.consent_version !== LEGAL_VERSIONS.analyticsConsent || visit.privacy_version !== LEGAL_VERSIONS.privacy ||
+  const consentCurrent = visit.consent_version === LEGAL_VERSIONS.analyticsConsent && visit.privacy_version === LEGAL_VERSIONS.privacy;
+  const previousConsent = visit.consent_version === "2026-12-04" && visit.privacy_version === "2026-12-02";
+  if ((!consentCurrent && !previousConsent) ||
     !visit.grant_expires_at || visit.grant_expires_at.getTime() <= now) {
     return { status: "unmatchable", reason: "consent_expired" };
   }

@@ -8,6 +8,7 @@ export const freeReasons = {
 export const giftOperations = {
   grant: "Предоставить бесплатный доступ", revoke: "Отозвать доступ", restore: "Восстановить доступ",
   extend: "Продлить хранение на 12 месяцев", rotate: "Заменить ссылку получателя",
+  markTest: "Исключить из коммерческой аналитики",
   note: "Добавить внутреннюю заметку", delete: "Удалить подарок"
 } as const;
 
@@ -37,6 +38,9 @@ export async function administerGift(id:string, operation:keyof typeof giftOpera
       if(pub) success=Boolean((await client.query("UPDATE personal_gift_tokens SET token_hash=$1 WHERE publication_id=$2 AND purpose='recipient'",[hashGiftSecret(recipientCapability(pub)),pub.id])).rowCount);
     } else if(operation==="delete") {
       await client.query("DELETE FROM personal_gifts WHERE id=$1",[id]);
+      success=true;
+    } else if(operation==="markTest") {
+      await client.query("UPDATE personal_gifts SET analytics_test_at=COALESCE(analytics_test_at,now()) WHERE id=$1",[id]);
       success=true;
     } else if(operation==="note") success=true;
     if(success && (operation==="extend" || operation==="grant"))

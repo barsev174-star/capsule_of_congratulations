@@ -1,29 +1,18 @@
 "use client";
 
 import { useEffect } from "react";
-import { captureAdvertisingTouch } from "@/lib/client-landing-attribution";
-import { hasAcceptedAnalyticsConsent } from "@/lib/client-analytics-consent";
+import { reportGiftVisit } from "@/lib/personal-gifts/client-visit";
 
 export function GiftProductInsights({ slug }: { slug: string }) {
   useEffect(() => {
-    const report = (event: "visit" | "create") => {
-      if (!hasAcceptedAnalyticsConsent()) return;
-      captureAdvertisingTouch();
-      try {
-        const key = "slovesto:gift-visit:" + slug;
-        const saved = sessionStorage.getItem(key)?.split(":");
-        const visit = saved && Date.now() - Number(saved[1]) < 30 * 60_000 ? saved[0] : crypto.randomUUID();
-        sessionStorage.setItem(key, visit + ":" + Date.now());
-        void fetch(`/api/personal-gifts/${slug}/insights?event=${event}&visit=${visit}`, {
-          method: "POST", keepalive: true, referrerPolicy: "strict-origin"
-        }).catch(() => undefined);
-      } catch { /* Analytics remains optional when storage is disabled. */ }
-    };
+    const report = (event: "visit" | "create" | "demoClick") => reportGiftVisit(slug, "landing", event);
     const activate = (event: Event) => {
       if (!event.isTrusted || !(event.target instanceof Element)) return;
       const link = event.target.closest("a");
-      const action = link?.getAttribute("href")?.split("/").at(-1);
-      if (link?.pathname === `/podarki/${slug}/${action}` && action === "create") report(action);
+      if (link instanceof HTMLAnchorElement && link.origin === location.origin) {
+        if (link.pathname === `/podarki/${slug}/create`) report("create");
+        if (link.pathname === `/podarki/${slug}/demo`) report("demoClick");
+      }
     };
     const consent = () => report("visit");
     report("visit");

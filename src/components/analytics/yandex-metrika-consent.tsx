@@ -16,6 +16,8 @@ import {
 import { isAdvertisingLanding } from "@/lib/advertising/attribution";
 import { captureMetrikaVisit, flushMetrikaWithdrawals, withdrawMetrikaVisit } from "@/lib/advertising/client-metrika-visit";
 import { getMetrikaCounterId } from "@/lib/advertising/metrika-visit";
+import { metrikaAdvertisingParams } from "@/lib/advertising/attribution";
+import { hasGiftAnalyticsTestCookie } from "@/lib/personal-gifts/analytics-test-cookie";
 import { NEW_YEAR_LANDING_PATH } from "@/lib/landing-attribution";
 import styles from "./yandex-metrika-consent.module.css";
 
@@ -27,6 +29,8 @@ export const ANALYTICS_PREFERENCES_EVENT = "slovesto:analytics-preferences";
 const PUBLIC_ANALYTICS_PATHS = new Set([
   "/podarki",
   "/podarki/snezhnyy-shar",
+  "/podarki/snezhnyy-shar/demo",
+  "/podarki/snezhnyy-shar/create",
   "/",
   "/example",
   "/gruppovaya-otkrytka/uchitelyu",
@@ -42,7 +46,11 @@ type MetrikaWindow = Window & {
   __slovestoMetrikaInitialized?: boolean;
 };
 
-const safePageUrl = () => `${window.location.origin}${window.location.pathname}`;
+const safePageUrl = () => {
+  const { origin, pathname, search } = window.location;
+  const params = metrikaAdvertisingParams(search).toString();
+  return `${origin}${pathname}${params ? "?" + params : ""}`;
+};
 
 const safeReferrer = () => {
   if (!document.referrer) return undefined;
@@ -189,6 +197,11 @@ export function YandexMetrikaConsent() {
     }
     if (canCaptureAdvertisingTouch) captureAdvertisingTouch();
     else resetAdvertisingPage();
+    if (pathname.startsWith("/podarki/") && hasGiftAnalyticsTestCookie(document.cookie)) {
+      suspendMetrika();
+      trackedPath.current = null;
+      return;
+    }
     if (!isPublicAnalyticsPage) {
       suspendMetrika();
       trackedPath.current = null;
