@@ -50,6 +50,17 @@ export type GiftAdvertisingExport = {
     timed: number;
     avg_ms: number | null;
   })[];
+  http: {
+    hour_start: string;
+    product_type: string;
+    page: "landing" | "demo" | "editor";
+    status_class: number;
+    requests: number;
+    errors: number;
+    redirects: number;
+    avg_ms: number;
+    max_ms: number;
+  }[];
 };
 
 const sourceColumns = `
@@ -125,11 +136,19 @@ WITH ${bounds}, candidates AS MATERIALIZED (
   FROM visits v JOIN personal_gift_visit_events e USING (visit_key,product_type) CROSS JOIN bounds b
   WHERE e.occurred_at<=b.as_of
   GROUP BY 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16
+), http AS (
+  SELECT h.hour_start,h.product_type,h.page,h.status_class,h.requests,h.errors,h.redirects,
+    h.duration_sum_ms::float8/h.requests AS avg_ms,h.duration_max_ms AS max_ms
+  FROM personal_gift_http_hourly h CROSS JOIN bounds b
+  WHERE h.hour_start<b.end_at AND h.hour_start<=b.as_of
+    AND h.hour_start>=GREATEST(date_trunc('hour',b.start_at),b.as_of-interval '30 days')
+    AND ($5::text IS NULL OR h.product_type=$5)
 )
 SELECT b.as_of,b.start_at,b.end_at,
   (SELECT count(*)>$6::int FROM candidates) OR (SELECT count(*)>$6::int FROM sources)
     OR (SELECT count(*)>$6::int FROM signals) AS overflow,
   COALESCE((SELECT jsonb_agg(g ORDER BY g.created_at,g.id) FROM gifts g), '[]') AS gifts,
   COALESCE((SELECT jsonb_agg(s ORDER BY s.day,s.product_type,s.source,s.medium,s.campaign_id,s.campaign,s.device) FROM sources s), '[]') AS visits,
-  COALESCE((SELECT jsonb_agg(s ORDER BY s.hour,s.product_type,s.event,s.campaign_id,s.placement,s.detail) FROM signals s), '[]') AS signals
+  COALESCE((SELECT jsonb_agg(s ORDER BY s.hour,s.product_type,s.event,s.campaign_id,s.placement,s.detail) FROM signals s), '[]') AS signals,
+  COALESCE((SELECT jsonb_agg(h ORDER BY h.hour_start,h.product_type,h.page,h.status_class) FROM http h), '[]') AS http
 FROM bounds b`;

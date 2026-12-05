@@ -57,6 +57,7 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
   const auditIds: string[] = [];
   const giftIds: string[] = [];
   const visitIds: string[] = [];
+  const httpHour = date(0,20);
   let db: ReturnType<typeof getPostgresPool>;
 
   beforeAll(() => {
@@ -80,6 +81,7 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
     await db.query("DELETE FROM payment_orders WHERE id = ANY($1::uuid[])", [orderIds]);
     await db.query("DELETE FROM personal_gift_visits WHERE visit_key = ANY($1::uuid[])", [visitIds]);
     await db.query("DELETE FROM personal_gift_facts WHERE gift_id = ANY($1::uuid[])", [giftIds]);
+    await db.query("DELETE FROM personal_gift_http_hourly WHERE hour_start=$1 AND product_type='snow-globe'", [httpHour]);
     await db.query("DELETE FROM personal_gifts WHERE id = ANY($1::uuid[])", [giftIds]);
     await db.query("DELETE FROM cards WHERE id = ANY($1::uuid[])", [cardIds]);
     await db.end();
@@ -284,6 +286,7 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
       VALUES($1,'snow-globe',$2,$2,$2,$3,'mobile','demo')`, [visit, date(0, 20), attribution]);
     await db.query(`INSERT INTO personal_gift_visit_events(visit_key,product_type,event,duration_ms,occurred_at)
       VALUES($1,'snow-globe','demo_ready',2710,$2)`, [visit, date(0, 20)]);
+    await db.query(`INSERT INTO personal_gift_http_hourly VALUES($1,'snow-globe','demo',3,2,0,1,152,90)`, [httpHour]);
 
     session.role = "admin";
     const request = `http://localhost/api/admin/advertising-export?from=${from}&to=${to}&zone=Asia%2FYekaterinburg&product=`;
@@ -297,7 +300,7 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
     };
     const book = await readBook("snow-globe");
     expect(book.worksheets.map((sheet) => sheet.name)).toEqual([
-      "Источники подарков", "Личные подарки", "Полнота данных подарков", "Этапы и ошибки подарков"
+      "Источники подарков", "Личные подарки", "Полнота данных подарков", "Этапы и ошибки подарков", "HTTP-запросы подарков"
     ]);
     const [visits, gifts] = book.worksheets;
     expect(gifts.rowCount - 4).toBe(2);
@@ -313,7 +316,9 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
     const dashboard = await getGiftCommerceAnalytics(null, "snow-globe", undefined, { from, to });
     expect(dashboard?.visits).toMatchObject({ visits:1, demos:1, demo_ready:1, first_frame_ms:2710 });
     expect((await readBook("personal")).getWorksheet("Личные подарки")?.rowCount).toBe(7);
-    expect((await readBook("all")).worksheets).toHaveLength(9);
+    const http = book.getWorksheet("HTTP-запросы подарков");
+    expect(["D5","E5","F5","G5","H5","I5"].map((cell)=>http?.getCell(cell).value)).toEqual(["3xx",2,0,1,76,90]);
+    expect((await readBook("all")).worksheets).toHaveLength(10);
     const contents = JSON.stringify(book.worksheets.flatMap((sheet) => sheet.getSheetValues()));
     expect(contents).not.toMatch(/private-gift@example|Secret message/);
     for (const id of giftIds) expect(contents).not.toContain(id);

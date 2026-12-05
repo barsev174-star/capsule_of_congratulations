@@ -17,7 +17,9 @@ const expected = {
   [api + "/server?role=recipient&photo=1"]: 404
 };
 const entries = await Promise.all(Object.entries(expected).map(async ([path, status]) => {
-  const response = await fetch(new URL(path, origin), { signal: AbortSignal.timeout(20000) });
+  const response = await fetch(new URL(path, origin), {
+    headers: { "User-Agent": "Slovesto-Release-Check/1" }, signal: AbortSignal.timeout(20000)
+  });
   assert.equal(response.status, status, path);
   if (path.startsWith("/p/") || path.includes("/server?")) {
     assert.match(response.headers.get("x-robots-tag") ?? "", /noindex/);

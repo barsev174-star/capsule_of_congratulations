@@ -233,6 +233,7 @@ function addGiftSheets(workbook: ExcelJS.Workbook, data: GiftAdvertisingExport, 
     ["Коммерческие черновики", null, "Тестовые подарки, контрольные покупки и бесплатные выдачи исключены. Для визитов до создания принадлежность к исключённым подаркам неизвестна."],
     ["Пустые поля", null, "Устройство, источник, стадии заполнения и число посланий могут быть неизвестны. Время стадии не выводится, если событие не зарегистрировано."],
     ["Новые этапы загрузки", null, "Лист «Этапы и ошибки подарков» содержит зарегистрированные события. За период до сбора новые этапы отсутствуют."],
+    ["Запросы к страницам", null, "Агрегаты приложения за последние 30 дней. Запросы не равны визитам и посетителям. Пограничный час скользящего периода включён целиком."],
     ["Сверка с Директом", null, "Клики, расходы и рекламные площадки без зафиксированного визита сверяются в Директе. Уникальные посетители доступны в Метрике."]
   ], { wrapLast: true });
 
@@ -252,4 +253,11 @@ function addGiftSheets(workbook: ExcelJS.Workbook, data: GiftAdvertisingExport, 
   ], data.signals.map((s) => [new Date(s.hour + "Z"),productName(s.product_type),stages[s.event] ?? null,
     entryLabels[s.entry_kind ?? ""] ?? null,errors[s.detail] ?? null,...sourceCells(s),...adCells(s),
     s.browser_family,s.entries,s.timed,s.avg_ms]));
+
+  addSheet(workbook, "HTTP-запросы подарков", cohort("Ответы приложения · GET и HEAD · агрегаты за 30 дней"), [
+    column("Час", 22, timestampFormat), column("Продукт", 25), column("Страница", 20),
+    column("Класс HTTP", 25), column("Запросы", 15), column("Ошибки", 14), column("Редиректы", 15),
+    column("Среднее время ответа, мс", 25, "0"), column("Максимум, мс", 20)
+  ], data.http.map((h) => [localTime(h.hour_start),productName(h.product_type),entryLabels[h.page],
+    h.status_class ? `${h.status_class}xx` : "Без завершённого ответа",h.requests,h.errors,h.redirects,h.avg_ms,h.max_ms]));
 }

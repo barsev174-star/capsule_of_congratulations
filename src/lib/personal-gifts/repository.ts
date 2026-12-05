@@ -185,12 +185,6 @@ export async function savePersonalGift(product: PersonalGiftProduct, token: stri
       await client.query(`DELETE FROM personal_gift_media m WHERE m.id=$1
         AND NOT EXISTS (SELECT 1 FROM personal_gift_publications p WHERE p.photo_id=m.id)`, [gift.photo_id]);
     }
-    if (analyticsConsent) {
-      await client.query(`UPDATE personal_gift_facts f
-        SET letter_length=CASE WHEN g.draft->'main'->>'enabled'='true' THEN length(COALESCE(g.draft->'main'->>'body','')) ELSE 0 END,
-          notes_length=(SELECT COALESCE(sum(length(note->>'body')),0)::int FROM jsonb_array_elements(g.draft->'notes') note)
-        FROM personal_gifts g WHERE g.id=$1 AND f.gift_id=g.id AND jsonb_typeof(g.draft->'notes')='array'`, [gift.id]);
-    }
     return { snapshot: giftSnapshot({ ...result.rows[0], pending_price_kopecks: gift.pending_price_kopecks }, false,product) };
   });
 }

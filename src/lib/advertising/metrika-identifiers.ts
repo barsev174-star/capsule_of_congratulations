@@ -94,6 +94,33 @@ export async function withdrawMetrikaConsent(token: string) {
          AND o.aggregate_type IN ('personal_gift', 'personal_gift_demo')
          AND o.delivery_status IN ('pending', 'error') AND o.delivery_next_at IS NOT NULL`, [grant]
     );
+    await client.query(
+      `WITH visits AS MATERIALIZED (
+         SELECT id FROM metrika_organizer_visits WHERE consent_id=$1
+       ), gifts AS MATERIALIZED (
+         SELECT id FROM personal_gifts WHERE metrika_visit_key IN (SELECT id FROM visits)
+         UNION
+         SELECT l.gift_id FROM personal_gift_visit_links l JOIN personal_gift_visits v USING(visit_key,product_type)
+         WHERE v.metrika_visit_key IN (SELECT id FROM visits)
+         UNION
+         SELECT aggregate_id FROM outbox_events WHERE aggregate_type='personal_gift'
+           AND metrika_visit_key IN (SELECT id FROM visits)
+       ), cleared_gifts AS (
+         UPDATE personal_gifts SET attribution=NULL,metrika_visit_key=NULL WHERE id IN (SELECT id FROM gifts)
+       ), cleared_cards AS (
+         UPDATE cards SET advertising_attribution=NULL, advertising_attribution_at=NULL,metrika_visit_key=NULL
+         WHERE metrika_visit_key IN (SELECT id FROM visits)
+       )
+       DELETE FROM personal_gift_facts WHERE gift_id IN (SELECT id FROM gifts)`, [grant]
+    );
+    await client.query(
+      `DELETE FROM personal_gift_visits WHERE metrika_visit_key IN
+         (SELECT id FROM metrika_organizer_visits WHERE consent_id=$1)`, [grant]
+    );
+    await client.query(
+      `UPDATE outbox_events SET metrika_visit_key=NULL WHERE aggregate_type IN ('personal_gift','personal_gift_demo')
+         AND metrika_visit_key IN (SELECT id FROM metrika_organizer_visits WHERE consent_id=$1)`, [grant]
+    );
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

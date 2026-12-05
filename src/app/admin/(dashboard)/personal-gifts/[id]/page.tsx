@@ -38,7 +38,6 @@ export default async function PersonalGiftAdminDetail({ params,searchParams }: {
         ["Право на вручение",gift.expired?"Истекло":gift.access_revoked_at?"Отозвано":gift.free_granted_at?"Предоставлено бесплатно":gift.payment_status==="PAID"?"После оплаты":"Не предоставлено"],
         ["Вручение",gift.completed_at?"Пройден получателем":gift.opened_at?"Открыт получателем":gift.publication_status === "PUBLISHED" ? "Зафиксирован" : "Черновик"],
         ["Личная фотография",gift.has_photo ? "Добавлена" : "—"],
-        ["Символов в главном письме",gift.letter_length ?? "—"],["Символов в посланиях",gift.notes_length ?? "—"],
         ["Атмосфера",gift.content?.theme === "dawn" ? "Рассвет" : gift.content?.theme === "evening" ? "Вечер" : "—"],
         ["Заполнено игрушек",gift.content?.notes ?? "—"],["Главное письмо",gift.content?.main ? "Добавлено" : "—"]
       ].map(([label,value])=><div key={String(label)} className={styles.detailField}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

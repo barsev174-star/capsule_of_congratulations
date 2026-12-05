@@ -62,14 +62,18 @@ export function withdrawMetrikaVisit() {
     for (const grant of readWithdrawals()) withdrawals.add(grant);
     withdrawals.add(binding.grant);
     saveWithdrawals();
-    setCookie("", 0);
   }
+  forgetMetrikaVisit();
+  flushMetrikaWithdrawals();
+}
+
+export function forgetMetrikaVisit() {
+  setCookie("", 0);
   current = null;
   currentYclid = undefined;
   currentUrl = "";
   saveCurrent = undefined;
   requestedClientId = false;
-  flushMetrikaWithdrawals();
 }
 
 export function captureMetrikaVisit(getClientId?: (receive: (value: unknown) => void) => void) {

@@ -193,9 +193,16 @@ it.skipIf(!isolated)("excludes refused, withdrawn, test, free and control activi
   expect((await jobs(refused.id)).rows).toHaveLength(0);
 
   const grant = await attribution();
-  const withdrawn = await newGift();
+  const optedOutVisit = randomUUID();
+  const optedOutDemo = path + "/insights?event=demoReady&entry=demo&visit=" + optedOutVisit;
+  expect((await insights(request(optedOutDemo,"POST"),ctx)).status).toBe(204);
+  const withdrawn = await newGift(optedOutVisit);
   expect((await capture(request("/api/analytics/metrika-visit", "POST", { withdraw: grant }))).status).toBe(204);
   expect((await jobs(withdrawn.id)).rows[0]).toMatchObject({ delivery_status:"unmatchable", delivery_result:{ reason:"consent_withdrawn" } });
+  expect((await db().query(`SELECT attribution,metrika_visit_key FROM personal_gifts WHERE id=$1`,[withdrawn.id])).rows[0])
+    .toMatchObject({attribution:null,metrika_visit_key:null});
+  expect((await db().query("SELECT 1 FROM personal_gift_facts WHERE gift_id=$1",[withdrawn.id])).rowCount).toBe(0);
+  expect((await db().query("SELECT 1 FROM personal_gift_visits WHERE visit_key=$1",[optedOutVisit])).rowCount).toBe(0);
 
   await attribution();
   vi.stubEnv("SLOVESTO_TEST_HANDOFF","1");

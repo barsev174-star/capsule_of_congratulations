@@ -14,7 +14,7 @@ import {
   captureAdvertisingTouch, ensureCurrentLandingFirstTouch, removeAdvertisingTouchCookie, removeFirstTouchCookie, resetAdvertisingPage
 } from "@/lib/client-landing-attribution";
 import { isAdvertisingLanding } from "@/lib/advertising/attribution";
-import { captureMetrikaVisit, flushMetrikaWithdrawals, withdrawMetrikaVisit } from "@/lib/advertising/client-metrika-visit";
+import { captureMetrikaVisit, flushMetrikaWithdrawals, forgetMetrikaVisit, withdrawMetrikaVisit } from "@/lib/advertising/client-metrika-visit";
 import { getMetrikaCounterId } from "@/lib/advertising/metrika-visit";
 import { metrikaAdvertisingParams } from "@/lib/advertising/attribution";
 import { hasGiftAnalyticsTestCookie } from "@/lib/personal-gifts/analytics-test-cookie";
@@ -131,14 +131,14 @@ const clearMetrikaCookies = () => {
 const clearMetrikaStorage = (storage: Storage) => {
   for (let index = storage.length - 1; index >= 0; index -= 1) {
     const key = storage.key(index);
-    if (key?.startsWith("_ym_")) storage.removeItem(key);
+    if (key?.startsWith("_ym_") || key?.startsWith("slovesto:gift-visit:")) storage.removeItem(key);
   }
 };
 
 const revokeMetrika = (consent: "unset" | "declined") => {
   const target = window as MetrikaWindow;
   suspendMetrika();
-  withdrawMetrikaVisit();
+  if (consent === "declined") withdrawMetrikaVisit();
   target.ym?.(YANDEX_METRIKA_ID, "destruct");
   document.querySelectorAll(`script[data-yandex-metrika="${YANDEX_METRIKA_ID}"]`).forEach((script) => script.remove());
   delete target.__slovestoMetrikaInitialized;
@@ -217,6 +217,7 @@ export function YandexMetrikaConsent() {
   if (!canCaptureAdvertisingTouch || consent === null || (consent !== "unset" && !preferencesOpen)) return null;
 
   const choose = (value: AnalyticsConsentDecision) => {
+    if (value === "accepted" && consent === "unset") forgetMetrikaVisit();
     saveAnalyticsConsent(value);
     setConsent(value);
     setPreferencesOpen(false);
