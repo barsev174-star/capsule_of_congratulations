@@ -96,6 +96,17 @@ describe("advertising attribution", () => {
     expect(buildAdvertisingSnapshot(undefined, "api")).toMatchObject({ quality: "unknown", entryPoint: "api" });
   });
 
+  it("keeps a Direct touch from a slightly fast browser and caps its timestamp on the server", () => {
+    const direct = touch(advertisingLandings.snowGlobe, "?utm_source=yandex&utm_medium=cpc&utm_campaign=717022142", 0);
+    const skewed = (offset: number) => format(updateBrowserAttribution(null, {
+      ...direct, at: new Date(+now + offset).toISOString()
+    }, consentTill));
+    expect(parseBrowserAttribution(skewed(500), now)?.advertisingTouch).toMatchObject({
+      direct_campaign_id: "717022142", at: now.toISOString()
+    });
+    expect(parseBrowserAttribution(skewed(60_001), now)).toBeNull();
+  });
+
   it("imports the allowed legacy fields without creating an advertising touch", () => {
     const old = readLegacyFirstTouch(JSON.stringify({
       landing_type: "home", landing_path: "/", first_touch_at: new Date(+now - day).toISOString(),

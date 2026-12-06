@@ -172,9 +172,9 @@ function parseTouch(value: unknown, now: Date): AdvertisingTouch | undefined {
   const time = Date.parse(raw.at);
   const kind = raw.kind;
   if (!type || type !== raw.landing_type || !Number.isFinite(time) ||
-      time > now.getTime() || time < now.getTime() - advertisingWindowSeconds() * 1_000 ||
+      time > now.getTime() + 60_000 || time < now.getTime() - advertisingWindowSeconds() * 1_000 ||
       (kind !== "unknown" && kind !== "tagged" && kind !== "referral" && kind !== "organic")) return;
-  return { landing_path: raw.landing_path, landing_type: type, at: new Date(time).toISOString(), kind,
+  return { landing_path: raw.landing_path, landing_type: type, at: new Date(Math.min(time, now.getTime())).toISOString(), kind,
     ...readTags((key) => raw[key]) };
 }
 
