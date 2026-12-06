@@ -57,6 +57,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (!giftUuidPattern.test(visit) || !event || (entry && !entries.has(entry)) ||
       (!Object.hasOwn(stages,event) && event !== "demo" && event !== "create")) return reject(400);
   const stage = entry ? stages[event as keyof typeof stages] : undefined;
+  const recipientEntry = stage === "landing" && entry === "landing" && query.get("recipient") === "1" && Boolean(attribution.recipientTouch);
   const detail = query.get("detail") ?? "";
   const failed = event === "demoError" || event === "editorError";
   if (failed !== Boolean(detail) || (detail && !failureKinds.has(detail))) return reject(400);
@@ -75,7 +76,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       INSERT INTO personal_gift_visits(visit_key,product_type,attribution,device,demo_at,create_at,
         entry_kind,browser_family,metrika_visit_key,is_test)
       VALUES($1,$2,$3,$4,CASE WHEN $5 IN ('demo','demoReady') THEN now() END,CASE WHEN $5='create' THEN now() END,$7,$8,$6,$13)
-      ON CONFLICT(visit_key,product_type) DO UPDATE SET demo_at=COALESCE(personal_gift_visits.demo_at,EXCLUDED.demo_at),
+      ON CONFLICT(visit_key,product_type) DO UPDATE SET
+        attribution=CASE WHEN EXCLUDED.attribution->>'recipientEntry'='true'
+          THEN COALESCE(personal_gift_visits.attribution,'{}'::jsonb) || '{"recipientEntry":true}'::jsonb
+          ELSE personal_gift_visits.attribution END,
+        demo_at=COALESCE(personal_gift_visits.demo_at,EXCLUDED.demo_at),
         create_at=COALESCE(personal_gift_visits.create_at,EXCLUDED.create_at),
         entry_kind=COALESCE(personal_gift_visits.entry_kind,EXCLUDED.entry_kind),
         metrika_visit_key=COALESCE(personal_gift_visits.metrika_visit_key,EXCLUDED.metrika_visit_key)
@@ -105,7 +110,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     SELECT enqueue_metrika_gift_goal('gift_demo_opened','personal_gift_demo',
       md5($6::text || ':' || $2)::uuid,$6,demo_at)
     FROM recorded WHERE $5 IN ('demo','demoReady') AND $6::text IS NOT NULL AND NOT is_test`,
-    [visit, product.type, attribution, giftDevice(agent), event, test ? null : metrikaVisitKey ?? null,
+    [visit, product.type, { ...attribution, ...(recipientEntry && { recipientEntry }) }, giftDevice(agent), event, test ? null : metrikaVisitKey ?? null,
       entry || null, giftBrowser(agent), stage ?? null, detail, timing === null ? null : Number(timing), edited?.id ?? null,test]);
   }
   return reject(204);

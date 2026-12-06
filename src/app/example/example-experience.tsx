@@ -537,6 +537,9 @@ export const ExampleExperience = ({ openedCard, newYearDemos, introScene, initia
                   <span>День рождения от друзей и коллег</span>
                 </div>
               </button>
+              <Link href="/gruppovaya-otkrytka/den-rozhdeniya" className={styles.seasonalLandingLink}>
+                Как собрать открытку на день рождения <span aria-hidden="true">→</span>
+              </Link>
             </ScrollReveal>
 
             <ScrollReveal variant="slide-right" duration={560} delay={120}>
@@ -589,6 +592,9 @@ export const ExampleExperience = ({ openedCard, newYearDemos, introScene, initia
                   <span>Повышение, важный этап или благодарность от команды</span>
                 </div>
               </button>
+              <Link href="/gruppovaya-otkrytka/kollege" className={styles.seasonalLandingLink}>
+                Как поздравить коллегу от команды <span aria-hidden="true">→</span>
+              </Link>
             </ScrollReveal>
 
             <ScrollReveal variant="slide-right" duration={560} delay={320}>
@@ -615,6 +621,9 @@ export const ExampleExperience = ({ openedCard, newYearDemos, introScene, initia
                   <span>Благодарность учителю от учеников и родителей</span>
                 </div>
               </button>
+              <Link href="/gruppovaya-otkrytka/uchitelyu" className={styles.seasonalLandingLink}>
+                Как собрать открытку учителю <span aria-hidden="true">→</span>
+              </Link>
             </ScrollReveal>
 
             <ScrollReveal variant="slide-right" duration={560} delay={400}>
@@ -667,6 +676,9 @@ export const ExampleExperience = ({ openedCard, newYearDemos, introScene, initia
                   <span>Благодарность воспитателю от детей, родителей и коллег</span>
                 </div>
               </button>
+              <Link href="/gruppovaya-otkrytka/vospitatelyu" className={styles.seasonalLandingLink}>
+                Как собрать открытку воспитателю <span aria-hidden="true">→</span>
+              </Link>
             </ScrollReveal>
           </div>
 

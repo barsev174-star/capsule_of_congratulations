@@ -3,7 +3,7 @@
 import { captureAdvertisingTouch } from "@/lib/client-landing-attribution";
 import { hasAcceptedAnalyticsConsent } from "@/lib/client-analytics-consent";
 import { captureMetrikaVisit } from "@/lib/advertising/client-metrika-visit";
-import { isAdvertisingLanding } from "@/lib/advertising/attribution";
+import { isAdvertisingLanding, isGiftRecipientLanding } from "@/lib/advertising/attribution";
 import { hasGiftAnalyticsTestCookie } from "./analytics-test-cookie";
 
 export type GiftEntry = "landing" | "demo" | "editor";
@@ -40,6 +40,7 @@ export function reportGiftVisit(slug: string, entry: GiftEntry, event: GiftVisit
   const visit = prepareGiftVisit(slug);
   if (!visit) return;
   const query = new URLSearchParams({ event, entry, visit });
+  if (entry === "landing" && event === "visit" && isGiftRecipientLanding(location.pathname, location.search)) query.set("recipient", "1");
   if (options.detail) query.set("detail", options.detail);
   if (options.duration !== undefined) query.set("duration", String(Math.round(options.duration)));
   void fetch(`/api/personal-gifts/${slug}/insights?${query}`, {

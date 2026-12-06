@@ -18,6 +18,8 @@ export type PersonalGiftProduct = {
     name: string;
     title: string;
     description: string;
+    seoDescription: string;
+    intro: string;
     headline: string;
     image: GiftArtwork;
     video: { file: string; poster: string; width: number; height: number };

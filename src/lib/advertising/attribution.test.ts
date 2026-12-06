@@ -102,6 +102,13 @@ describe("advertising attribution", () => {
     const returned = buildAdvertisingSnapshot(format(updateBrowserAttribution(state, referral, consentTill)));
     expect(returned.lastNonDirectTouch?.utm_source).toBe("gift_recipient");
     expect(returned.advertisingTouch?.direct_campaign_id).toBe("123");
+    const later = updateBrowserAttribution(updateBrowserAttribution(state, referral, consentTill),
+      touch("/example", "?utm_source=telegram", 0), consentTill);
+    expect(buildAdvertisingSnapshot(format(later))).toMatchObject({
+      firstTouch: { utm_source: "yandex" },
+      lastNonDirectTouch: { utm_source: "telegram" },
+      recipientTouch: { kind: "referral", utm_source: "gift_recipient", landing_path: landing }
+    });
   });
 
   it("expires touches independently and requires current observed consent", () => {

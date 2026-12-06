@@ -34,8 +34,8 @@ export const giftStages = [
   ["published","Подготовлен к вручению"],["opened","Первое открытие"],["completed","Полное прохождение"]
 ] as const;
 type Stage = typeof giftStages[number][0];
-type Counts = Record<Stage, number> & { allOpened:number;allPublished:number; free:number; freeReady:number; freeOpened:number; freeCompleted:number; freeRevoked:number; scene:number; read:number; finaleEnd:number; downloads: number; shares: number; hoursToPublish: number | null; hoursToOpen: number | null; checkoutClicks:number|null; checkoutErrors:number|null };
-type Visits = { visits: number; demos: number; creates: number; landings: number | null; demo_clicks: number | null;
+type Counts = Record<Stage, number> & { recipientCreated: number; recipientPaid: number; allOpened:number;allPublished:number; free:number; freeReady:number; freeOpened:number; freeCompleted:number; freeRevoked:number; scene:number; read:number; finaleEnd:number; downloads: number; shares: number; hoursToPublish: number | null; hoursToOpen: number | null; checkoutClicks:number|null; checkoutErrors:number|null };
+type Visits = { recipientEntries: number; visits: number; demos: number; creates: number; landings: number | null; demo_clicks: number | null;
   demo_loads: number | null; demo_ready: number | null; demo_errors: number | null; editor_entries: number | null;
   editor_ready: number | null; editor_errors: number | null; first_frame_ms: number | null };
 type Sales = { orders: number; gross: number; refunds: number };
@@ -52,6 +52,8 @@ export async function getGiftCommerceAnalytics(days: AdminPeriod, product: strin
   const args = [range ? null : days, product, source || null];
   const [counts, visits, sales, shapes, sources] = await Promise.all([
     db.query<Counts>(cohort+` SELECT count(*)::int AS created,
+      count(*) FILTER(WHERE attribution->'recipientTouch'->>'utm_source'='gift_recipient')::int AS "recipientCreated",
+      count(paid_at) FILTER(WHERE attribution->'recipientTouch'->>'utm_source'='gift_recipient')::int AS "recipientPaid",
       count(opened_at)::int AS "allOpened",count(handoff_at)::int AS "allPublished",
       count(free_granted_at)::int AS free,count(*) FILTER(WHERE free_granted_at IS NOT NULL AND handoff_at IS NOT NULL)::int AS "freeReady",
       count(*) FILTER(WHERE free_granted_at IS NOT NULL AND opened_at IS NOT NULL)::int AS "freeOpened",
@@ -70,7 +72,8 @@ export async function getGiftCommerceAnalytics(days: AdminPeriod, product: strin
       (avg(extract(epoch FROM handoff_at-paid_at)/3600) FILTER (WHERE handoff_at>=paid_at))::float8 AS "hoursToPublish",
       (avg(extract(epoch FROM opened_at-handoff_at)/3600) FILTER (WHERE opened_at>=handoff_at AND paid_at IS NOT NULL))::float8 AS "hoursToOpen"
       FROM cohort`,args),
-    db.query<Visits>(cohort+` SELECT count(*)::int AS visits,count(demo_at)::int AS demos,count(create_at)::int AS creates,
+    db.query<Visits>(cohort+` SELECT count(*)::int AS visits,
+      count(*) FILTER(WHERE v.attribution->>'recipientEntry'='true')::int AS "recipientEntries",count(demo_at)::int AS demos,count(create_at)::int AS creates,
       sum((entry_kind IS NOT NULL AND COALESCE(s.landing,false))::int) FILTER(WHERE entry_kind IS NOT NULL)::int AS landings,
       sum(COALESCE(s.demo_click,false)::int) FILTER(WHERE entry_kind IS NOT NULL)::int AS demo_clicks,
       sum(COALESCE(s.demo_start,false)::int) FILTER(WHERE entry_kind IS NOT NULL)::int AS demo_loads,

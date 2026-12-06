@@ -17,7 +17,7 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const product = await configuredBySlug((await params).slug);
   if (!product) notFound();
-  const { title, description, image, video } = product.marketing;
+  const { title, seoDescription: description, image, video } = product.marketing;
   const url = personalGiftPaths.product(product.slug);
   const media = personalGiftMarketingMediaEnabled(product);
   return {
@@ -87,11 +87,11 @@ export default async function PersonalGiftProduct({ params }: Props) {
       <section id="hero" className={`slv-container ${styles.hero} ${!media ? styles.withoutMedia : ""}`}>
         <div className={styles.heroBody}>
           <h1 className="slv-heading-1 text-balance">{marketing.headline}</h1>
-          <p>{marketing.description}</p>
-          <div className={styles.heroPrice}><strong className="slv-price">{price}</strong><span>за один подарок</span></div>
+          <p>{marketing.intro}</p>
+          <div className={styles.heroPrice}><strong className="slv-price">{price}</strong><span>за вручение</span></div>
           <GiftProductActions product={product} />
           {create && <ul className={styles.chips} aria-label="Условия создания подарка">
-            {["Без регистрации", "Бесплатный предпросмотр", salesOpen ? "Оплата перед вручением" : "Вручение пока недоступно"].map((item) => (
+            {["Без регистрации", "Создание и предпросмотр бесплатно", salesOpen ? "Оплата перед вручением" : "Вручение пока недоступно"].map((item) => (
               <li key={item} className="slv-chip">{item}</li>
             ))}
           </ul>}

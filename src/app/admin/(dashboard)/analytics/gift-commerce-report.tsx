@@ -13,6 +13,13 @@ export function GiftCommerceReport({ report, tab }: { report: Report; tab: strin
   if (tab === "sources") {
     return <AdminDetailPanel title="Источники личных подарков">
       <p className={styles.analyticsNote}>Визиты и когорты черновиков показаны рядом. Конверсия в покупку рассчитана от созданных подарков. Данные о расходах для этого отчёта отсутствуют.</p>
+      <h3>Создано в Slovesto</h3>
+      <p className={styles.analyticsNote}>Учитываются визиты по ссылке получателя и покупки в когорте созданных после перехода подарков. Основной источник хранится отдельно.</p>
+      <div className={styles.statsGrid}>
+        <AdminStatCard label="Визиты по ссылке" value={visits.recipientEntries}/>
+        <AdminStatCard label="Создано подарков" value={counts.recipientCreated}/>
+        <AdminStatCard label="Оплачено подарков" value={counts.recipientPaid}/>
+      </div>
       <AdminDataTable label="Источники личных подарков" rows={sources} columns={[
         {key:"source",label:"Источник / UTM",render:s=><>{s.source==="direct"?"Прямой вход":s.source==="unknown"?"Источник не определён":s.source==="no-consent"?"Нет данных о согласии":s.source} · {s.medium} · {s.campaign}<span className={styles.cellSecondary}>{s.content} · {s.term}</span></>},
         {key:"entry",label:"Первый вход / устройство",render:s=>s.landing+" · "+s.device},
