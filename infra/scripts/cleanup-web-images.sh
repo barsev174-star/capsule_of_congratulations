@@ -62,6 +62,10 @@ cleanup_web_images() {
     }
     [[ "$id" == "$current" || "$id" == "$rollback" ]] && continue
     ref="$repository:$tag"
+    if [[ "$tag" == rollback-protected-* ]]; then
+      echo "IMAGE_CLEANUP skip protected $ref"
+      continue
+    fi
     if web_image_in_use "$id"; then
       echo "IMAGE_CLEANUP skip in-use $ref"
       continue

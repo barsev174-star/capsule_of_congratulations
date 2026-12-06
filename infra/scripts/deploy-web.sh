@@ -15,21 +15,23 @@ cd "$ROOT_DIR"
 export PROD_ENV_FILE="$ENV_FILE"
 web_lock
 revision="$(git rev-parse --verify HEAD^{commit})"
-# Caddy uses its own bind-mounted config. The web image does not package it.
-source_changes="$(git status --porcelain --untracked-files=normal -- . ':(exclude)infra/Caddyfile')"
+# Runtime configuration, backups and the separately mounted Caddyfile are not web sources.
+source_changes="$(git status --porcelain --untracked-files=normal -- . \
+  ':(exclude)infra/Caddyfile' ':(exclude,glob)infra/Caddyfile.before-*' \
+  ':(exclude,glob).env.production*' ':(exclude)backups')"
 if [[ -n "$source_changes" ]]; then
   echo 'DEPLOY_RELEASE: commit or remove local source changes before deploying.' >&2
   exit 1
 fi
 
 # Query origin directly so stale local refs cannot authorize a build.
-if ! release_refs="$(GIT_TERMINAL_PROMPT=0 git ls-remote origin 'refs/tags/production/*')"; then
+if ! release_refs="$(GIT_TERMINAL_PROMPT=0 git ls-remote origin 'refs/tags/release-candidate/*' 'refs/tags/production/*')"; then
   echo 'DEPLOY_RELEASE: cannot verify release tags on origin.' >&2
   exit 1
 fi
 release_ref="$(awk -v revision="$revision" '$1 == revision { sub(/\^\{\}$/, "", $2); print $2; exit }' <<<"$release_refs")"
 if [[ -z "$release_ref" ]]; then
-  echo "DEPLOY_RELEASE: publish a production/* tag for $revision on origin before deploying." >&2
+  echo "DEPLOY_RELEASE: publish a release-candidate/* tag for $revision on origin before deploying." >&2
   exit 1
 fi
 echo "DEPLOY_RELEASE revision=$revision ref=$release_ref"

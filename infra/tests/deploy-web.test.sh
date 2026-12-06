@@ -131,7 +131,7 @@ DOCKER
   git -C "$app" add .
   git -C "$app" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
   git -C "$app" remote add origin "$app/remote.git"
-  git -C "$app" push -q origin HEAD:refs/tags/production/fixture
+  git -C "$app" push -q origin HEAD:refs/tags/release-candidate/fixture
 }
 
 test_dry_run() { run_cleanup; no_removal; grep -q 'mode=--dry-run' "$MOCK_DIR/output"; }
@@ -160,14 +160,14 @@ test_tag_race() { export MOCK_MOVED_TAG=1; expect_failure run_cleanup --apply; n
 test_remove_error() { export MOCK_REMOVE_FAIL=1; expect_failure run_cleanup --apply; no_removal; }
 test_deploy_check() { run_deploy --check; no_removal; ! grep -Eq ' compose .* (build|up) ' "$MOCK_DIR/events" || fail 'Check built/restarted web'; }
 test_unpublished_release() {
-  git -C "$app" fetch -q origin tag production/fixture
-  git -C "$app" push -q origin :refs/tags/production/fixture
+  git -C "$app" fetch -q origin tag release-candidate/fixture
+  git -C "$app" push -q origin :refs/tags/release-candidate/fixture
   expect_failure run_deploy --check
-  grep -q 'publish a production/' "$MOCK_DIR/output" || fail 'Missing unpublished release error'
+  grep -q 'publish a release-candidate/' "$MOCK_DIR/output" || fail 'Missing unpublished release error'
   [[ ! -s "$MOCK_DIR/events" ]] || fail 'Unpublished release reached Docker'
 }
 test_annotated_release_tag() {
-  git -C "$app" push -q origin :refs/tags/production/fixture
+  git -C "$app" push -q origin :refs/tags/release-candidate/fixture
   git -C "$app" -c user.name=Fixture -c user.email=fixture@example.invalid tag -am fixture production/annotated
   git -C "$app" push -q origin refs/tags/production/annotated
   run_deploy --check
@@ -185,7 +185,21 @@ test_dirty_source() {
   grep -q 'local source changes' "$MOCK_DIR/output" || fail 'Missing dirty source error'
   [[ ! -s "$MOCK_DIR/events" ]] || fail 'Dirty source reached Docker'
 }
-test_local_caddyfile() { echo local >"$app/infra/Caddyfile"; run_deploy --check; }
+test_runtime_files() {
+  echo local >"$app/infra/Caddyfile"
+  touch "$app/.env.production.before-release" "$app/infra/Caddyfile.before-fixture"
+  run_deploy --check
+  touch "$app/extra-source.ts"
+  expect_failure run_deploy --check
+  grep -q 'local source changes' "$MOCK_DIR/output" || fail 'Untracked source was not rejected'
+}
+test_protected_rollback() {
+  printf 'capsule-web|rollback-protected-fixture|%s\n' "$ROLLBACK" >>"$MOCK_DIR/refs"
+  run_deploy
+  has_ref "capsule-web|rollback-protected-fixture|$ROLLBACK"
+  has_ref "capsule-web|rollback|$CURRENT"
+  grep -q 'skip protected capsule-web:rollback-protected-fixture' "$MOCK_DIR/output"
+}
 test_wrong_revision() {
   export MOCK_WRONG_REVISION=1
   expect_failure run_deploy
@@ -221,7 +235,7 @@ test_parallel_lock() {
   no_removal
 }
 
-for test in test_dry_run test_cleanup_scope test_stopped_container test_new_container_race test_missing_rollback test_identical_pins test_unhealthy_current test_usage_error test_inventory_error test_tag_race test_remove_error test_deploy_check test_unpublished_release test_annotated_release_tag test_unreachable_origin test_dirty_source test_local_caddyfile test_wrong_revision test_deploy_success test_same_image test_failed_latest_retry test_build_failure test_new_unhealthy test_public_health_failure test_preflight_failure test_final_operations_failure test_parallel_lock; do
+for test in test_dry_run test_cleanup_scope test_stopped_container test_new_container_race test_missing_rollback test_identical_pins test_unhealthy_current test_usage_error test_inventory_error test_tag_race test_remove_error test_deploy_check test_unpublished_release test_annotated_release_tag test_unreachable_origin test_dirty_source test_runtime_files test_wrong_revision test_protected_rollback test_deploy_success test_same_image test_failed_latest_retry test_build_failure test_new_unhealthy test_public_health_failure test_preflight_failure test_final_operations_failure test_parallel_lock; do
   reset_fixture
   "$test"
   passed=$((passed + 1))
