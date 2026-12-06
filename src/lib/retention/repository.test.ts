@@ -18,11 +18,24 @@ describe("secondary retention repository", () => {
   beforeEach(() => {
     mocks.isPostgresConfigured.mockReturnValue(true);
     mocks.connect.mockResolvedValue({ query: mocks.query, release: mocks.release });
-    let affected = 0;
+    const affectedRows = new Map([
+      ["DELETE FROM ai_semantic_plan_cache", 1],
+      ["DELETE FROM organizer_magic_links", 2],
+      ["DELETE FROM event_reminders", 3],
+      ["DELETE FROM support_notification_deliveries", 4],
+      ["DELETE FROM support_requests", 5],
+      ["DELETE FROM telemetry_events", 6],
+      ["DELETE FROM critical_alert_deliveries", 7],
+      ["UPDATE payment_attempts", 8],
+      ["UPDATE payment_refunds", 9],
+      ["UPDATE payment_events", 10],
+      ["DELETE FROM personal_gift_http_hourly", 11]
+    ]);
     mocks.query.mockImplementation(async (sql: string) => {
       if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rowCount: null, rows: [] };
-      affected += 1;
-      return { rowCount: affected, rows: [] };
+      const statement = sql.trim().split(/\s+/).slice(0, sql.trim().startsWith("UPDATE") ? 2 : 3).join(" ");
+      if (!affectedRows.has(statement)) throw new Error(`Unexpected retention query: ${statement}`);
+      return { rowCount: affectedRows.get(statement), rows: [] };
     });
   });
 
@@ -74,6 +87,10 @@ describe("secondary retention repository", () => {
       expect.stringContaining("UPDATE payment_refunds"),
       expect.stringContaining("UPDATE payment_events")
     ]));
+    expect(mocks.query).toHaveBeenCalledWith(
+      "DELETE FROM personal_gift_http_hourly WHERE hour_start < $1::timestamptz - interval '30 days'",
+      [now]
+    );
     expect(mocks.query).toHaveBeenCalledWith("COMMIT");
     expect(mocks.release).toHaveBeenCalledOnce();
 

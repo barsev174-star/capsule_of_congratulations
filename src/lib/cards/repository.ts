@@ -7,6 +7,7 @@ import type { CardDraft, CardMediaAsset, CardStatus, Contribution, ContributionD
 import type { CardTemplateId } from "@/lib/cards/templates";
 import { defaultGiftAnimationId, getDefaultGiftAnimationId, type GiftAnimationId } from "@/lib/gift-animations";
 import { deleteStoredCardMediaFile } from "@/lib/media/local-card-media-storage";
+import { deleteCardUploadDirectories, removePendingCardUploads } from "@/lib/media/purge-card-uploads";
 import { deletePublicSharePhotoDerivative } from "@/lib/public-shares/media-storage";
 import { CARD_CONTRIBUTION_LIMIT, ContributionLimitReachedError } from "@/lib/contributions/limits";
 import type {
@@ -295,6 +296,7 @@ export const purgeExpiredCards = async (now = new Date()) => {
         ...paths.publicShareMediaPaths.map((path) => deletePublicSharePhotoDerivative(path))
       ]);
     }
+    await removePendingCardUploads();
     return candidates;
   }
 
@@ -324,7 +326,7 @@ export const purgeExpiredCards = async (now = new Date()) => {
     }));
   if (candidates.length === 0) return candidates;
   const ids = new Set(candidates.map((item) => item.id));
-  await Promise.all(assets.filter((asset) => ids.has(asset.cardId)).map((asset) => deleteStoredCardMediaFile(asset.storagePath)));
+  await Promise.all(candidates.map((candidate) => deleteCardUploadDirectories(candidate.id)));
   const purgedAt = now.toISOString();
   const tombstones = cards.map((card) => {
     if (!ids.has(card.id)) return card;

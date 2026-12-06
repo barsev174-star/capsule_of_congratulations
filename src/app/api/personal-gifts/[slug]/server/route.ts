@@ -72,25 +72,26 @@ export async function GET(request: Request, { params }: Context) {
   if (query.get("role") === "recipient") {
     const gift = await findPersonalGiftRecipient(token);
     if (!gift || gift.product_type !== product.type || gift.template_version !== product.templateVersion) return missing();
-    if (query.has("photo")) return sendPhoto(gift.photo_id);
+    if (query.has("photo")) return sendPhoto(gift.photo_id, gift.gift_id);
     return reply({ id: gift.id, draft: gift.draft, photo: gift.photo_id ? { crop: gift.photo_crop } : null });
   }
   if (!personalGiftCreateEnabled(product)) return missing();
   const [session, jar] = await Promise.all([getOrganizerSession(), cookies()]);
   const gift = await findPersonalGift(token, "edit", session?.email, jar.get(giftGuestCookie)?.value);
   if (!gift || gift.product_type !== product.type || gift.template_version !== product.templateVersion) return missing();
-  if (query.has("photo")) return sendPhoto(gift.photo_id);
   if (query.get("role") === "owner") {
     const snapshot = giftSnapshot(gift,true,product);
     if (!snapshot.ready || snapshot.revoked || (!snapshot.freeAccess && !["PAID", "UNPAID"].includes(gift.payment_status))) return missing();
+    if (query.has("photo")) return sendPhoto(gift.photo_id, gift.id);
     return reply({ id: gift.id, draft: gift.draft, photo: snapshot.photo });
   }
+  if (query.has("photo")) return sendPhoto(gift.photo_id, gift.id);
   return reply(giftSnapshot(gift,true,product));
 }
 
-async function sendPhoto(id: string | null) {
+async function sendPhoto(id: string | null, giftId: string) {
   if (!id) return missing();
-  const photo = await getPersonalGiftPhoto(id);
+  const photo = await getPersonalGiftPhoto(id, giftId);
   if (!photo) return missing();
   return new Response(new Uint8Array(photo.file_bytes), {
     headers: { ...privateHeaders, "Content-Type": photo.mime_type, "Cross-Origin-Resource-Policy": "same-origin" }

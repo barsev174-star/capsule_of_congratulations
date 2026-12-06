@@ -279,9 +279,9 @@ export async function findPersonalGiftRecipient(token: string) {
   return product && (gift.kind === "TEST" || personalGiftCommercialHandoffEnabled(product)) ? gift : null;
 }
 
-export async function getPersonalGiftPhoto(photoId: string) {
+export async function getPersonalGiftPhoto(photoId: string, giftId: string) {
   const result = await getPostgresPool().query<{ file_bytes: Buffer; mime_type: string }>(
-    "SELECT file_bytes, mime_type FROM personal_gift_media WHERE id=$1", [photoId]
+    "SELECT file_bytes, mime_type FROM personal_gift_media WHERE id=$1 AND gift_id=$2", [photoId, giftId]
   );
   return result.rows[0] ?? null;
 }

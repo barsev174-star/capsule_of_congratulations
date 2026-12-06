@@ -34,6 +34,7 @@ vi.mock("sharp", () => ({
   })
 }));
 vi.mock("@/lib/public-shares/service", () => ({ getPublicSharePayload: mocks.getPayload }));
+vi.mock("@/lib/public-shares/inline-export-images", () => ({ inlineExportImages: async (element: React.ReactElement) => element }));
 vi.mock("@/lib/templates/dispatcher", () => ({ dispatchCardTemplateRenderer: mocks.dispatch }));
 
 import { UniversalTemplateExportCard } from "@/components/templates/universal-v1/universal-export-card";

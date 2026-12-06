@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 df -h .
-du -sh backups public/uploads
+du -sh backups data/private-card-media data/public-share-media
 docker compose --env-file .env.production -f docker-compose.prod.yml exec -T postgres sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
 SELECT pg_size_pretty(pg_database_size(current_database())) AS database,
        pg_size_pretty(COALESCE(sum(octet_length(file_bytes)), 0)::bigint) AS gift_photos

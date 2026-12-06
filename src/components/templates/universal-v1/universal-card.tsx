@@ -228,6 +228,7 @@ function UniversalPhoto({
   const apertureStyle = normalizedRectStyle(framePreset.aperture);
   const photoImage = <Image
     src={photo.src}
+    unoptimized={/^\/(?:uploads\/cards|share|gift)\//.test(photo.src)}
     alt={photo.alt}
     fill
     priority={priority}

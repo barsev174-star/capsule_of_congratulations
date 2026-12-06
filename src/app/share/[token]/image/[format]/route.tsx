@@ -1,5 +1,7 @@
 /* eslint-disable @next/next/no-img-element, jsx-a11y/alt-text -- Images are rasterized server-side by ImageResponse. */
 import { ImageResponse } from "next/og";
+import { isValidElement, type ReactNode } from "react";
+import { inlineExportImages } from "@/lib/public-shares/inline-export-images";
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -475,7 +477,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     { name: "Inter", data: interItalic, weight: 500 as const, style: "italic" as const },
     { name: "Inter", data: interExtraBold, weight: 800 as const, style: "normal" as const }
   ];
-  let image: ImageResponse;
+  let exportCard: ReactNode;
   if (payload.version === 2) {
     const dispatch = dispatchCardTemplateRenderer(payload.card.templateId, payload.card.templateTheme);
     if (!dispatch || dispatch.kind !== "universal-v1" || dispatch.registration.profile.export.profile !== "universal-export-v1") {
@@ -496,22 +498,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     }
     const model = buildUniversalPublicViewModel(payload, profile);
     const resolveAsset = (path: `/${string}`) => resolveUniversalExportAsset(origin, path);
-    image = new ImageResponse(
-      <UniversalTemplateExportCard
+    exportCard = <UniversalTemplateExportCard
         profile={profile}
         model={model}
         format={selectedFormat === "print" ? "a4" : selectedFormat}
         resolveAsset={resolveAsset}
         resolvePhoto={(path) => exportPhoto(origin, path)}
-      />,
-      { width, height, fonts }
-    );
+      />;
   } else {
-    image = new ImageResponse(<ExportCard payload={payload} format={selectedFormat} origin={origin} />, { width, height, fonts });
+    exportCard = <ExportCard payload={payload} format={selectedFormat} origin={origin} />;
   }
   log("export:layout-rendered");
   let png: Buffer;
-  const renderPromise = image.arrayBuffer();
+  const renderPromise = inlineExportImages(exportCard, origin, token)
+    .then((card) => {
+      if (!isValidElement(card)) throw new Error("Missing export layout");
+      return new ImageResponse(card, { width, height, fonts }).arrayBuffer();
+    });
   try {
     png = Buffer.from(await withRenderTimeout(renderPromise));
   } catch (error) {

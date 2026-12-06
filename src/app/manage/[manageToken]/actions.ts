@@ -1,5 +1,7 @@
 "use server";
 
+import { giftUploadFileName } from "@/lib/media/private-upload-paths";
+
 import { randomUUID } from "node:crypto";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
 import { revalidatePath } from "next/cache";
@@ -291,6 +293,11 @@ export async function saveGiftPollAction(_previous: GiftPollFormState, formData:
   }
   if (options.some((option) => (option.productUrl && !isSafeProductUrl(option.productUrl)) || (option.imageUrl && !option.imageUrl.startsWith("/uploads/gift-options/") && !isSafeProductUrl(option.imageUrl)))) {
     return giftPollState(false, "Ссылка на товар должна начинаться с https://.");
+  }
+  const optionPath = `/uploads/gift-options/${card.id}/`;
+  if (options.some(({ imageUrl }) => imageUrl?.startsWith("/uploads/gift-options/") &&
+      (!imageUrl.startsWith(optionPath) || !giftUploadFileName.test(imageUrl.slice(optionPath.length))))) {
+    return giftPollState(false, "Изображение варианта недоступно для этой открытки.");
   }
   if (existingPoll && existingPoll.totalVotes > 0) {
     if (existingPoll.title !== title || existingPoll.question !== question) {

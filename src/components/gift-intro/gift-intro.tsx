@@ -792,6 +792,7 @@ const GiftIntroAssembled = ({
                           <span key={photo.id} className={`${styles.assemblyPhoto} ${styles[`assemblyPhoto${index + 1}`]}`}>
                             <Image
                               src={photo.src}
+                              unoptimized={photo.src.startsWith("/uploads/cards/")}
                               alt={photo.alt}
                               fill
                               sizes="(max-width: 640px) 34vw, 170px"

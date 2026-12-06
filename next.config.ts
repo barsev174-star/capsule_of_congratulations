@@ -5,12 +5,20 @@ const extraDevOrigins = process.env.ALLOWED_DEV_ORIGINS?.split(",").map((origin)
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  images: {
+    localPatterns: ["/assets/**", "/brand/**", "/templates/**", "/examples/**", "/_next/static/media/**"]
+      .map((pathname) => ({ pathname }))
+  },
   allowedDevOrigins: ["localhost", "127.0.0.1", "192.168.31.225", ...extraDevOrigins],
   async headers() {
     return [
       {
         source: "/:path*",
         headers: appSecurityHeaders
+      },
+      {
+        source: "/:context(gift|join)/:path*",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "private, no-store" }]
       },
       {
         source: "/p/:path*",

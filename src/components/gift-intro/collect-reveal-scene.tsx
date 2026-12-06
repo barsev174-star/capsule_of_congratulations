@@ -573,6 +573,7 @@ export const CollectRevealScene = ({
                         >
                           <Image
                             src={photo.src}
+                            unoptimized={photo.src.startsWith("/uploads/cards/")}
                             alt={photo.alt}
                             fill
                             sizes="(max-width: 720px) 64px, 78px"
@@ -680,7 +681,7 @@ export const CollectRevealScene = ({
                 data-item-state={photoStates[photo.id] ?? "chat"}
                 style={{ "--item": index } as CSSProperties}
               >
-                {reducedMotion ? <Image src={photo.src} alt="" fill sizes="150px" style={{ objectPosition: photo.objectPosition }} /> : null}
+                {reducedMotion ? <Image src={photo.src} unoptimized={photo.src.startsWith("/uploads/cards/")} alt="" fill sizes="150px" style={{ objectPosition: photo.objectPosition }} /> : null}
               </i>
             ))}
           </div>

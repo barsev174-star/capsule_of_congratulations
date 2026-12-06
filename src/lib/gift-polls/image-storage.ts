@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { cardMediaId, privateUploadRoot } from "@/lib/media/private-upload-paths";
 import { sanitizeCardMediaBuffer } from "@/lib/media/local-card-media-storage";
 
-export const GIFT_OPTION_UPLOADS_STORAGE_ROOT = join(process.cwd(), "public", "uploads", "gift-options");
+export const GIFT_OPTION_UPLOADS_STORAGE_ROOT = join(privateUploadRoot, "gift-options");
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const allowed = new Map([["image/jpeg", ".jpg"], ["image/png", ".png"], ["image/webp", ".webp"]]);
 
@@ -18,6 +19,7 @@ const normalizeGiftImage = async (bytes: Buffer) => {
 };
 
 export const saveGiftOptionUpload = async (cardId: string, file: File) => {
+  if (!cardMediaId.test(cardId)) throw new Error("invalid card");
   if (!allowed.has(file.type) || !file.size || file.size > MAX_IMAGE_BYTES) throw new Error("invalid image");
   const normalized = await normalizeGiftImage(Buffer.from(await file.arrayBuffer()));
   const directory = join(GIFT_OPTION_UPLOADS_STORAGE_ROOT, cardId); const fileName = `${Date.now()}-${randomUUID()}${normalized.extension}`;
@@ -37,6 +39,7 @@ const assertPublicImageUrl = async (url: URL) => {
 };
 
 export const importGiftOptionImage = async (cardId: string, sourceUrl: string) => {
+  if (!cardMediaId.test(cardId)) throw new Error("invalid card");
   let current = new URL(sourceUrl);
   for (let redirects = 0; redirects <= 3; redirects += 1) {
     await assertPublicImageUrl(current);

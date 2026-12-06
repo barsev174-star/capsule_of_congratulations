@@ -325,6 +325,27 @@ export const getClosedGiftPollParticipantState = async (cardId: string, particip
   } satisfies ClosedParticipantGiftPollState;
 };
 
+export async function canReadGiftPollImage(cardId: string, slug: string, imageUrl: string, participantHash?: string) {
+  if (!isPostgresConfigured()) return false;
+  const { rows } = await getPostgresPool().query(
+    `SELECT 1 FROM cards c JOIN gift_polls p ON p.card_id = c.id
+     JOIN LATERAL (
+       SELECT image_url, row_number() OVER (ORDER BY sort_order, created_at) AS position
+       FROM gift_poll_options WHERE poll_id = p.id AND deleted_at IS NULL
+     ) o ON o.image_url = $3
+     LEFT JOIN LATERAL (
+       SELECT 1 AS verified FROM contributions
+       WHERE card_id = c.id AND participant_token_hash = $4 AND status = 'visible' LIMIT 1
+     ) participant ON true
+     WHERE c.id = $1 AND c.public_slug = $2 AND c.deleted_at IS NULL AND c.purged_at IS NULL AND NOT c.is_hidden
+       AND ((p.status = 'open' AND c.collection_status = 'OPEN' AND c.delivery_status = 'PREPARING'
+             AND (o.position <= 3 OR participant.verified = 1))
+            OR (p.status = 'closed' AND c.collection_status <> 'DRAFT' AND participant.verified = 1))
+     LIMIT 1`, [cardId, slug, imageUrl, participantHash ?? null]
+  );
+  return rows.length > 0;
+}
+
 export const upsertGiftVote = async (cardId: string, optionId: string, participantTokenHash: string) => {
   if (!isPostgresConfigured()) return unavailable();
   const pool = getPostgresPool();

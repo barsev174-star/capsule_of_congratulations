@@ -233,6 +233,20 @@ export const markRecipientFirstOpened = async (finalSlug: string): Promise<CardL
   return result.rows[0] ? mapCard(result.rows[0]) : null;
 };
 
+// Media requests may outlive the page, so check the current grant and the actual order.
+export async function getGiftMediaCardIdByFinalSlug(finalSlug: string) {
+  const { rows } = await getPostgresPool().query<{ id: string }>(
+    `SELECT id FROM cards WHERE final_slug = $1
+     AND delivery_status = 'DELIVERED' AND NOT is_hidden AND deleted_at IS NULL AND purged_at IS NULL
+     AND (EXISTS (SELECT 1 FROM payment_orders o WHERE o.id = cards.active_paid_order_id
+         AND o.card_id = cards.id AND o.status IN ('PAID', 'PARTIALLY_REFUNDED') AND o.revoked_at IS NULL
+         AND o.total_refunded_amount < o.payable_amount AND cards.payment_status = 'PAID')
+       OR EXISTS (SELECT 1 FROM card_access_grants g WHERE g.card_id = cards.id
+         AND g.status = 'ACTIVE' AND (g.expires_at IS NULL OR g.expires_at > now())))`, [finalSlug]
+  );
+  return rows[0]?.id ?? null;
+}
+
 export const getGiftLifecycleByFinalSlug = async (finalSlug: string): Promise<CardLifecycleRecord | null> => {
   const result = await getPostgresPool().query<CardLifecycleRow>(
     `${selectLifecycle} WHERE final_slug = $1 LIMIT 1`,

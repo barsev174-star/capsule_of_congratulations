@@ -79,7 +79,13 @@ tar -tzf "$UPLOADS_BACKUP" >/dev/null
 tar -xzf "$UPLOADS_BACKUP" -C "$EXTRACT_DIR"
 
 if [[ -n "$bundle" ]]; then
-  [[ -d "$EXTRACT_DIR/public/uploads" && -d "$EXTRACT_DIR/data/public-share-media" ]]
+  [[ -d "$EXTRACT_DIR/data/public-share-media" ]]
+  if [[ -d "$EXTRACT_DIR/public/uploads" ]]; then
+    # Rehearse restoring a pre-cutover archive without touching the service volumes.
+    node "$ROOT_DIR/scripts/migrate-private-card-media.mjs" copy "$EXTRACT_DIR/public/uploads" "$EXTRACT_DIR/data/private-restored"
+  else
+    [[ -d "$EXTRACT_DIR/data/private-card-media" ]]
+  fi
   docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" exec -T postgres \
     psql -X -U "$POSTGRES_USER" -d "$RESTORE_DB" -tAv ON_ERROR_STOP=1 <<'SQL' | grep -qx t
 SELECT to_regclass('public.personal_gifts') IS NOT NULL

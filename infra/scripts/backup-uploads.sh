@@ -8,7 +8,10 @@ umask 077
 mkdir -p "$(dirname "$BACKUP_FILE")"
 
 # These are the two mutable media mounts of the production web service.
-media=(public/uploads data/public-share-media)
+media=(data/private-card-media data/public-share-media)
+if [[ "${SLOVESTO_BACKUP_LEGACY_UPLOADS:-0}" == 1 ]]; then
+  media=(public/uploads data/public-share-media)
+fi
 for directory in "${media[@]}"; do
   [[ -d "$ROOT_DIR/$directory" ]] || { echo "Missing media directory: $directory" >&2; exit 1; }
 done

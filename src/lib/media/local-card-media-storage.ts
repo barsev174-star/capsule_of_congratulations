@@ -1,11 +1,12 @@
 import { mkdir, unlink, writeFile } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { join } from "node:path";
+import { privateUploadRoot, resolvePrivateUpload, resolveStoredCardPhoto } from "./private-upload-paths";
 import sharp from "sharp";
 import { buildCardMediaFileName } from "@/lib/cards/media";
 import type { CardMediaSlot } from "@/lib/cards/types";
 
 export const CARD_UPLOADS_PUBLIC_PREFIX = "/uploads/cards";
-export const CARD_UPLOADS_STORAGE_ROOT = join(process.cwd(), "public", "uploads", "cards");
+export const CARD_UPLOADS_STORAGE_ROOT = join(privateUploadRoot, "cards");
 
 type SaveCardMediaFileInput = {
   cardId: string;
@@ -76,18 +77,12 @@ export const sanitizeCardMediaBuffer = async (input: Buffer) => {
   }
 };
 
-const isInsideUploadsRoot = (storagePath: string) => {
-  const resolvedRoot = resolve(CARD_UPLOADS_STORAGE_ROOT);
-  const resolvedPath = resolve(storagePath);
-
-  return resolvedPath === resolvedRoot || resolvedPath.startsWith(`${resolvedRoot}${sep}`);
-};
-
 export const saveCardMediaFile = async ({ cardId, slot, file }: SaveCardMediaFileInput): Promise<SavedCardMediaFile> => {
   const normalized = await sanitizeCardMediaBuffer(Buffer.from(await file.arrayBuffer()));
   const fileName = buildCardMediaFileName(slot, file.name, normalized.mimeType);
   const cardDirectory = join(CARD_UPLOADS_STORAGE_ROOT, cardId);
-  const storagePath = join(cardDirectory, fileName);
+  const storagePath = resolvePrivateUpload("cards", cardId, fileName);
+  if (!storagePath) throw new Error("Invalid card media path");
   const publicUrl = `${CARD_UPLOADS_PUBLIC_PREFIX}/${cardId}/${fileName}`;
 
   await mkdir(cardDirectory, { recursive: true });
@@ -105,12 +100,11 @@ export const saveCardMediaFile = async ({ cardId, slot, file }: SaveCardMediaFil
 };
 
 export const deleteStoredCardMediaFile = async (storagePath: string) => {
-  if (!storagePath || !isInsideUploadsRoot(storagePath)) {
-    return;
-  }
+  const privatePath = resolveStoredCardPhoto(storagePath);
+  if (!privatePath) return;
 
   try {
-    await unlink(storagePath);
+    await unlink(privatePath);
   } catch {
     // Missing files should not break organizer actions or metadata cleanup.
   }

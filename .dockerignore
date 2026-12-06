@@ -10,6 +10,7 @@ tmp/
 data/*.json
 data/public-share-media
 public/uploads
+data/private-card-media
 backups
 logs
 output

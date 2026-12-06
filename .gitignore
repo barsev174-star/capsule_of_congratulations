@@ -20,6 +20,7 @@ data/event-reminders.json
 data/card-recovery-tokens.json
 data/telemetry-events.json
 data/public-share-media/
+data/private-card-media/
 public/uploads/
 docs/*.png
 !docs/Аватары.png

@@ -2,20 +2,32 @@ import { NextResponse } from "next/server";
 import { getCardDraftByPublicSlug } from "@/lib/cards/repository";
 import { getCardLifecycleByPublicSlug } from "@/lib/cards/lifecycle-repository";
 import { getClosedGiftPollParticipantState, getGiftPollTeaser, getParticipantGiftPoll, upsertGiftVote } from "@/lib/gift-polls/repository";
+import { mediaLinkSlug, setMediaLinkGrant } from "@/lib/media/link-grants";
+import { canJoinCollection } from "@/lib/cards/lifecycle";
 import { hashParticipantToken, isParticipantToken } from "@/lib/participants/token";
 
 const tokenFrom = (request: Request) => request.headers.get("x-participant-token") ?? "";
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const card = await getCardDraftByPublicSlug(slug);
+  const reply = (data: unknown) => NextResponse.json(data, { headers: { "Cache-Control": "private, no-store" } });
+  if (!mediaLinkSlug.test(slug)) return reply({ poll: null, teaser: null });
+  const lifecycle = await getCardLifecycleByPublicSlug(slug);
+  if (!lifecycle || lifecycle.deletedAt || lifecycle.purgedAt || lifecycle.isHidden || lifecycle.collectionStatus === "DRAFT") {
+    return reply({ poll: null, teaser: null });
+  }
   const token = tokenFrom(request);
-  if (!card) return NextResponse.json({ poll: null, teaser: null });
-  if (!isParticipantToken(token)) return NextResponse.json({ poll: null, teaser: await getGiftPollTeaser(card.id) });
-  const participantTokenHash = hashParticipantToken(token);
-  const poll = await getParticipantGiftPoll(card.id, participantTokenHash);
-  if (poll) return NextResponse.json({ poll });
-  return NextResponse.json({ poll: null, closed: await getClosedGiftPollParticipantState(card.id, participantTokenHash) });
+  const participantHash = isParticipantToken(token) ? hashParticipantToken(token) : undefined;
+  const { id } = lifecycle;
+  const open = canJoinCollection(lifecycle);
+  const teaser = open && !participantHash ? await getGiftPollTeaser(id) : null;
+  const poll = open && participantHash ? await getParticipantGiftPoll(id, participantHash) : null;
+  const closed = !poll && participantHash ? await getClosedGiftPollParticipantState(id, participantHash) : null;
+  const response = reply(poll ? { poll } : participantHash ? { poll: null, closed } : { poll: null, teaser });
+  if (poll || teaser || closed) {
+    setMediaLinkGrant(response, "gift-options", id, { slug, participantHash });
+  }
+  return response;
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {

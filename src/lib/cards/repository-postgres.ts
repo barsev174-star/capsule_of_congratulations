@@ -448,6 +448,7 @@ export const purgeCardToTombstone = async (cardId: string): Promise<PurgedCardMe
     );
     // Delete personal/card content, but retain the card row and financial/audit
     // records that reference it. The latter use ON DELETE RESTRICT by design.
+    await client.query("INSERT INTO private_card_media_purge(card_id) VALUES ($1) ON CONFLICT DO NOTHING", [cardId]);
     await client.query("DELETE FROM gift_polls WHERE card_id = $1", [cardId]);
     await client.query(
       `DELETE FROM public_card_share_photos

@@ -2,6 +2,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { basename, extname, join, resolve, sep } from "node:path";
 import sharp from "sharp";
+import { resolveStoredCardPhoto } from "@/lib/media/private-upload-paths";
 
 // Public derivatives are deliberately kept outside Next's static `public/` tree.
 // They are served only after the share token and lifecycle have been checked.
@@ -113,7 +114,9 @@ export const sanitizePublicSharePhoto = async (
 };
 
 export const createPublicSharePhotoDerivative = async ({ publicShareId, sourceStoragePath, sourceFileName, mimeType, normalizeOrientation = false }: PublicSharePhotoSource): Promise<StoredPublicSharePhoto> => {
-  const source = await readFile(sourceStoragePath);
+  const privatePath = resolveStoredCardPhoto(sourceStoragePath);
+  if (!privatePath) throw new Error("Invalid card photo source");
+  const source = await readFile(privatePath);
   const sanitized = await sanitizePublicSharePhoto(source, mimeType, normalizeOrientation);
   const extension = extname(sourceFileName).toLowerCase() || (mimeType === "image/png" ? ".png" : mimeType === "image/webp" ? ".webp" : ".jpg");
   const fileName = `${randomUUID()}${extension}`;
