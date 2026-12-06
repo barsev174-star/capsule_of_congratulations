@@ -40,6 +40,9 @@ COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/infra/certs ./infra/certs
 COPY --from=builder /personal-gift-release ./gift-runtime
 
+ARG SLOVESTO_BUILD_REVISION
+LABEL org.opencontainers.image.revision=$SLOVESTO_BUILD_REVISION
+
 RUN mkdir -p data/private-card-media
 
 EXPOSE 3000
