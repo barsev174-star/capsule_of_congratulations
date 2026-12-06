@@ -37,12 +37,12 @@ export function GiftSite({ product, children }: Readonly<{ product?: Product; ch
   );
 }
 
-export function GiftProductImage({ product, image = product.marketing.image, eager = false }: {
-  product: Product; image?: Product["marketing"]["image"]; eager?: boolean
+export function GiftProductImage({ product, image = product.marketing.image, eager = false, sizes }: {
+  product: Product; image?: Product["marketing"]["image"]; eager?: boolean; sizes?: string
 }) {
   const { file, alt, width, height } = image;
-  return <Image src={personalGiftPaths.runtime(product, file)} alt={alt} width={width} height={height}
-    loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} unoptimized />;
+  return <Image src={personalGiftPaths.marketingImage(product, file)} alt={alt} width={width} height={height}
+    sizes={sizes} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} />;
 }
 
 export const createGiftLabel = "Создать подарок бесплатно";

@@ -39,6 +39,7 @@ export type AdvertisingTouch = Tags & {
 
 export type BrowserAttribution = {
   firstTouch: AdvertisingTouch;
+  recipientTouch?: AdvertisingTouch;
   lastNonDirectTouch?: AdvertisingTouch;
   firstAdvertisingTouch?: AdvertisingTouch;
   advertisingTouch?: AdvertisingTouch;
@@ -55,6 +56,7 @@ export type AdvertisingSnapshot = {
   consentObserved?: true;
   consentVersion?: string;
   firstTouch?: AdvertisingTouch;
+  recipientTouch?: AdvertisingTouch;
   lastNonDirectTouch?: AdvertisingTouch;
   firstAdvertisingTouch?: AdvertisingTouch;
   advertisingTouch?: AdvertisingTouch;
@@ -148,6 +150,10 @@ export function readLandingTouch(path: string, search: string, externalReferrer:
   const tags = readTags((key) => params.getAll(key).length === 1 ? params.get(key) : null);
   const touch: AdvertisingTouch = { landing_path: path, landing_type: type, at: now.toISOString(), kind: "unknown", ...tags };
   if (Object.keys(tags).length) return { ...touch, kind: "tagged" };
+  const entry = params.getAll("from");
+  if (path === advertisingLandings.snowGlobe && entry.length === 1 && entry[0] === "gift_recipient") {
+    return { ...touch, kind: "referral", utm_source: "gift_recipient", utm_medium: "referral" };
+  }
   try {
     const referrer = new URL(externalReferrer);
     if (!["http:", "https:"].includes(referrer.protocol) ||
@@ -188,6 +194,18 @@ export function readLegacyFirstTouch(value: string | undefined, now: Date): Adve
   return { ...first, kind: first.utm_source || first.utm_medium || first.utm_campaign ? "tagged" : "unknown" };
 }
 
+export const isGiftRecipientLanding = (path: string, search: string) => {
+  const entry = new URLSearchParams(search).getAll("from");
+  return path === advertisingLandings.snowGlobe && entry.length === 1 && entry[0] === "gift_recipient";
+};
+
+const recipientReferral = (touch?: AdvertisingTouch): AdvertisingTouch | undefined =>
+  touch?.kind === "referral" && touch.landing_path === advertisingLandings.snowGlobe &&
+  touch.utm_source === "gift_recipient" && touch.utm_medium === "referral"
+    ? { kind: "referral", landing_path: touch.landing_path, landing_type: "snowGlobe", at: touch.at,
+        utm_source: "gift_recipient", utm_medium: "referral" }
+    : undefined;
+
 export function parseBrowserAttribution(value: string | undefined, now = new Date()): BrowserAttribution | null {
   if (!value || value.length > 3_800) return null;
   try {
@@ -204,7 +222,8 @@ export function parseBrowserAttribution(value: string | undefined, now = new Dat
       .filter((touch): touch is AdvertisingTouch => Boolean(touch))
       .sort((left, right) => left.at.localeCompare(right.at))[0];
     if (!firstTouch) return null;
-    return { firstTouch, lastNonDirectTouch, firstAdvertisingTouch, advertisingTouch,
+    const recipientTouch = recipientReferral(parseTouch(raw.recipientTouch, now)) ?? recipientReferral(lastNonDirectTouch) ?? recipientReferral(firstTouch);
+    return { firstTouch, lastNonDirectTouch, firstAdvertisingTouch, advertisingTouch, recipientTouch,
       consentVersion: raw.consentVersion, consentExpiresAt: raw.consentExpiresAt };
   } catch {
     return null;
@@ -224,6 +243,7 @@ export function updateBrowserAttribution(
     consentVersion: LEGAL_VERSIONS.analyticsConsent,
     consentExpiresAt,
     firstTouch: existing?.firstTouch ?? legacyFirstTouch ?? touch,
+    recipientTouch: recipientReferral(touch) ?? existing?.recipientTouch,
     lastNonDirectTouch: touch.kind !== "unknown" ? touch : existing?.lastNonDirectTouch,
     firstAdvertisingTouch: existing?.firstAdvertisingTouch ?? existing?.advertisingTouch ?? (isTaggedDirect(touch) ? touch : undefined),
     advertisingTouch: ad
@@ -253,6 +273,7 @@ export function buildAdvertisingSnapshot(value?: string, entryPoint?: Advertisin
     consentObserved: attribution ? true : undefined,
     consentVersion: attribution?.consentVersion,
     firstTouch: attribution?.firstTouch,
+    recipientTouch: attribution?.recipientTouch,
     lastNonDirectTouch: attribution?.lastNonDirectTouch,
     firstAdvertisingTouch: attribution?.firstAdvertisingTouch,
     advertisingTouch

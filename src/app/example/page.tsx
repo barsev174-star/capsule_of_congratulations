@@ -1,12 +1,8 @@
-import { FinalCard } from "@/components/final-card/final-card";
 import type { Metadata } from "next";
-import { TemplateCardRenderer } from "@/components/templates/template-card-renderer";
-import { exampleCardModel, kindergartenDoodlesDemoCardModel, routeAdventureDemoCardModel, schoolClassicDemoCardModel, schoolScrapbookDemoCardModel, teamEditorialDemoCardModel } from "@/lib/example-card";
-import { requireTemplateRenderer } from "@/lib/templates/dispatcher";
 import { ExampleExperience } from "./example-experience";
-import { birthdayExampleCardModel } from "@/lib/birthday-example";
+import { ExampleCard } from "./example-card";
 import { isBirthdayExample } from "@/lib/birthday-scenario";
-import { resolveDemoAnimationId, resolveDemoOpenSource, resolveDemoTemplateId, type NewYearExampleId } from "./example-query";
+import { resolveDemoAnimationId, resolveDemoOpenSource, resolveDemoTemplateId } from "./example-query";
 import { getNewYearExample } from "./new-year-example";
 import { AnalyticsPreferencesButton } from "@/components/analytics/yandex-metrika-consent";
 import footerStyles from "@/app/_home/footer.module.css";
@@ -16,7 +12,10 @@ export const metadata: Metadata = {
   title: "Пример групповой онлайн-открытки",
   description: "Посмотрите, как поздравления и фотографии превращаются в тёплую групповую онлайн-открытку Slovesto.",
   alternates: { canonical: "/example" },
-  openGraph: { url: "/example" }
+  openGraph: {
+    url: "/example",
+    images: [{ url: "/assets/example/og-example.webp", width: 1200, height: 630, alt: "Пример групповой онлайн-открытки Slovesto" }]
+  }
 };
 
 type ExamplePageProps = {
@@ -38,31 +37,19 @@ export default async function ExamplePage({ searchParams }: ExamplePageProps) {
   const birthdayScenario = isBirthdayExample(rawTemplate, Array.isArray(scenario) ? scenario[0] : scenario);
   const initialTemplateId = resolveDemoTemplateId(rawTemplate, rawTheme);
   const initialDemoOpenSource = resolveDemoOpenSource(rawPreview);
-  const schoolDispatch = requireTemplateRenderer("school-scrapbook");
-  const schoolClassicDispatch = requireTemplateRenderer("school-classic");
-  const kindergartenDoodlesDispatch = requireTemplateRenderer("kindergarten-doodles");
-  const teamEditorialDispatch = requireTemplateRenderer("team-editorial");
-  if (schoolDispatch.kind !== "universal-v1") {
-    throw new Error("Шаблон school-scrapbook должен использовать универсальный рендерер.");
-  }
-  if (schoolClassicDispatch.kind !== "universal-v1") {
-    throw new Error("Школьный классический шаблон должен использовать универсальный рендерер.");
-  }
-  if (kindergartenDoodlesDispatch.kind !== "universal-v1") {
-    throw new Error("Шаблон воспитателю должен использовать универсальный рендерер.");
-  }
-  if (teamEditorialDispatch.kind !== "universal-v1") {
-    throw new Error("Шаблон «Вместе» должен использовать универсальный рендерер.");
-  }
 
-  const newYearDemo = (id: NewYearExampleId) => {
-    const { dispatch, model, introScene } = getNewYearExample(id);
-    return { model, introScene, card: <TemplateCardRenderer dispatch={dispatch} model={model} surface="private" actionContext="demo" /> };
-  };
+  const selectedTemplateId = initialTemplateId ?? "paper-birthday";
+  const red = getNewYearExample("new-year-red");
+  const green = getNewYearExample("new-year-green");
+  const seasonal = selectedTemplateId === "new-year-red" ? red
+    : selectedTemplateId === "new-year-green" ? green : undefined;
+  const openedCard = birthdayScenario || initialDemoOpenSource
+    ? <ExampleCard templateId={selectedTemplateId} birthdayScenario={birthdayScenario} />
+    : undefined;
 
   return (<>
     <ExampleExperience
-      key={`${initialTemplateId ?? "default"}:${initialDemoOpenSource ?? "catalog"}`}
+      key={`${selectedTemplateId}:${initialDemoOpenSource ?? "catalog"}:${rawAnimation ?? ""}`}
       birthdayScenario={birthdayScenario}
       initialTemplateId={initialTemplateId}
       initialAnimationId={resolveDemoAnimationId(rawAnimation)}
@@ -70,18 +57,10 @@ export default async function ExamplePage({ searchParams }: ExamplePageProps) {
       introVariant={rawIntro === "legacy" ? "legacy" : "assembled"}
       forceFullMotion={rawMotion === "full"}
       previewPhotoCount={previewPhotoCount}
-      routeChildren={<FinalCard model={routeAdventureDemoCardModel} />}
-      schoolChildren={<TemplateCardRenderer dispatch={schoolDispatch} model={schoolScrapbookDemoCardModel} surface="private" />}
-      schoolClassicChildren={<TemplateCardRenderer dispatch={schoolClassicDispatch} model={schoolClassicDemoCardModel} surface="private" />}
-      kindergartenDoodlesChildren={<TemplateCardRenderer dispatch={kindergartenDoodlesDispatch} model={kindergartenDoodlesDemoCardModel} surface="private" />}
-      teamEditorialChildren={<TemplateCardRenderer dispatch={teamEditorialDispatch} model={teamEditorialDemoCardModel} surface="private" />}
-      newYearDemos={{
-        "new-year-red": newYearDemo("new-year-red"),
-        "new-year-green": newYearDemo("new-year-green")
-      }}
-    >
-      <FinalCard model={birthdayScenario ? birthdayExampleCardModel : exampleCardModel} creationScenario={birthdayScenario ? "birthday" : undefined} />
-    </ExampleExperience>
+      openedCard={openedCard}
+      introScene={openedCard ? seasonal?.introScene : undefined}
+      newYearDemos={{ "new-year-red": red.model, "new-year-green": green.model }}
+    />
     <footer className={styles.analyticsFooter}>
       <AnalyticsPreferencesButton className={footerStyles.analyticsButton} />
     </footer>

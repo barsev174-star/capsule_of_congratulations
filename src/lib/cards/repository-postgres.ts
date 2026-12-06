@@ -329,7 +329,10 @@ export const getCardDraftByManageToken = async (identifier: string) => {
   return result.rows[0] ? mapCard(result.rows[0]) : null;
 };
 export const getCardDraftByLegacyManageToken = (manageToken: string) => selectCardBy("manage_token", manageToken);
-export const getCardDraftById = (cardId: string) => selectCardBy("id", cardId, true);
+const cardUuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+
+export const getCardDraftById = async (cardId: string) =>
+  cardUuid.test(cardId) ? selectCardBy("id", cardId, true) : null;
 
 export const claimCardOrganizerEmail = async (cardId: string, email: string) => {
   const result = await getPostgresPool().query<CardRow>(

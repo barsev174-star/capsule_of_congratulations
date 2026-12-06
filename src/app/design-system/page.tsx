@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FaqSection } from "../_home/faq-section";
 import { HomeHeader } from "../_home/header";
@@ -62,6 +63,7 @@ export default function DesignSystemPage() {
                 <button className="slv-button slv-button--primary" type="button" disabled>Сохранение</button>
               </div>
               <span className="slv-chip">Бесплатный предпросмотр</span>
+              <p><Link className="slv-credit-link" href="/podarki/snezhnyy-shar">Создано в Slovesto</Link></p>
             </article>
             <article className={`slv-card ${styles.example}`}>
               <h3 className="slv-heading-3">Мобильная форма</h3>

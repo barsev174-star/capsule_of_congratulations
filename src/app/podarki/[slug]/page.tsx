@@ -17,7 +17,7 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const product = await configuredBySlug((await params).slug);
   if (!product) notFound();
-  const { title, description, image, video } = product.marketing;
+  const { title, seoDescription: description, image, video } = product.marketing;
   const url = personalGiftPaths.product(product.slug);
   const media = personalGiftMarketingMediaEnabled(product);
   return {
@@ -27,9 +27,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     robots: { index: personalGiftPublicEnabled(), follow: true },
     openGraph: {
       title, description, url,
-      images: media ? [{ url: personalGiftPaths.runtime(product, image.file), alt: image.alt, width: image.width, height: image.height }]
+      images: media ? [{ url: personalGiftPaths.marketingImage(product, image.file), alt: image.alt, width: image.width, height: image.height }]
         : ["/brand/og-default-1200x630.png"],
-      videos: media ? [{ url: personalGiftPaths.runtime(product, video.file), type: "video/mp4", width: video.width, height: video.height }] : undefined
+      videos: media ? [{ url: new URL(personalGiftPaths.runtime(product, video.file), "https://slovesto.ru").href, type: "video/mp4", width: video.width, height: video.height }] : undefined
     }
   };
 }
@@ -50,7 +50,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
     name: marketing.name,
     description: marketing.description,
     url: productUrl,
-    ...(media && { image: new URL(personalGiftPaths.runtime(product, marketing.image.file), site).href }),
+    ...(media && { image: new URL(personalGiftPaths.marketingImage(product, marketing.image.file), site).href }),
     offers: {
       "@type": "Offer",
       url: productUrl,
@@ -87,23 +87,23 @@ export default async function PersonalGiftProduct({ params }: Props) {
       <section id="hero" className={`slv-container ${styles.hero} ${!media ? styles.withoutMedia : ""}`}>
         <div className={styles.heroBody}>
           <h1 className="slv-heading-1 text-balance">{marketing.headline}</h1>
-          <p>{marketing.description}</p>
-          <div className={styles.heroPrice}><strong className="slv-price">{price}</strong><span>за один подарок</span></div>
+          <p>{marketing.intro}</p>
+          <div className={styles.heroPrice}><strong className="slv-price">{price}</strong><span>за вручение</span></div>
           <GiftProductActions product={product} />
           {create && <ul className={styles.chips} aria-label="Условия создания подарка">
-            {["Без регистрации", "Бесплатный предпросмотр", salesOpen ? "Оплата перед вручением" : "Вручение пока недоступно"].map((item) => (
+            {["Без регистрации", "Создание и предпросмотр бесплатно", salesOpen ? "Оплата перед вручением" : "Вручение пока недоступно"].map((item) => (
               <li key={item} className="slv-chip">{item}</li>
             ))}
           </ul>}
         </div>
         {media && <div className={styles.heroArt}>
-          <GiftProductImage product={product} eager />
+          <GiftProductImage product={product} eager sizes="(max-width: 900px) calc(100vw - 32px), (max-width: 1240px) 49vw, 600px" />
         </div>}
       </section>
 
       <section id="how-it-works" className={`slv-container ${styles.section} ${styles.story} ${!media ? styles.withoutMedia : ""}`}>
         {media && <GiftVideo src={`${personalGiftPaths.runtime(product, marketing.video.file)}?v=b-g4`}
-          poster={personalGiftPaths.runtime(product, marketing.video.poster)}
+          poster={personalGiftPaths.marketingImage(product, marketing.video.poster)}
           width={marketing.video.width} height={marketing.video.height} label="Как оживает снежный шар" />}
         <div>
           <h2 className="slv-heading-2">Как оживает подарок</h2>
@@ -121,9 +121,9 @@ export default async function PersonalGiftProduct({ params }: Props) {
             <article key={title} className={`slv-card ${styles.feature}`}>
               {media && <div className={images.length > 1 ? styles.featurePair : styles.featureMedia}>
                 {images.map((image, index) => images.length === 1
-                  ? <GiftProductImage key={image.file} product={product} image={image} />
+                  ? <GiftProductImage key={image.file} product={product} image={image} sizes="(max-width: 640px) calc(100vw - 32px), 380px" />
                   : <figure key={image.file}>
-                      <GiftProductImage product={product} image={image} />
+                      <GiftProductImage product={product} image={image} sizes="(max-width: 640px) 48vw, 190px" />
                       <figcaption>{index === 0 ? "Рассвет" : "Вечер"}</figcaption>
                     </figure>)}
               </div>}

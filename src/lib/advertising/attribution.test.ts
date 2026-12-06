@@ -87,6 +87,30 @@ describe("advertising attribution", () => {
     });
   });
 
+  it("attributes a recipient link locally without changing Direct or forwarding its marker to Metrika", () => {
+    const landing = advertisingLandings.snowGlobe;
+    const query = "?from=gift_recipient";
+    const referral = touch(landing, query, 0);
+    expect(referral).toMatchObject({ kind: "referral", utm_source: "gift_recipient", utm_medium: "referral" });
+    expect(touch("/", query, 0).kind).toBe("unknown");
+    expect(touch(landing, query + "&from=gift_recipient", 0).kind).toBe("unknown");
+    expect(metrikaAdvertisingParams(query).toString()).toBe("");
+    expect(isMetrikaSafePageQuery(query)).toBe(false);
+
+    const paid = touch(landing, "?utm_source=yandex&utm_medium=cpc&direct_campaign_id=123", 1);
+    const state = updateBrowserAttribution(null, paid, consentTill);
+    const returned = buildAdvertisingSnapshot(format(updateBrowserAttribution(state, referral, consentTill)));
+    expect(returned.lastNonDirectTouch?.utm_source).toBe("gift_recipient");
+    expect(returned.advertisingTouch?.direct_campaign_id).toBe("123");
+    const later = updateBrowserAttribution(updateBrowserAttribution(state, referral, consentTill),
+      touch("/example", "?utm_source=telegram", 0), consentTill);
+    expect(buildAdvertisingSnapshot(format(later))).toMatchObject({
+      firstTouch: { utm_source: "yandex" },
+      lastNonDirectTouch: { utm_source: "telegram" },
+      recipientTouch: { kind: "referral", utm_source: "gift_recipient", landing_path: landing }
+    });
+  });
+
   it("expires touches independently and requires current observed consent", () => {
     const old = updateBrowserAttribution(null, touch("/", "?utm_source=yandex&utm_medium=cpc", 91), consentTill);
     const current = updateBrowserAttribution(old, touch("/example", "?utm_source=telegram", 8), consentTill);

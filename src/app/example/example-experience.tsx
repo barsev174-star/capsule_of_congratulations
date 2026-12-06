@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useTransition, type KeyboardEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { BrandLogo } from "@/components/brand/brand-logo";
@@ -30,13 +31,9 @@ import styles from "./example.module.css";
 export type DemoTemplateId = "paper-birthday" | "route-adventure" | "school-scrapbook" | "school-classic" | "kindergarten-doodles" | "team-editorial" | NewYearExampleId;
 
 type Props = {
-  children: ReactNode;
-  routeChildren: ReactNode;
-  schoolChildren: ReactNode;
-  schoolClassicChildren: ReactNode;
-  kindergartenDoodlesChildren: ReactNode;
-  teamEditorialChildren: ReactNode;
-  newYearDemos: Record<NewYearExampleId, { model: UniversalTemplateViewModel; card: ReactNode; introScene?: GiftIntroProps["previewScene"] }>;
+  openedCard?: ReactNode;
+  newYearDemos: Record<NewYearExampleId, Pick<UniversalTemplateViewModel, "recipientName" | "fromLabel" | "messagePhotos" | "memoryPhotos" | "mainGreeting" | "privateQuotes" | "contributions" | "qualities">>;
+  introScene?: GiftIntroProps["previewScene"];
   initialTemplateId?: DemoTemplateId;
   initialAnimationId?: GiftAnimationId;
   initialDemoOpenSource?: DemoOpenSource;
@@ -63,12 +60,12 @@ const demoTemplateMeta: Record<DemoTemplateId, { name: string; preview: string; 
   "new-year-green": newYearThemeCatalog.green,
   "paper-birthday": {
     name: "Бумажный классический",
-    preview: "/assets/example/template-paper-thumb.png",
+    preview: "/assets/example/template-paper-thumb.webp",
     objectPosition: "center"
   },
   "route-adventure": {
     name: "Маршрут",
-    preview: "/assets/landing/template-route-adventure-preview.png",
+    preview: "/assets/example/template-route-thumb.webp",
     objectPosition: "center"
   },
   "school-scrapbook": {
@@ -106,29 +103,20 @@ const StoryPhotoPlaceholder = () => (
   </svg>
 );
 
-export const ExampleExperience = ({ children, routeChildren, schoolChildren, schoolClassicChildren, kindergartenDoodlesChildren, teamEditorialChildren, newYearDemos, initialTemplateId, initialAnimationId, initialDemoOpenSource, birthdayScenario = false, introVariant = "assembled", forceFullMotion = false, previewPhotoCount = 3 }: Props) => {
-  const [demoOpenSource, setDemoOpenSource] = useState<DemoOpenSource | null>(initialDemoOpenSource ?? null);
+export const ExampleExperience = ({ openedCard, newYearDemos, introScene, initialTemplateId, initialAnimationId, initialDemoOpenSource, birthdayScenario = false, introVariant = "assembled", forceFullMotion = false, previewPhotoCount = 3 }: Props) => {
+  const router = useRouter();
+  const [isOpening, startOpening] = useTransition();
   const [selectedTemplateId, setSelectedTemplateId] = useState<DemoTemplateId>(initialTemplateId ?? "paper-birthday");
   const [revealTypeOverride, setRevealTypeOverride] = useState(initialAnimationId);
-  const demoModelByTemplate: Record<DemoTemplateId, typeof exampleCardModel | typeof schoolScrapbookDemoCardModel> = {
+  const demoModelByTemplate = {
     "paper-birthday": birthdayScenario ? birthdayExampleCardModel : exampleCardModel,
     "route-adventure": routeAdventureDemoCardModel,
     "school-scrapbook": schoolScrapbookDemoCardModel,
     "school-classic": schoolClassicDemoCardModel,
     "kindergarten-doodles": kindergartenDoodlesDemoCardModel,
     "team-editorial": teamEditorialDemoCardModel,
-    "new-year-red": newYearDemos["new-year-red"].model,
-    "new-year-green": newYearDemos["new-year-green"].model
-  };
-  const demoChildrenByTemplate: Record<DemoTemplateId, ReactNode> = {
-    "paper-birthday": children,
-    "route-adventure": routeChildren,
-    "school-scrapbook": schoolChildren,
-    "school-classic": schoolClassicChildren,
-    "kindergarten-doodles": kindergartenDoodlesChildren,
-    "team-editorial": teamEditorialChildren,
-    "new-year-red": newYearDemos["new-year-red"].card,
-    "new-year-green": newYearDemos["new-year-green"].card
+    "new-year-red": newYearDemos["new-year-red"],
+    "new-year-green": newYearDemos["new-year-green"]
   };
   const demoIntroByTemplate: Record<DemoTemplateId, {
     subtitle: string;
@@ -258,14 +246,12 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
     const update = () => {
       frame = 0;
       if (window.innerWidth < 1100) {
-        section.style.removeProperty("--parallax-front");
         section.style.removeProperty("--parallax-back");
         return;
       }
       const rect = section.getBoundingClientRect();
       const offset = (rect.top + rect.height / 2 - window.innerHeight / 2) / (window.innerHeight / 2);
       const clamped = Math.max(-1, Math.min(1, offset));
-      section.style.setProperty("--parallax-front", `${(-clamped * 5).toFixed(2)}px`);
       section.style.setProperty("--parallax-back", `${(-clamped * 2.5).toFixed(2)}px`);
     };
     const onScroll = () => {
@@ -320,6 +306,7 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
   };
 
   const openDemo = (source: DemoOpenSource) => {
+    if (isOpening) return;
     sendClientTelemetry("demo_animation_started", {
       route: "/example",
       source,
@@ -331,27 +318,30 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
       template: selectedTemplateId,
       animation: selectedRevealType
     });
-    setDemoOpenSource(source);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const query = new URLSearchParams(location.search);
+    query.set("template", selectedTemplateId);
+    query.set("animation", selectedRevealType);
+    query.set("preview", source === "animation_preview" ? "animation" : "recipient");
+    startOpening(() => router.push("/example?" + query.toString()));
   };
 
   const scrollToTemplates = () => {
     document.querySelector('[data-demo-step="template"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  if (birthdayScenario || demoOpenSource) {
+  if (openedCard) {
     return (
       <GiftIntro
         recipientName={selectedDemoModel.recipientName}
         variant={introVariant}
-        forceFullMotion={forceFullMotion || demoOpenSource === "animation_preview"}
+        forceFullMotion={forceFullMotion || initialDemoOpenSource === "animation_preview"}
         subtitle={demoIntroByTemplate[selectedTemplateId].subtitle}
         fromLabel={selectedDemoModel.fromLabel}
         previewKicker={demoIntroByTemplate[selectedTemplateId].kicker}
         previewPreset={demoIntroByTemplate[selectedTemplateId].preset}
         visualPreset={demoIntroByTemplate[selectedTemplateId].visualPreset}
         previewDecor={demoIntroByTemplate[selectedTemplateId].decor}
-        previewScene={isNewYear ? newYearDemos[selectedTemplateId].introScene : undefined}
+        previewScene={introScene}
         templateId={selectedProductTemplateId}
         templateTheme={selectedTemplateTheme}
         animationId={selectedRevealType}
@@ -369,7 +359,7 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
           animation: selectedRevealType
         })}
       >
-        {demoChildrenByTemplate[selectedTemplateId]}
+        {openedCard}
       </GiftIntro>
     );
   }
@@ -400,7 +390,7 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
   );
 
   return (
-    <main className={styles.page}>
+    <main className={styles.page} aria-busy={isOpening}>
       <div className={styles.shell}>
         <header className={styles.header}>
           <ScrollReveal variant="fade-down" duration={420}>
@@ -450,12 +440,13 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
           <div {...heroVisual} className={styles.heroVisual} aria-hidden="true">
             <div className={styles.heroAssetWrap}>
               <Image
-                src="/assets/example/hero-envelope.png"
+                src="/assets/example/hero-envelope.webp"
                 alt=""
                 width={1536}
                 height={1024}
                 className={styles.heroAsset}
-                priority
+                fetchPriority="high"
+                loading="eager"
                 sizes="(max-width: 1020px) 90vw, 540px"
               />
             </div>
@@ -531,7 +522,7 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
               >
                 <div className={styles.templateCardThumb}>
                   <Image
-                    src="/assets/example/template-paper-thumb.png"
+                    src={demoTemplateMeta["paper-birthday"].preview}
                     alt=""
                     fill
                     sizes="(max-width: 640px) 92vw, (max-width: 900px) 45vw, 33vw"
@@ -546,6 +537,9 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
                   <span>День рождения от друзей и коллег</span>
                 </div>
               </button>
+              <Link href="/gruppovaya-otkrytka/den-rozhdeniya" className={styles.seasonalLandingLink}>
+                Как собрать открытку на день рождения <span aria-hidden="true">→</span>
+              </Link>
             </ScrollReveal>
 
             <ScrollReveal variant="slide-right" duration={560} delay={120}>
@@ -557,7 +551,7 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
               >
                 <div className={styles.templateCardThumb}>
                   <Image
-                    src="/assets/landing/template-route-adventure-preview.png"
+                    src={demoTemplateMeta["route-adventure"].preview}
                     alt=""
                     fill
                     sizes="(max-width: 640px) 92vw, (max-width: 900px) 45vw, 33vw"
@@ -598,6 +592,9 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
                   <span>Повышение, важный этап или благодарность от команды</span>
                 </div>
               </button>
+              <Link href="/gruppovaya-otkrytka/kollege" className={styles.seasonalLandingLink}>
+                Как поздравить коллегу от команды <span aria-hidden="true">→</span>
+              </Link>
             </ScrollReveal>
 
             <ScrollReveal variant="slide-right" duration={560} delay={320}>
@@ -624,6 +621,9 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
                   <span>Благодарность учителю от учеников и родителей</span>
                 </div>
               </button>
+              <Link href="/gruppovaya-otkrytka/uchitelyu" className={styles.seasonalLandingLink}>
+                Как собрать открытку учителю <span aria-hidden="true">→</span>
+              </Link>
             </ScrollReveal>
 
             <ScrollReveal variant="slide-right" duration={560} delay={400}>
@@ -676,6 +676,9 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
                   <span>Благодарность воспитателю от детей, родителей и коллег</span>
                 </div>
               </button>
+              <Link href="/gruppovaya-otkrytka/vospitatelyu" className={styles.seasonalLandingLink}>
+                Как собрать открытку воспитателю <span aria-hidden="true">→</span>
+              </Link>
             </ScrollReveal>
           </div>
 
@@ -880,7 +883,7 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
           </div>
 
           <div className={styles.animationAction}>
-            <button type="button" className={styles.primaryButton} onClick={() => openDemo("animation_preview")}>
+            <button type="button" className={styles.primaryButton} disabled={isOpening} onClick={() => openDemo("animation_preview")}>
               <span aria-hidden="true">▶</span>
               Посмотреть анимацию
             </button>
@@ -914,15 +917,12 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
               role="img"
               aria-label={`Фрагмент готовой открытки «${demoTemplateMeta[selectedTemplateId].name}»`}
             >
-              <iframe
-                key={selectedTemplateId}
-                src={`/example/recipient-preview?template=${selectedTemplateId}`}
-                title={`Реальная открытка «${demoTemplateMeta[selectedTemplateId].name}»`}
-                className={styles.recipientPreviewFrame}
-                scrolling="no"
-                tabIndex={-1}
-                aria-hidden="true"
-                loading="lazy"
+              <Image
+                src={demoTemplateMeta[selectedTemplateId].preview}
+                alt=""
+                fill
+                sizes="(max-width: 760px) calc(100vw - 48px), (max-width: 1020px) 90vw, 680px"
+                className={styles.recipientPreviewImage}
               />
             </div>
 
@@ -936,6 +936,7 @@ export const ExampleExperience = ({ children, routeChildren, schoolChildren, sch
                 {...previewCta}
                 type="button"
                 className={styles.primaryButton}
+                disabled={isOpening}
                 onClick={() => openDemo("recipient_view")}
               >
                 Открыть выбранную открытку

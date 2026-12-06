@@ -18,6 +18,8 @@ export type PersonalGiftProduct = {
     name: string;
     title: string;
     description: string;
+    seoDescription: string;
+    intro: string;
     headline: string;
     image: GiftArtwork;
     video: { file: string; poster: string; width: number; height: number };
@@ -85,6 +87,8 @@ export const personalGiftPaths = {
   edit: (token: string) => `/p/edit/${encodeURIComponent(token)}`,
   manage: (token: string) => `/p/manage/${encodeURIComponent(token)}`,
   recipient: (token: string) => `/p/${encodeURIComponent(token)}`,
+  marketingImage: (product: PersonalGiftProduct, file: string) =>
+    `/assets/podarki/${product.slug}/${product.templateVersion}/${file}`,
   runtime: (product: PersonalGiftProduct, file: string) =>
     `/api/personal-gifts/${product.slug}/runtime/${product.templateVersion}/${file}`
 };

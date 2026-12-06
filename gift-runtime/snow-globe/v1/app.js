@@ -37,6 +37,7 @@ const handoff = recipientToken ? await receiveGift(recipientToken, ownerPreview,
   ui.giftLoading.querySelector('[role="status"]').textContent = error.message;
   throw error;
 }) : null;
+const recipientCreditEnabled = requested.get("credit") === "1" && handoff && !ownerPreview && !inspecting;
 const reportGift = event => {
   if (!document.cookie.split('; ').some(c => c.startsWith('slv_advertising_touch='))) return Promise.resolve(false);
   if (inspecting || !handoff || (ownerPreview && event !== 'preview')) return Promise.resolve(false);
@@ -64,7 +65,7 @@ const sound = !preview ? createSound({preference:'slovesto-snow-audio-muted'}) :
 let editorVisible = true, editorTitle = '', sampleRequest;
 let immersive = false;
 const immersiveChrome = [ui.giftHeading,ui.sceneThemes,ui.giftProgressPanel,
-  document.querySelector('.toolbar'),ui.demoDetails,ui.giftBrand,ui.audioTools];
+  document.querySelector('.toolbar'),ui.demoDetails,ui.giftBrand,ui.giftRecipientCredit,ui.audioTools];
 if (inEditor) {
   document.body.classList.add('recipient-mode', 'editor-scene');
   ui.giftHeading.hidden = false;
@@ -1020,7 +1021,13 @@ renderer.setAnimationLoop((now) => {
   const previous=transformation;
   const quiet = finaleQuiet();
   transformation=finale.step(Math.min(span/1000,.66),quiet);
-  if(previous.mode==='playing' && transformation.mode==='complete' && transformation.kind==='full') optionalMilestone('finaleEnd');
+  if (previous.mode === 'playing' && transformation.mode === 'complete' && transformation.kind === 'full') {
+    optionalMilestone('finaleEnd');
+    if (recipientCreditEnabled && gift?.progress.finished) {
+      ui.giftBrand.hidden = true;
+      ui.giftRecipientCredit.hidden = false;
+    }
+  }
   const oldRead = readLight;
   readLight = reduceMotion || Math.abs(readLight-readTarget)<.004 ? readTarget :
     THREE.MathUtils.damp(readLight,readTarget,4.1,span/1000);
