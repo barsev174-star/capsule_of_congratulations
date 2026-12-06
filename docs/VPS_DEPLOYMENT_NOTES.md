@@ -85,11 +85,25 @@ docker compose -f docker-compose.prod.yml --env-file .env.production config --qu
 
 Обычное обновление приложения (PostgreSQL, Caddy и их данные не пересоздаются):
 
+Сначала опубликуйте проверенный коммит в GitHub. Закрепите этот SHA отдельным тегом
+`production/<дата-или-номер-релиза>` и отправьте тег в `origin` без force push.
+Сохраняйте production-теги после последующих выпусков.
+
 ```bash
 cd /home/deploy/capsule
-git pull --ff-only origin main
+git fetch origin tag production/2026-12-06
+git checkout --detach production/2026-12-06
+bash infra/scripts/deploy-web.sh --check
 bash infra/scripts/deploy-web.sh
 ```
+
+Замените тег в примере на тег выпуска. Скрипт проверяет точный SHA по тегам
+непосредственно на `origin` и останавливается до Docker при расхождении, недоступности
+GitHub или локальных изменениях исходников. Локальный `infra/Caddyfile` смонтирован
+отдельно и не входит в web-образ. SHA сохраняется в метке OCI
+`org.opencontainers.image.revision`, проверяется перед запуском контейнера и выводится
+в журнал успешного выпуска. Эту же проверку опубликованного SHA выполняйте перед
+ручной сборкой в окне обслуживания.
 
 `deploy-web.sh` — обязательная точка входа для обычных web-релизов. Он берёт общий lock `.deploy/web.lock`, проверяет текущий healthy-образ, существующий rollback, свежесть backup и operations с исходным порогом диска. Затем собирает и заменяет только `web`, ждёт Docker health до 180 секунд и проверяет публичный production health. После этих проверок прежний текущий образ становится `capsule-web:rollback`, новый — `capsule-web:current`; автоматически удаляются старые неиспользуемые образы приложения, затем повторяется operations-проверка. Сборка и старт сохраняют существующий контракт идемпотентных миграций web.
 

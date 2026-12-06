@@ -67,6 +67,10 @@ case "$1" in
     case "$2" in
       inspect)
         ref="${@: -1}"
+        if [[ "$*" == *org.opencontainers.image.revision* ]]; then
+          if [[ "${MOCK_WRONG_REVISION:-0}" == 1 ]]; then echo wrong; else cat "$MOCK_DIR/revision"; fi
+          exit 0
+        fi
         if [[ "${MOCK_MOVED_TAG:-0}" == 1 && "$ref" == capsule-web:old ]]; then set_ref "$CURRENT" "$ref"; fi
         get_image "$ref" ;;
       ls)
@@ -103,6 +107,9 @@ case "$1" in
     case "$6" in
       config) exit 0 ;;
       build)
+        [[ "$*" == *'build --build-arg SLOVESTO_BUILD_REVISION='*' web' ]] || exit 96
+        revision="${8#SLOVESTO_BUILD_REVISION=}"
+        printf '%s\n' "$revision" >"$MOCK_DIR/revision"
         [[ "${MOCK_BUILD_FAIL:-0}" != 1 ]] || exit 1
         if [[ "${MOCK_SAME_IMAGE:-0}" == 1 ]]; then set_ref "$CURRENT" capsule-web:latest; else set_ref "$NEW" capsule-web:latest; fi ;;
       up)
@@ -116,7 +123,15 @@ esac
 DOCKER
   chmod +x "$app/bin/docker"
   export PATH="$app/bin:$original_path"
-  unset MOCK_OPERATIONS_FAIL MOCK_POST_OPERATIONS_FAIL MOCK_PUBLIC_HEALTH_FAIL MOCK_BUILD_FAIL MOCK_SAME_IMAGE MOCK_UNHEALTHY MOCK_USAGE_FAIL MOCK_LIST_FAIL MOCK_MOVED_TAG MOCK_REMOVE_FAIL MOCK_NEW_CONTAINER
+  unset MOCK_OPERATIONS_FAIL MOCK_POST_OPERATIONS_FAIL MOCK_PUBLIC_HEALTH_FAIL MOCK_BUILD_FAIL MOCK_SAME_IMAGE MOCK_UNHEALTHY MOCK_USAGE_FAIL MOCK_LIST_FAIL MOCK_MOVED_TAG MOCK_REMOVE_FAIL MOCK_NEW_CONTAINER MOCK_WRONG_REVISION
+  printf '%s\n' '/mock/' '/public/' '/data/' '/backups/' '/.deploy/' '/.env.production' '/remote.git/' >"$app/.gitignore"
+  touch "$app/infra/Caddyfile" "$app/app-source.txt"
+  git init -q "$app"
+  git init -q --bare "$app/remote.git"
+  git -C "$app" add .
+  git -C "$app" -c user.name=Fixture -c user.email=fixture@example.invalid commit -qm fixture
+  git -C "$app" remote add origin "$app/remote.git"
+  git -C "$app" push -q origin HEAD:refs/tags/production/fixture
 }
 
 test_dry_run() { run_cleanup; no_removal; grep -q 'mode=--dry-run' "$MOCK_DIR/output"; }
@@ -144,8 +159,42 @@ test_inventory_error() { export MOCK_LIST_FAIL=1; expect_failure run_cleanup --a
 test_tag_race() { export MOCK_MOVED_TAG=1; expect_failure run_cleanup --apply; no_removal; }
 test_remove_error() { export MOCK_REMOVE_FAIL=1; expect_failure run_cleanup --apply; no_removal; }
 test_deploy_check() { run_deploy --check; no_removal; ! grep -Eq ' compose .* (build|up) ' "$MOCK_DIR/events" || fail 'Check built/restarted web'; }
+test_unpublished_release() {
+  git -C "$app" fetch -q origin tag production/fixture
+  git -C "$app" push -q origin :refs/tags/production/fixture
+  expect_failure run_deploy --check
+  grep -q 'publish a production/' "$MOCK_DIR/output" || fail 'Missing unpublished release error'
+  [[ ! -s "$MOCK_DIR/events" ]] || fail 'Unpublished release reached Docker'
+}
+test_annotated_release_tag() {
+  git -C "$app" push -q origin :refs/tags/production/fixture
+  git -C "$app" -c user.name=Fixture -c user.email=fixture@example.invalid tag -am fixture production/annotated
+  git -C "$app" push -q origin refs/tags/production/annotated
+  run_deploy --check
+  grep -q 'ref=refs/tags/production/annotated$' "$MOCK_DIR/output" || fail 'Annotated release not verified'
+}
+test_unreachable_origin() {
+  git -C "$app" remote set-url origin "$app/missing.git"
+  expect_failure run_deploy
+  grep -q 'cannot verify release tags' "$MOCK_DIR/output" || fail 'Missing origin error'
+  [[ ! -s "$MOCK_DIR/events" ]] || fail 'Unverified release reached Docker'
+}
+test_dirty_source() {
+  echo change >"$app/app-source.txt"
+  expect_failure run_deploy
+  grep -q 'local source changes' "$MOCK_DIR/output" || fail 'Missing dirty source error'
+  [[ ! -s "$MOCK_DIR/events" ]] || fail 'Dirty source reached Docker'
+}
+test_local_caddyfile() { echo local >"$app/infra/Caddyfile"; run_deploy --check; }
+test_wrong_revision() {
+  export MOCK_WRONG_REVISION=1
+  expect_failure run_deploy
+  grep -q 'wrong Git revision' "$MOCK_DIR/output" || fail 'Missing image revision error'
+  ! grep -q ' compose .* up ' "$MOCK_DIR/events" || fail 'Image with wrong revision was started'
+}
 test_deploy_success() {
   run_deploy
+  grep -q "DEPLOY_OK revision=$(git -C "$app" rev-parse HEAD)" "$MOCK_DIR/output" || fail 'Missing deployed revision'
   has_ref "capsule-web|current|$NEW"; has_ref "capsule-web|rollback|$CURRENT"
   [[ "$(wc -l <"$MOCK_DIR/removed")" -eq 4 ]] || fail 'Old rollback should be removed along with older tags'
   ! grep -q "^capsule-web|.*|$ROLLBACK$" "$MOCK_DIR/refs" || fail 'Old rollback tag leaked'
@@ -172,7 +221,7 @@ test_parallel_lock() {
   no_removal
 }
 
-for test in test_dry_run test_cleanup_scope test_stopped_container test_new_container_race test_missing_rollback test_identical_pins test_unhealthy_current test_usage_error test_inventory_error test_tag_race test_remove_error test_deploy_check test_deploy_success test_same_image test_failed_latest_retry test_build_failure test_new_unhealthy test_public_health_failure test_preflight_failure test_final_operations_failure test_parallel_lock; do
+for test in test_dry_run test_cleanup_scope test_stopped_container test_new_container_race test_missing_rollback test_identical_pins test_unhealthy_current test_usage_error test_inventory_error test_tag_race test_remove_error test_deploy_check test_unpublished_release test_annotated_release_tag test_unreachable_origin test_dirty_source test_local_caddyfile test_wrong_revision test_deploy_success test_same_image test_failed_latest_retry test_build_failure test_new_unhealthy test_public_health_failure test_preflight_failure test_final_operations_failure test_parallel_lock; do
   reset_fixture
   "$test"
   passed=$((passed + 1))
