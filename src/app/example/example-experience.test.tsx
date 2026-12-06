@@ -6,6 +6,9 @@ const actions = vi.hoisted(() => ({
   startCardFromExampleSelectionAction: vi.fn()
 }));
 const telemetry = vi.hoisted(() => ({ sendClientTelemetry: vi.fn() }));
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => navigation }));
 
 vi.mock("../home-actions", () => actions);
 vi.mock("@/lib/client-telemetry", () => telemetry);
@@ -17,21 +20,26 @@ vi.mock("@/components/scroll-reveal/scroll-reveal", () => ({
 import { ExampleExperience, type DemoTemplateId } from "./example-experience";
 import { getNewYearExample } from "./new-year-example";
 
-const demo = (initialTemplateId: DemoTemplateId, birthdayScenario = false, previewPhotoCount: 0 | 1 | 2 | 3 = 3) => (
+const demo = (
+  initialTemplateId: DemoTemplateId,
+  birthdayScenario = false,
+  previewPhotoCount: 0 | 1 | 2 | 3 = 3,
+  opened?: { source: "animation_preview" | "recipient_view"; animation: "envelope" | "collect-messages" }
+) => (
   <ExampleExperience
     birthdayScenario={birthdayScenario}
     initialTemplateId={initialTemplateId}
     previewPhotoCount={previewPhotoCount}
-    routeChildren={null}
-    schoolChildren={null}
-    schoolClassicChildren={null}
-    kindergartenDoodlesChildren={null}
-    teamEditorialChildren={null}
+    initialDemoOpenSource={opened?.source}
+    initialAnimationId={opened?.animation}
+    openedCard={opened || birthdayScenario ? <p>Готовая открытка</p> : undefined}
+    introScene={opened && (initialTemplateId === "new-year-red" || initialTemplateId === "new-year-green")
+      ? getNewYearExample(initialTemplateId).introScene : undefined}
     newYearDemos={{
-      "new-year-red": { ...getNewYearExample("new-year-red"), card: <p>Демо Натальи</p> },
-      "new-year-green": { ...getNewYearExample("new-year-green"), card: <p>Демо Дмитрия</p> }
+      "new-year-red": getNewYearExample("new-year-red").model,
+      "new-year-green": getNewYearExample("new-year-green").model
     }}
-  >{null}</ExampleExperience>
+  />
 );
 
 describe("example creation", () => {
@@ -74,8 +82,7 @@ describe("example creation", () => {
     const option = screen.getByRole("button", { name: new RegExp(`Новый год · ${name}`) });
     fireEvent.click(option);
     expect(option).toHaveAttribute("aria-pressed", "true");
-    expect(document.querySelector('iframe[src*="recipient-preview"]'))
-      .toHaveAttribute("src", `/example/recipient-preview?template=new-year-${theme}`);
+    expect(screen.getByRole("img", { name: /Фрагмент готовой открытки/ })).toHaveAccessibleName(new RegExp(name));
     expect(getNewYearExample(theme === "red" ? "new-year-red" : "new-year-green").model.recipientName).toBe(recipient);
     fireEvent.submit(screen.getByRole("button", { name: "Создать такую же", exact: true }).closest("form")!);
     await waitFor(() => expect(actions.startCardFromExampleSelectionAction).toHaveBeenCalledTimes(1));
@@ -85,13 +92,15 @@ describe("example creation", () => {
   });
 
   it("offers the new collect animation and launches it with six message previews", () => {
-    render(demo("paper-birthday"));
+    const { rerender } = render(demo("paper-birthday"));
 
     const collectChoice = screen.getByRole("radio", { name: /Собрать поздравления/ });
     expect(collectChoice).toHaveAttribute("aria-checked", "true");
 
     fireEvent.click(screen.getByRole("button", { name: "Посмотреть анимацию" }));
 
+    expect(navigation.push).toHaveBeenCalledWith("/example?template=paper-birthday&animation=collect-messages&preview=animation");
+    rerender(demo("paper-birthday", false, 3, { source: "animation_preview", animation: "collect-messages" }));
     expect(screen.getByRole("dialog")).toHaveAttribute("data-animation-id", "collect-messages");
     expect(screen.getByRole("dialog")).toHaveAttribute("data-motion-mode", "full");
     expect(document.querySelector('[data-message-count="6"]')).toBeInTheDocument();
@@ -118,9 +127,7 @@ describe("example creation", () => {
     ["red", "envelope"],
     ["green", "envelope"]
   ] as const)("renders the %s winter scene in the %s preview", (theme, animation) => {
-    render(demo(theme === "red" ? "new-year-red" : "new-year-green"));
-    fireEvent.click(screen.getByRole("radio", { name: animation === "envelope" ? /Конверт/ : /Собрать поздравления/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Посмотреть анимацию" }));
+    render(demo(theme === "red" ? "new-year-red" : "new-year-green", false, 3, { source: "animation_preview", animation }));
     const intro = screen.getByRole("dialog");
     expect(intro).toHaveAttribute("data-animation-id", animation);
     const foundations = [...intro.querySelectorAll('[data-template-foundation="new-year"]')];
@@ -133,8 +140,10 @@ describe("example creation", () => {
   });
 
   it("respects the reduced motion preference when opening the recipient view", () => {
-    render(demo("new-year-red"));
+    const { rerender } = render(demo("new-year-red"));
     fireEvent.click(screen.getByRole("button", { name: "Открыть выбранную открытку" }));
+    expect(navigation.push).toHaveBeenCalledWith("/example?template=new-year-red&animation=winter-wonder&preview=recipient");
+    rerender(demo("new-year-red", false, 3, { source: "recipient_view", animation: "collect-messages" }));
     expect(screen.getByRole("dialog")).toHaveAttribute("data-motion-mode", "reduced");
   });
 
@@ -153,7 +162,7 @@ describe("example creation", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Конверт/ }));
     fireEvent.click(screen.getByRole("button", { name: "Посмотреть анимацию" }));
 
-    expect(document.querySelector('[data-animation-id="envelope"]')).toBeInTheDocument();
+    expect(navigation.push).toHaveBeenCalledWith("/example?template=paper-birthday&animation=envelope&preview=animation");
   });
 
   it("supports arrow-key selection in the reveal radio group", () => {
@@ -173,23 +182,21 @@ describe("example creation", () => {
     expect(screen.queryByRole("navigation", { name: "Шаги демонстрации" })).not.toBeInTheDocument();
   });
 
-  it("uses the real recipient preview route and updates it with the selected template", () => {
+  it("changes the lightweight preview without loading an iframe and opens only the selected scene", () => {
     render(demo("school-scrapbook"));
-
-    const previewFrame = document.querySelector('iframe[src*="recipient-preview"]');
-    expect(previewFrame)
-      .toHaveAttribute("src", "/example/recipient-preview?template=school-scrapbook");
-    expect(previewFrame).toHaveAttribute("scrolling", "no");
+    expect(screen.getByRole("img", { name: /Фрагмент готовой открытки/ })).toHaveAccessibleName(/Школьный коллаж/);
+    expect(document.querySelector("iframe")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Маршрут/ }));
+    expect(screen.getByRole("img", { name: /Фрагмент готовой открытки/ })).toHaveAccessibleName(/Маршрут/);
+    expect(document.querySelector("iframe")).toBeNull();
 
-    expect(document.querySelector('iframe[src*="recipient-preview"]'))
-      .toHaveAttribute("src", "/example/recipient-preview?template=route-adventure");
+    fireEvent.click(screen.getByRole("button", { name: "Открыть выбранную открытку" }));
+    expect(navigation.push).toHaveBeenCalledWith("/example?template=route-adventure&animation=collect-messages&preview=recipient");
   });
 
   it.each([0, 1, 3] as const)("supports the ?photos=%s visual QA variant", (photoCount) => {
-    render(demo("paper-birthday", false, photoCount));
-    fireEvent.click(screen.getByRole("button", { name: "Посмотреть анимацию" }));
+    render(demo("paper-birthday", false, photoCount, { source: "animation_preview", animation: "collect-messages" }));
     expect(document.querySelector('[data-animation-id="collect-messages"] [data-photo-count]'))
       .toHaveAttribute("data-photo-count", String(photoCount));
   });

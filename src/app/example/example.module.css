@@ -1699,18 +1699,9 @@
     0 18px 42px rgba(0, 0, 0, 0.1);
 }
 
-.recipientPreviewFrame {
-  position: absolute;
-  left: 0;
-  top: 0;
-  display: block;
-  width: 186%;
-  height: 1440px;
-  border: 0;
-  background: #f7f8fa;
-  pointer-events: none;
-  transform: translateY(var(--parallax-front, 0px)) scale(0.538);
-  transform-origin: top left;
+.recipientPreviewImage {
+  object-fit: cover;
+  object-position: center top;
 }
 
 .previewContent {
@@ -1915,12 +1906,6 @@
     width: 100%;
   }
 
-  .recipientPreviewFrame {
-    width: 220%;
-    height: 1200px;
-    transform: translateY(var(--parallax-front, 0px)) scale(0.455);
-  }
-
   .previewContent {
     align-items: center;
     text-align: center;
@@ -2118,12 +2103,6 @@
   .previewVisual {
     height: 320px;
     width: 100%;
-  }
-
-  .recipientPreviewFrame {
-    width: 300%;
-    height: 1440px;
-    transform: scale(0.3334);
   }
 
   .selectionSummary {

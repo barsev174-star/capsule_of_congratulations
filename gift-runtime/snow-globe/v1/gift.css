@@ -55,7 +55,7 @@
   opacity: 0;
   pointer-events: none;
 }
-.finale-immersive .gift-brand { opacity: 0; pointer-events: none; }
+.finale-immersive :is(.gift-brand,.gift-recipient-credit) { opacity: 0; pointer-events: none; }
 .gift-brand img { display: block; width: 76px; height: auto; margin: auto; filter: brightness(0) invert(1); }
 @media (prefers-reduced-motion: reduce) {
   .recipient-mode :is(.gift-heading,.scene-themes,.gift-progress,.toolbar,.gift-demo,.gift-brand,.audio-tools) {
@@ -117,6 +117,11 @@
 .gift-restart { border-color: transparent; background: transparent; color: #c7d3df; }
 .gift-brand { margin: 4px 0 0; color: #c2ccd6; text-align: center; font-size: .79rem; font-weight: 710; letter-spacing: -.04em; }
 .gift-brand span { color: var(--accent); }
+.gift-recipient-credit {
+  --slv-credit-color: #e6edf5;
+  margin: 4px 0 0;
+  text-align: center;
+}
 .gift-keyboard { position: absolute; inset: auto 12px 12px; z-index: 2; pointer-events: none; }
 .gift-keyboard button { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .gift-keyboard button:focus-visible {

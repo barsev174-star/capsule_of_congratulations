@@ -1,5 +1,6 @@
 import {configuredProduct} from "@/lib/personal-gifts/product-settings";
 import Link from "next/link";
+import Image from "next/image";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { redirect } from "next/navigation";
 import { listCardDraftsByOrganizerEmail } from "@/lib/cards/repository";
@@ -115,7 +116,10 @@ async function PersonalCard({ gift }: { gift: Awaited<ReturnType<typeof listPers
     : canPay ? "Оплатить" : "Продолжить оформление";
   return <article className={styles.card}>
     <div className={styles.cardTop}><span data-ready={gift.ready && !accessClosed}>{state}</span><time dateTime={gift.updatedAt.toISOString()}>{gift.updatedAt.toLocaleDateString("ru-RU")}</time></div>
-    {product && <GiftProductImage product={product} image={product.type === "snow-globe" ? { file:"media/loading.webp", alt:"Снежный шар у зимнего окна", width:420, height:240 } : undefined} />}
+    {product && (product.type === "snow-globe"
+      ? <Image src={personalGiftPaths.runtime(product, "media/loading.webp")} alt="Снежный шар у зимнего окна"
+          width={420} height={240} loading="lazy" unoptimized />
+      : <GiftProductImage product={product} sizes="(max-width: 640px) 160px, 220px" />)}
     <h2>{product?.marketing.name ?? "Личный подарок"}</h2>
     {draft?.recipient && <p>{draft.recipient}</p>}
     <p>{expired ? "Срок истёк" : "Доступен"} {expired ? "" : "до "}{gift.expiresAt.toLocaleDateString("ru-RU", {timeZone:"Europe/Moscow"})}</p>

@@ -148,6 +148,10 @@ export function readLandingTouch(path: string, search: string, externalReferrer:
   const tags = readTags((key) => params.getAll(key).length === 1 ? params.get(key) : null);
   const touch: AdvertisingTouch = { landing_path: path, landing_type: type, at: now.toISOString(), kind: "unknown", ...tags };
   if (Object.keys(tags).length) return { ...touch, kind: "tagged" };
+  const entry = params.getAll("from");
+  if (path === advertisingLandings.snowGlobe && entry.length === 1 && entry[0] === "gift_recipient") {
+    return { ...touch, kind: "referral", utm_source: "gift_recipient", utm_medium: "referral" };
+  }
   try {
     const referrer = new URL(externalReferrer);
     if (!["http:", "https:"].includes(referrer.protocol) ||

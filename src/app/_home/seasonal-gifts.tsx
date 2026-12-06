@@ -12,7 +12,7 @@ export function SeasonalGifts({ products }: { products: readonly PersonalGiftPro
         <div className={styles.grid}>
           {products.map((product) => (
             <article key={product.type} className={`slv-card ${styles.card}`}>
-              {personalGiftMarketingMediaEnabled(product) && <GiftProductImage product={product} />}
+              {personalGiftMarketingMediaEnabled(product) && <GiftProductImage product={product} sizes="(max-width: 760px) calc(100vw - 48px), 420px" />}
               <div className={styles.content}>
                 <h3 className="slv-heading-3">{product.marketing.name}</h3>
                 <p>{product.marketing.description}</p>

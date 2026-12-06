@@ -6,33 +6,37 @@ import { YandexMetrikaConsent } from "@/components/analytics/yandex-metrika-cons
 
 const inter = localFont({
   src: [
-    { path: "../../public/fonts/Inter-Variable.ttf", style: "normal", weight: "100 900" },
-    { path: "../../public/fonts/Inter-Italic-Variable.ttf", style: "italic", weight: "100 900" }
+    { path: "../../public/fonts/Inter-Variable.woff2", style: "normal", weight: "100 900" },
+    { path: "../../public/fonts/Inter-Italic-Variable.woff2", style: "italic", weight: "100 900" }
   ],
   display: "swap",
+  preload: false,
   variable: "--font-inter"
 });
 
 const caveat = localFont({
-  src: "../../public/fonts/Caveat-Variable.ttf",
+  src: "../../public/fonts/Caveat-Variable.woff2",
   display: "swap",
+  preload: false,
   weight: "400 700",
   variable: "--font-caveat"
 });
 
 const alumniSans = localFont({
-  src: "../../public/fonts/AlumniSans-Variable.ttf",
+  src: "../../public/fonts/AlumniSans-Variable.woff2",
   display: "swap",
+  preload: false,
   weight: "100 900",
   variable: "--font-alumni-sans"
 });
 
 const ptSans = localFont({
   src: [
-    { path: "../../public/fonts/PTSans-Regular.ttf", weight: "400", style: "normal" },
-    { path: "../../public/fonts/PTSans-Bold.ttf", weight: "700", style: "normal" }
+    { path: "../../public/fonts/PTSans-Regular.woff2", weight: "400", style: "normal" },
+    { path: "../../public/fonts/PTSans-Bold.woff2", weight: "700", style: "normal" }
   ],
   display: "swap",
+  preload: false,
   variable: "--font-pt-sans"
 });
 

@@ -21,6 +21,10 @@ const nextConfig: NextConfig = {
         ]
       },
       {
+        source: "/uploads/:kind(cards|gift-options)/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }]
+      },
+      {
         source: "/p/manage/:token",
         headers: [{ key: "Referrer-Policy", value: "strict-origin" }]
       },
