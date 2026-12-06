@@ -34,6 +34,7 @@ export type GiftAdvertisingExport = {
     paid_at: string | null;
     paid_orders: number;
     gross: number;
+    first_landing_path: string | null;
     first_campaign_id: string | null;
     checkout_clicked_at: string | null;
     checkout_error_at: string | null;
@@ -73,14 +74,18 @@ const sourceColumns = `
 const exportTouch = (field: string) => `CASE WHEN ${field}->>'consentObserved'='true'
   THEN COALESCE(${field}->'advertisingTouch', ${field}->'firstTouch') END AS touch`;
 
+const giftAttribution = "COALESCE(f.attribution,g.attribution)";
+
 export const giftAdvertisingExportSql = (bounds: string) => `
 WITH ${bounds}, candidates AS MATERIALIZED (
   SELECT COALESCE(g.id,f.gift_id) AS id, COALESCE(g.product_type,f.product_type) AS product_type,
     COALESCE(g.created_at,f.created_at) AS created_at, f.gift_id IS NOT NULL AS has_facts,
     f.started_at,f.ready_at,f.previewed_at,(f.content->>'notes')::int AS notes,f.device,
     f.checkout_clicked_at,f.checkout_error_at,f.checkout_error_kind,
-    COALESCE(f.attribution,g.attribution)->'firstAdvertisingTouch'->>'direct_campaign_id' AS first_campaign_id,
-    ${exportTouch("COALESCE(f.attribution,g.attribution)")}
+    ${giftAttribution}->'firstAdvertisingTouch'->>'direct_campaign_id' AS first_campaign_id,
+    CASE WHEN ${giftAttribution}->>'consentObserved'='true'
+      THEN ${giftAttribution}->'firstTouch'->>'landing_path' END AS first_landing_path,
+    ${exportTouch(giftAttribution)}
   FROM personal_gifts g FULL JOIN personal_gift_facts f ON f.gift_id=g.id
   CROSS JOIN bounds b
   WHERE COALESCE(g.created_at,f.created_at) < b.end_at
@@ -102,7 +107,7 @@ WITH ${bounds}, candidates AS MATERIALIZED (
   LIMIT ($6::int + 1)
 ), gifts AS (
   SELECT c.id,c.product_type,c.created_at,c.has_facts,c.started_at,c.ready_at,c.previewed_at,c.notes,
-    c.first_campaign_id,c.checkout_clicked_at,c.checkout_error_at,c.checkout_error_kind,
+    c.first_campaign_id,c.first_landing_path,c.checkout_clicked_at,c.checkout_error_at,c.checkout_error_kind,
     ${sourceColumns},p.checkout_at,p.paid_at,p.paid_orders,p.gross
   FROM candidates c
   CROSS JOIN LATERAL (

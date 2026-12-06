@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import GiftDemo, { metadata } from "./page";
 
@@ -16,7 +17,9 @@ it("keeps the demo behind the product gate and outside the search index", async 
   await expect(GiftDemo(context)).rejects.toThrow("not found");
 
   vi.stubEnv("NODE_ENV", "development");
-  render(await GiftDemo(context));
+  const demo = await GiftDemo(context);
+  expect(renderToStaticMarkup(demo)).not.toContain('src="');
+  render(demo);
   expect(metadata.robots).toEqual({ index: false, follow: false });
   expect(screen.getByTitle("Снежный шар")).toHaveAttribute("src",
     "/api/personal-gifts/snezhnyy-shar/runtime/v1/scene.html?mode=demo");
