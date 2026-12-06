@@ -1,3 +1,4 @@
+import { articleLastModified, articles, ideaPath, IDEAS_PATH } from "@/lib/ideas/registry";
 import { configuredCatalog } from "@/lib/personal-gifts/product-settings";
 import type { MetadataRoute } from "next";
 import { NEW_YEAR_LANDING_PATH } from "@/lib/landing-attribution";
@@ -15,6 +16,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${siteUrl}/gruppovaya-otkrytka/den-rozhdeniya`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${siteUrl}${NEW_YEAR_LANDING_PATH}`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${siteUrl}/example`, changeFrequency: "monthly", priority: 0.7 },
+    {
+      url: siteUrl + IDEAS_PATH,
+      lastModified: articles.map(articleLastModified).sort().at(-1)
+    },
+    ...articles.map((article) => ({
+      url: siteUrl + ideaPath(article.slug),
+      lastModified: articleLastModified(article)
+    })),
     ...(personalGiftPublicEnabled() ? [
       { url: siteUrl + personalGiftPaths.catalog },
       ...(await configuredCatalog()).map((gift) => ({ url: siteUrl + personalGiftPaths.product(gift.slug) }))
