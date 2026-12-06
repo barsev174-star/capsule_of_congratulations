@@ -6,6 +6,7 @@ import { getGiftMediaCardIdByFinalSlug } from "@/lib/cards/lifecycle-repository"
 import { buildFinalCardViewModel } from "@/lib/final-card/view-model";
 import { getCardManagementAccess } from "@/lib/manage/access";
 import { canReadGiftPollImage } from "@/lib/gift-polls/repository";
+import { resolvePhotoView } from "./photo-view-storage";
 import { privateMediaCookieName, readMediaLinkGrant } from "./link-grants";
 import { giftUploadFileName, privateUploadType, resolvePrivateUpload, type PrivateUploadKind } from "./private-upload-paths";
 
@@ -57,13 +58,15 @@ export function servePrivateUpload(kind: PrivateUploadKind) {
 
     let file;
     try {
-      file = await open(filePath, "r");
+      const viewPath = kind === "cards" && request.nextUrl.searchParams.get("view") === "1"
+        ? await resolvePhotoView(filePath) : filePath;
+      file = await open(viewPath, "r");
       const stat = await file.stat();
       if (!stat.isFile()) {
         await file.close();
         return notFound();
       }
-      const mediaHeaders = { ...headers, "Content-Type": contentType, "Content-Length": String(stat.size) };
+      const mediaHeaders = { ...headers, "Content-Type": viewPath === filePath ? contentType : "image/webp", "Content-Length": String(stat.size) };
       if (request.method === "HEAD") {
         await file.close();
         return new Response(null, { headers: mediaHeaders });

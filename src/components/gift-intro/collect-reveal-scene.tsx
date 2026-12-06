@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { cardPhotoViewUrl } from "@/lib/media/card-photo-view-url";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { GiftRevealMessagePreview } from "@/lib/gift-reveal-preview";
@@ -572,7 +573,7 @@ export const CollectRevealScene = ({
                           })}
                         >
                           <Image
-                            src={photo.src}
+                            src={cardPhotoViewUrl(photo.src)}
                             unoptimized={photo.src.startsWith("/uploads/cards/")}
                             alt={photo.alt}
                             fill
@@ -681,7 +682,7 @@ export const CollectRevealScene = ({
                 data-item-state={photoStates[photo.id] ?? "chat"}
                 style={{ "--item": index } as CSSProperties}
               >
-                {reducedMotion ? <Image src={photo.src} unoptimized={photo.src.startsWith("/uploads/cards/")} alt="" fill sizes="150px" style={{ objectPosition: photo.objectPosition }} /> : null}
+                {reducedMotion ? <Image src={cardPhotoViewUrl(photo.src)} unoptimized={photo.src.startsWith("/uploads/cards/")} alt="" fill sizes="150px" style={{ objectPosition: photo.objectPosition }} /> : null}
               </i>
             ))}
           </div>

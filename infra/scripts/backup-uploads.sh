@@ -15,5 +15,5 @@ fi
 for directory in "${media[@]}"; do
   [[ -d "$ROOT_DIR/$directory" ]] || { echo "Missing media directory: $directory" >&2; exit 1; }
 done
-tar -czf "$BACKUP_FILE" -C "$ROOT_DIR" "${media[@]}"
+tar --exclude='*/.views' -czf "$BACKUP_FILE" -C "$ROOT_DIR" "${media[@]}"
 echo "Media backup completed: $BACKUP_FILE"

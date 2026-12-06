@@ -2,6 +2,7 @@ import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { basename, extname, join, resolve, sep } from "node:path";
 import sharp from "sharp";
+import { deletePhotoView, resolvePhotoView } from "@/lib/media/photo-view-storage";
 import { resolveStoredCardPhoto } from "@/lib/media/private-upload-paths";
 
 // Public derivatives are deliberately kept outside Next's static `public/` tree.
@@ -132,9 +133,20 @@ export const readPublicSharePhotoDerivative = async (storagePath: string) => {
   try { return await readFile(storagePath); } catch { return null; }
 };
 
+export async function readPublicSharePhotoView(storagePath: string, fileName: string) {
+  if (!storagePath || !isInsideRoot(storagePath)) return null;
+  try {
+    const viewPath = await resolvePhotoView(storagePath);
+    return { file: await readFile(viewPath), fileName: viewPath === storagePath ? fileName : "photo.webp" };
+  } catch {
+    return null;
+  }
+}
+
 export const deletePublicSharePhotoDerivative = async (storagePath: string) => {
   if (!storagePath || !isInsideRoot(storagePath)) return;
   try { await unlink(storagePath); } catch { /* A missing derivative is safe to ignore. */ }
+  await deletePhotoView(storagePath);
 };
 
 export const getPublicSharePhotoContentType = (fileName: string) => {

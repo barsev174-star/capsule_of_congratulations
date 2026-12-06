@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { cardPhotoViewUrl } from "@/lib/media/card-photo-view-url";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -227,7 +228,7 @@ function UniversalPhoto({
   } as CSSProperties;
   const apertureStyle = normalizedRectStyle(framePreset.aperture);
   const photoImage = <Image
-    src={photo.src}
+    src={cardPhotoViewUrl(photo.src)}
     unoptimized={/^\/(?:uploads\/cards|share|gift)\//.test(photo.src)}
     alt={photo.alt}
     fill

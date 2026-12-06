@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { cardPhotoViewUrl } from "@/lib/media/card-photo-view-url";
 import {
   useCallback,
   useEffect,
@@ -791,7 +792,7 @@ const GiftIntroAssembled = ({
                         {photos.map((photo, index) => (
                           <span key={photo.id} className={`${styles.assemblyPhoto} ${styles[`assemblyPhoto${index + 1}`]}`}>
                             <Image
-                              src={photo.src}
+                              src={cardPhotoViewUrl(photo.src)}
                               unoptimized={photo.src.startsWith("/uploads/cards/")}
                               alt={photo.alt}
                               fill

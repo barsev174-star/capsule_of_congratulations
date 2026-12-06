@@ -1,5 +1,6 @@
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { deletePhotoView } from "./photo-view-storage";
 import { privateUploadRoot, resolvePrivateUpload, resolveStoredCardPhoto } from "./private-upload-paths";
 import sharp from "sharp";
 import { buildCardMediaFileName } from "@/lib/cards/media";
@@ -108,4 +109,5 @@ export const deleteStoredCardMediaFile = async (storagePath: string) => {
   } catch {
     // Missing files should not break organizer actions or metadata cleanup.
   }
+  await deletePhotoView(privatePath);
 };

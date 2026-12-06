@@ -37,6 +37,10 @@ async function inventory(root, allowMissingKind = false) {
       await directory(cardRoot);
       for (const name of await readdir(cardRoot)) {
         const path = join(cardRoot, name);
+        if (name === ".views") {
+          await directory(path);
+          continue;
+        }
         const info = await lstat(path);
         if (!info.isFile() || info.isSymbolicLink()) throw new Error("Unexpected item in card directory");
         files.set(join(kind, entry, name), { bytes: info.size, sha256: await digest(path) });
