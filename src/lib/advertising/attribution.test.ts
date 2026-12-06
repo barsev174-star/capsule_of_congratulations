@@ -1,9 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
+import { ideaPath, IDEAS_PATH, publishedIdeaSlugs } from "@/lib/ideas/published";
 import {
   advertisingLandings, buildAdvertisingSnapshot, getCreationPath, parseBrowserAttribution,
   isMetrikaSafePageQuery, metrikaAdvertisingParams, readLandingTouch, readLegacyFirstTouch, updateBrowserAttribution, type BrowserAttribution
 } from "./attribution";
+
+const secondArticle = vi.hoisted(() => "/idei/second-published-article");
+vi.mock("@/lib/ideas/published", async (importOriginal) => {
+  const published = await importOriginal<typeof import("@/lib/ideas/published")>();
+  return {
+    ...published,
+    ideaLandingType: (path: string) => path === secondArticle ? "ideaArticle" : published.ideaLandingType(path)
+  };
+});
 
 const format = (attribution: BrowserAttribution) => encodeURIComponent(JSON.stringify({
   ...attribution, privacyVersion: LEGAL_VERSIONS.privacy
@@ -38,6 +48,29 @@ describe("advertising attribution", () => {
       firstTouch: { landing_path: "/", utm_campaign: "first" },
       lastNonDirectTouch: { landing_path: "/example", utm_source: "google" },
       advertisingTouch: { landing_path: advertisingLandings.teacher, utm_campaign: "second", direct_ad_id: "3" }
+    });
+  });
+
+  it("preserves the catalog entry as first touch through a registered article and product", () => {
+    const article = ideaPath(publishedIdeaSlugs.newYear);
+    let state = updateBrowserAttribution(null, touch(IDEAS_PATH, "", 2, "https://yandex.ru/search/?text=private"), consentTill);
+    state = updateBrowserAttribution(state, touch(article, "", 1, "https://slovesto.ru/idei"), consentTill);
+    state = updateBrowserAttribution(state, touch(advertisingLandings.snowGlobe, "", 0), consentTill);
+    expect(buildAdvertisingSnapshot(format(state))).toMatchObject({
+      firstTouch: { landing_path: IDEAS_PATH, landing_type: "ideasCatalog", utm_medium: "organic", utm_source: "yandex" }
+    });
+    expect(readLandingTouch("/idei/unpublished", "", "", "https://slovesto.ru", now)).toBeNull();
+    expect(readLandingTouch(`${article}/private-path`, "", "", "https://slovesto.ru", now)).toBeNull();
+  });
+
+  it("keeps the original source and article after opening a second published article", () => {
+    const article = ideaPath(publishedIdeaSlugs.newYear);
+    let state = updateBrowserAttribution(null, touch(article, "", 2, "https://google.com/"), consentTill);
+    state = updateBrowserAttribution(state, touch(secondArticle, "", 1, `https://slovesto.ru${article}`), consentTill);
+    state = updateBrowserAttribution(state, touch(advertisingLandings.snowGlobe, "", 0, `https://slovesto.ru${secondArticle}`), consentTill);
+    expect(buildAdvertisingSnapshot(format(state))).toMatchObject({
+      firstTouch: { landing_path: article, landing_type: "ideaArticle", utm_medium: "organic", utm_source: "google" },
+      lastNonDirectTouch: { landing_path: article, utm_source: "google" }
     });
   });
 

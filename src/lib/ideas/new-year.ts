@@ -1,7 +1,8 @@
 import type { IdeaArticle } from "./types";
+import { publishedIdeaSlugs } from "./published";
 
 export const newYearArticle: IdeaArticle = {
-  "slug": "kak-originalno-pozdravit-s-novym-godom",
+  "slug": publishedIdeaSlugs.newYear,
   "heading": "Как оригинально поздравить с Новым годом: 10 необычных идей",
   "title": "Как оригинально поздравить с Новым годом: 10 необычных идей — Slovesto",
   "description": "10 способов необычно поздравить близких с Новым годом: лично, онлайн и на расстоянии. Готовые сценарии, примеры пожеланий и идеи персональных подарков.",

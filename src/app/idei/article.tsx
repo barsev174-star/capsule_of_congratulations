@@ -21,13 +21,20 @@ function ProductBlock({ product, demoOnly }: { product: string; demoOnly: boolea
   const frames = gift.marketing.features.flatMap(({ images }) => images);
   const photo = frames.find(({ file }) => file === "media/personalization.webp") ?? gift.marketing.image;
   const message = frames.find(({ file }) => file === "media/message.webp");
+  const gallery = [
+    { image: photo, caption: "Так выглядит готовый подарок" },
+    { image: message, caption: "Личные послания внутри игрушек" }
+  ];
   return (
     <aside className={`slv-card ${styles.product}`} aria-labelledby={`gift-${gift.slug}`}>
       <div className={styles.productMedia}>
-        {[photo, message].map((image) => image && (
-          <Image key={image.file} src={personalGiftPaths.marketingImage(gift, image.file)}
-            alt={image.alt} width={image.width} height={image.height}
-            sizes="(max-width: 820px) 45vw, 360px" />
+        {gallery.map(({ image, caption }) => image && (
+          <figure key={image.file}>
+            <Image src={personalGiftPaths.marketingImage(gift, image.file)}
+              alt={image.alt} width={image.width} height={image.height}
+              sizes="(max-width: 820px) 45vw, 360px" />
+            <figcaption>{caption}</figcaption>
+          </figure>
         ))}
       </div>
       <div className={styles.productBody}>

@@ -19,7 +19,7 @@ export default function IdeasLayout({ children }: { children: ReactNode }) {
     <div className={styles.page}>
       <HomeHeader product={navigation} />
       {children}
-      <HomeFooter variant="neutral" showAnalyticsPreferences={false} />
+      <HomeFooter variant="neutral" />
     </div>
   );
 }

@@ -32,17 +32,20 @@ export default function IdeasIndex() {
         <ul className={styles.materials}>
           {articles.map((article, index) => (
             <li key={article.slug}>
-              <article className={`slv-card ${styles.material}`}>
-                <Image className={styles.catalogImage} src={article.cover.src} alt={article.cover.alt}
-                  width={article.cover.width} height={article.cover.height}
-                  sizes="(max-width: 700px) calc(100vw - 32px), (max-width: 1200px) 50vw, 576px"
-                  fetchPriority={index === 0 ? "high" : "auto"} loading={index === 0 ? "eager" : "lazy"} />
-                <div className={styles.materialBody}>
-                  <span className={styles.category}>{article.category}</span>
-                  <h3 className="slv-heading-3"><Link href={ideaPath(article.slug)} className={styles.materialLink}>{article.heading}</Link></h3>
-                  <p>{article.summary}</p>
-                  <span className={styles.readLabel} aria-hidden="true">Читать статью <span>→</span></span>
-                </div>
+              <article>
+                <Link href={ideaPath(article.slug)} aria-labelledby={`material-${article.slug}`} prefetch={false}
+                  className={`slv-card ${styles.material}`}>
+                  <Image className={styles.catalogImage} src={article.cover.src} alt={article.cover.alt}
+                    width={article.cover.width} height={article.cover.height}
+                    sizes="(max-width: 700px) calc(100vw - 32px), (max-width: 1200px) 50vw, 576px"
+                    fetchPriority={index === 0 ? "high" : "auto"} loading={index === 0 ? "eager" : "lazy"} />
+                  <div className={styles.materialBody}>
+                    <span className={styles.category}>{article.category}</span>
+                    <h3 className="slv-heading-3" id={`material-${article.slug}`}>{article.heading}</h3>
+                    <p>{article.summary}</p>
+                    <span className={styles.readLabel} aria-hidden="true">Читать статью <span>→</span></span>
+                  </div>
+                </Link>
               </article>
             </li>
           ))}

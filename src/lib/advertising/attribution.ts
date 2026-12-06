@@ -1,4 +1,5 @@
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
+import { ideaLandingType } from "@/lib/ideas/published";
 import { landingPaths, parseLandingAttribution } from "@/lib/landing-attribution";
 import { readMetrikaIdentifier } from "./metrika-visit";
 
@@ -16,7 +17,7 @@ const getWindowDays = () => {
   return Number.isInteger(configured) && configured >= 1 && configured <= 365 ? configured : 90;
 };
 export const advertisingWindowSeconds = () => getWindowDays() * 86_400;
-export const isAdvertisingLanding = (path: string) => allowedPaths.has(path);
+export const isAdvertisingLanding = (path: string) => allowedPaths.has(path) || Boolean(ideaLandingType(path));
 
 const utmKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"] as const;
 const coreDirectKeys = ["direct_campaign_id", "direct_group_id", "direct_ad_id"] as const;
@@ -32,7 +33,7 @@ type RecordValue = Record<string, unknown>;
 
 export type AdvertisingTouch = Tags & {
   landing_path: string;
-  landing_type: keyof typeof advertisingLandings;
+  landing_type: keyof typeof advertisingLandings | NonNullable<ReturnType<typeof ideaLandingType>>;
   at: string;
   kind: "unknown" | "organic" | "referral" | "tagged";
 };
@@ -137,7 +138,7 @@ export function isMetrikaSafePageQuery(search: string): boolean {
 }
 
 const landingType = (path: string) =>
-  (Object.keys(advertisingLandings) as (keyof typeof advertisingLandings)[])
+  ideaLandingType(path) ?? (Object.keys(advertisingLandings) as (keyof typeof advertisingLandings)[])
     .find((key) => advertisingLandings[key] === path);
 
 const isTaggedDirect = (touch: AdvertisingTouch) =>

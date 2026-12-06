@@ -1,11 +1,14 @@
 import { newYearArticle } from "./new-year";
+import { publishedIdeaSlugs, type PublishedIdeaSlug } from "./published";
 import type { IdeaArticle } from "./types";
 
-export const IDEAS_PATH = "/idei";
+export { ideaPath, IDEAS_PATH } from "./published";
 export const IDEAS_HEADING = "Идеи подарков и поздравлений";
-export const ideaPath = (slug: string) => `${IDEAS_PATH}/${slug}`;
 
-export const articles: readonly IdeaArticle[] = [newYearArticle];
+const publishedArticles: Record<PublishedIdeaSlug, IdeaArticle> = {
+  [publishedIdeaSlugs.newYear]: newYearArticle
+};
+export const articles: readonly IdeaArticle[] = Object.values(publishedArticles);
 
 export const findArticle = (slug: string) => articles.find((article) => article.slug === slug);
 export const articleLastModified = (article: IdeaArticle) => article.updatedAt ?? article.publishedAt;

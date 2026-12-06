@@ -18,6 +18,7 @@ import { captureMetrikaVisit, flushMetrikaWithdrawals, forgetMetrikaVisit, withd
 import { getMetrikaCounterId } from "@/lib/advertising/metrika-visit";
 import { hasGiftAnalyticsTestCookie } from "@/lib/personal-gifts/analytics-test-cookie";
 import { NEW_YEAR_LANDING_PATH } from "@/lib/landing-attribution";
+import { ideaLandingType } from "@/lib/ideas/published";
 import styles from "./yandex-metrika-consent.module.css";
 
 export const YANDEX_METRIKA_ID = Number(getMetrikaCounterId());
@@ -38,6 +39,7 @@ const PUBLIC_ANALYTICS_PATHS = new Set([
   "/gruppovaya-otkrytka/den-rozhdeniya",
   NEW_YEAR_LANDING_PATH
 ]);
+const isPublicAnalyticsPath = (path: string) => PUBLIC_ANALYTICS_PATHS.has(path) || Boolean(ideaLandingType(path));
 
 type MetrikaFunction = ((...args: unknown[]) => void) & { a?: unknown[][]; l?: number };
 type MetrikaWindow = Window & {
@@ -56,7 +58,7 @@ const safeReferrer = () => {
   try {
     const referrer = new URL(document.referrer);
     if (!["http:", "https:"].includes(referrer.protocol)) return undefined;
-    return referrer.origin === window.location.origin && PUBLIC_ANALYTICS_PATHS.has(referrer.pathname)
+    return referrer.origin === window.location.origin && isPublicAnalyticsPath(referrer.pathname)
       ? `${referrer.origin}${referrer.pathname}` : referrer.origin;
   } catch {
     return undefined;
@@ -65,7 +67,7 @@ const safeReferrer = () => {
 
 const isSafeDocumentUrl = (value: string, origin: string) => {
   const url = new URL(value);
-  if (url.origin !== origin || url.username || url.password || !PUBLIC_ANALYTICS_PATHS.has(url.pathname) || url.hash) return false;
+  if (url.origin !== origin || url.username || url.password || !isPublicAnalyticsPath(url.pathname) || url.hash) return false;
   return isMetrikaSafePageQuery(url.search);
 };
 
@@ -200,7 +202,7 @@ export function AnalyticsPreferencesButton({ className }: { className?: string }
 
 export function YandexMetrikaConsent() {
   const pathname = usePathname();
-  const isPublicAnalyticsPage = PUBLIC_ANALYTICS_PATHS.has(pathname);
+  const isPublicAnalyticsPage = isPublicAnalyticsPath(pathname);
   const canCaptureAdvertisingTouch = isAdvertisingLanding(pathname);
   const [consent, setConsent] = useState<AnalyticsConsent | null>(null);
   const [preferencesOpen, setPreferencesOpen] = useState(false);

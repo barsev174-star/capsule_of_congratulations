@@ -5,10 +5,7 @@ import { FooterGroup } from "./footer-group";
 import { listPersonalGiftProducts, personalGiftPaths } from "@/lib/personal-gifts/registry";
 import styles from "./footer.module.css";
 
-export function HomeFooter({ variant = "default", showAnalyticsPreferences = true }: {
-  variant?: "default" | "neutral";
-  showAnalyticsPreferences?: boolean;
-}) {
+export function HomeFooter({ variant = "default" }: { variant?: "default" | "neutral" }) {
   return (
     <footer className={`${styles.footer} ${variant === "neutral" ? styles.neutral : ""}`}>
       <div className={styles.inner}>
@@ -42,8 +39,7 @@ export function HomeFooter({ variant = "default", showAnalyticsPreferences = tru
             <Link href="/offer">Публичная оферта</Link>
             <Link href="/privacy">Политика обработки данных</Link>
             <Link href="/refunds">Правила возврата</Link>
-            {showAnalyticsPreferences ? <AnalyticsPreferencesButton className={styles.analyticsButton} />
-              : <Link href="/analytics-consent">Аналитика и согласие</Link>}
+            <AnalyticsPreferencesButton className={styles.analyticsButton} />
           </nav>
         </FooterGroup>
       </div>

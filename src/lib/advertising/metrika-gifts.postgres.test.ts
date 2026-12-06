@@ -9,6 +9,7 @@ import { POST as result } from "@/app/api/payments/robokassa/result/route";
 import { administerGift } from "@/lib/personal-gifts/access";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
+import { ideaPath, publishedIdeaSlugs } from "@/lib/ideas/published";
 import { consumeMagicLink, storeMagicLink } from "@/lib/organizer/repository";
 import { createPersonalGiftCheckout } from "@/lib/personal-gifts/payments";
 import { giftGuestCookie } from "@/lib/personal-gifts/repository";
@@ -69,20 +70,28 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-async function attribution() {
+const article = ideaPath(publishedIdeaSlugs.newYear);
+
+async function attribution(organic?: "yandex" | "google") {
   jar.clear();
   const grant = id();
   const visit = id();
   const startedAt = new Date(Date.now() - 12_000);
   const consentExpiresAt = new Date(Date.now() + 86_400_000).toISOString();
   const landing = "/podarki/snezhnyy-shar";
-  const first = readLandingTouch(landing, "?utm_source=yandex&utm_medium=cpc", "", origin, startedAt)!;
+  const first = readLandingTouch(organic ? article : landing, organic ? "" : "?utm_source=yandex&utm_medium=cpc",
+    organic ? `https://${organic === "yandex" ? "yandex.ru" : "google.com"}/` : "", origin, startedAt)!;
+  let state = updateBrowserAttribution(null, first, consentExpiresAt);
+  for (const [index, page] of [landing, `${landing}/demo`, `${landing}/create`].entries()) {
+    const next = readLandingTouch(page, "", origin + article, origin, new Date(+startedAt + index + 1))!;
+    state = updateBrowserAttribution(state, next, consentExpiresAt);
+  }
   jar.set(ADVERTISING_COOKIE, encodeURIComponent(JSON.stringify({
-    ...updateBrowserAttribution(null, first, consentExpiresAt), privacyVersion: LEGAL_VERSIONS.privacy
+    ...state, privacyVersion: LEGAL_VERSIONS.privacy
   })));
   jar.set(METRIKA_VISIT_COOKIE, grant + "." + visit);
   expect((await capture(request("/api/analytics/metrika-visit", "POST", {
-    grant, visit, startedAt: startedAt.toISOString(), consentExpiresAt, direct: true, yclid, clientId,
+    grant, visit, startedAt: startedAt.toISOString(), consentExpiresAt, direct: !organic, yclid: organic ? undefined : yclid, clientId,
     consentVersion: LEGAL_VERSIONS.analyticsConsent, privacyVersion: LEGAL_VERSIONS.privacy
   }))).status).toBe(204);
   return grant;
@@ -96,14 +105,19 @@ async function newGift(visit?: string) {
   return response.json();
 }
 
-it.skipIf(!isolated)("routes all seven goals from a consented visit through a signed, repeatable ResultURL", async () => {
-  const grant = await attribution();
+it.skipIf(!isolated).each(["direct", "yandex", "google"] as const)("routes all seven goals from %s through a synthetic ResultURL", async (source) => {
+  const organic = source === "direct" ? undefined : source;
+  const grant = await attribution(organic);
   const visit = randomUUID();
   const demo = path + "/insights?event=demoReady&entry=demo&duration=1234&visit=" + visit;
   expect((await insights(request(demo, "POST"), ctx)).status).toBe(204);
   expect((await insights(request(demo, "POST"), ctx)).status).toBe(204);
 
   const gift = await newGift(visit);
+  if (organic) {
+    const firstTouch = (await db().query("SELECT attribution->'firstTouch' AS first FROM personal_gifts WHERE id=$1", [gift.id])).rows[0].first;
+    expect(firstTouch).toMatchObject({ landing_path: article, landing_type: "ideaArticle", utm_source: organic, utm_medium: "organic" });
+  }
   const editor = path + "/insights?event=editorReady&entry=editor&visit=" + visit;
   expect((await insights(request(editor,"POST",undefined,gift.edit),ctx)).status).toBe(204);
   const measures = await db().query(`SELECT e.event,e.duration_ms,v.entry_kind
@@ -174,8 +188,8 @@ it.skipIf(!isolated)("routes all seven goals from a consented visit through a si
     await deliverMetrikaConversions(fake);
     const goals = payloads.map(csv => csv.split("\n")[1]?.split(",")[1]).sort();
     expect(goals).toEqual(["gift_checkout_started","gift_created","gift_demo_opened","gift_paid","gift_previewed","gift_ready","gift_started"]);
-    expect(payloads.every(csv => csv.includes(yclid) && !csv.includes(clientId))).toBe(true);
-    expect(payloads.find(csv => csv.includes("gift_paid"))).toMatch(/Yclid,Target,DateTime,Price,Currency\n\d+,gift_paid,\d+,349\.00,RUB/);
+    expect(payloads.every(csv => csv.includes(organic ? clientId : yclid) && !csv.includes(organic ? yclid : clientId))).toBe(true);
+    expect(payloads.find(csv => csv.includes("gift_paid"))).toMatch(/(?:Yclid|ClientId),Target,DateTime,Price,Currency\n\d+,gift_paid,\d+,349\.00,RUB/i);
     expect(payloads.filter(csv => /Price|Currency/.test(csv))).toHaveLength(1);
     expect((await jobs(card)).rows[0].delivery_status).toBe("pending");
     expect((await jobs(gift.id)).rows.every(x => x.delivery_status === "submitted")).toBe(true);
