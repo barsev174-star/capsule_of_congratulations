@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/admin/advertising-export/route";
 import { getPostgresPool } from "@/lib/db/postgres";
 import { getGiftCommerceAnalytics } from "@/lib/admin/gift-commerce-analytics";
+import { ideaPath, publishedIdeaSlugs } from "@/lib/ideas/published";
 import { parseExportRange } from "./export-range";
 
 const session = vi.hoisted(() => ({ role: null as string | null }));
@@ -62,9 +63,12 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
 
   beforeAll(() => {
     const url = new URL(process.env.DATABASE_URL ?? "");
-    if (url.hostname !== "127.0.0.1" || url.port !== "5442" || url.username !== "advertising_qa" ||
-        url.pathname !== "/advertising_export_qa") {
-      throw new Error("Use the isolated advertising_export_qa database on port 5442.");
+    const localFixture = url.port === "5442" && url.username === "advertising_qa" &&
+      url.pathname === "/advertising_export_qa";
+    const ciFixture = process.env.GITHUB_ACTIONS === "true" && url.port === "5432" &&
+      url.username === "capsule" && url.pathname === "/capsule_ci";
+    if (url.hostname !== "127.0.0.1" || (!localFixture && !ciFixture)) {
+      throw new Error("Use the isolated advertising_export_qa or GitHub Actions capsule_ci database.");
     }
     db = getPostgresPool();
     vi.stubEnv("ADVERTISING_EXPORT_ID_SECRET", "synthetic-export-key");
@@ -249,16 +253,19 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
   }, 15_000);
 
   it("exports the selected gift cohort and preserves missing data and privacy", async () => {
-    const attribution = { consentObserved: true, firstTouch: { utm_source: "google", utm_medium: "organic" },
+    const article = ideaPath(publishedIdeaSlugs.newYear);
+    const attribution = { consentObserved: true, firstTouch: { utm_source: "google", utm_medium: "organic", landing_path: article },
       advertisingTouch: { utm_source: "yandex", utm_medium: "cpc", direct_campaign_id: campaignId, utm_campaign: campaignId } };
-    async function gift(type: string, createdAt: string, options: { test?: boolean; free?: boolean; tracked?: boolean } = {}) {
+    async function gift(type: string, createdAt: string, options: {
+      test?: boolean; free?: boolean; tracked?: boolean; snapshot?: typeof attribution;
+    } = {}) {
       const id = randomUUID();
       giftIds.push(id);
       await db.query(`INSERT INTO personal_gifts(id,product_type,template_version,creator_key_hash,guest_hash,buyer_email,
         draft,price_kopecks,attribution,created_at,updated_at,is_test,free_granted_at)
         VALUES($1,$2,'v1',$1::uuid::text,$1::uuid::text,'private-gift@example.test',$3,34900,$4,$5,$5,$6,
         CASE WHEN $7 THEN $5::timestamptz END)`,
-      [id, type, { notes: [{ body: "Secret message" }] }, options.tracked ? attribution : null, createdAt,
+      [id, type, { notes: [{ body: "Secret message" }] }, options.tracked ? attribution : options.snapshot ?? null, createdAt,
         options.test ?? false, options.free ?? false]);
       if (options.tracked) {
         await db.query(`INSERT INTO personal_gift_facts(gift_id,product_type,created_at,is_test,started_at,content,attribution,device)
@@ -268,7 +275,11 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
     }
 
     await gift("snow-globe", date(0, 20, 1), { tracked: true });
-    const checkoutGift = await gift("snow-globe", date(1, 21));
+    const checkoutGift = await gift("snow-globe", date(1, 21), { snapshot: attribution });
+    await gift("snow-globe", date(2, 1), { snapshot: { ...attribution, consentObserved: false } });
+    await gift("snow-globe", date(2, 2), { snapshot: {
+      ...attribution, firstTouch: { ...attribution.firstTouch, landing_path: "/p/edit/private-fixture" }
+    } });
     await gift("snow-globe", date(-1, 18)); // Before local midnight.
     await gift("snow-globe", date(1), { test: true });
     await gift("snow-globe", date(1), { free: true });
@@ -303,7 +314,10 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
       "Источники подарков", "Личные подарки", "Полнота данных подарков", "Этапы и ошибки подарков", "HTTP-запросы подарков"
     ]);
     const [visits, gifts] = book.worksheets;
-    expect(gifts.rowCount - 4).toBe(2);
+    expect(gifts.rowCount - 4).toBe(4);
+    expect(gifts.getCell("AA4").value).toBe("Первая посадочная страница");
+    expect(gifts.autoFilter).toBe("A4:AA8");
+    expect(["AA5", "AA6", "AA7", "AA8"].map((cell) => gifts.getCell(cell).value)).toEqual([article, article, null, null]);
     expect(gifts.getCell("C5").value).toEqual(new Date(date(1, 1, 1)));
     expect([gifts.getCell("D5").value, gifts.getCell("G5").value, gifts.getCell("M5").value])
       .toEqual(["yandex", campaignId, 1]);
@@ -315,12 +329,12 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
     expect(book.getWorksheet("Этапы и ошибки подарков")?.getCell("S5").value).toBe(2710);
     const dashboard = await getGiftCommerceAnalytics(null, "snow-globe", undefined, { from, to });
     expect(dashboard?.visits).toMatchObject({ visits:1, demos:1, demo_ready:1, first_frame_ms:2710 });
-    expect((await readBook("personal")).getWorksheet("Личные подарки")?.rowCount).toBe(7);
+    expect((await readBook("personal")).getWorksheet("Личные подарки")?.rowCount).toBe(9);
     const http = book.getWorksheet("HTTP-запросы подарков");
     expect(["D5","E5","F5","G5","H5","I5"].map((cell)=>http?.getCell(cell).value)).toEqual(["3xx",2,0,1,76,90]);
     expect((await readBook("all")).worksheets).toHaveLength(10);
     const contents = JSON.stringify(book.worksheets.flatMap((sheet) => sheet.getSheetValues()));
-    expect(contents).not.toMatch(/private-gift@example|Secret message/);
+    expect(contents).not.toMatch(/private-gift@example|Secret message|private-fixture/);
     for (const id of giftIds) expect(contents).not.toContain(id);
     const auditActor = "env:" + createHash("sha256").update("export-qa@example.test").digest("hex");
     const audit = await db.query<{ id: string }>(`SELECT id FROM admin_action_events

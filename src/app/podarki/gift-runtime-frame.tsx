@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { hasAcceptedAnalyticsConsent } from "@/lib/client-analytics-consent";
 import { prepareGiftVisit, reportGiftVisit, type GiftVisitDetail } from "@/lib/personal-gifts/client-visit";
 
@@ -10,7 +10,6 @@ export function GiftRuntimeFrame({ slug, src, entry, token, className, title }: 
   slug: string; src: string; entry: "demo" | "editor"; token?: string; className: string; title: string;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [started, setStarted] = useState(false);
 
   useEffect(() => {
     let consentTime: number | undefined;
@@ -60,7 +59,6 @@ export function GiftRuntimeFrame({ slug, src, entry, token, className, title }: 
     window.addEventListener("message", receive);
     window.addEventListener("slovesto:analytics-decision", accept);
     accept();
-    setStarted(true);
     timeout = setTimeout(() => {
       if (ready || failed) return;
       if (entry === "editor") report("editorError", "timeout");
@@ -73,6 +71,12 @@ export function GiftRuntimeFrame({ slug, src, entry, token, className, title }: 
     };
   }, [entry, slug, token]);
 
-  return <iframe ref={frame} src={started ? src : undefined} title={title} className={className}
+  useEffect(() => {
+    // Let the frame navigate only after its message listener is registered.
+    const element = frame.current;
+    if (element && element.getAttribute("src") !== src) element.setAttribute("src", src);
+  }, [src]);
+
+  return <iframe ref={frame} title={title} className={className}
     referrerPolicy="no-referrer" allow="autoplay" />;
 }

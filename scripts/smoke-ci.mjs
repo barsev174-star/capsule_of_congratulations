@@ -111,7 +111,8 @@ try {
               const name = route === "/" ? "home" : "example";
               await page.screenshot({
                 path: join(outputDir, `${browserName}-${profile.name}-${name}.png`),
-                fullPage: true
+                fullPage: true,
+                scale: "css"
               });
             }
             await page.close();
@@ -128,6 +129,10 @@ try {
   console.log(`CI browser smoke passed: ${browserNames.join(", ")}; screenshots: ${outputDir}`);
 } catch (error) {
   console.error(serverLog);
+  if (process.env.GITHUB_ACTIONS === "true" && error instanceof Error) {
+    const message = error.message.split(/\r?\n/, 1)[0].replaceAll("%", "%25");
+    console.error(`::error::Smoke check failed: ${message}`);
+  }
   throw error;
 } finally {
   nextProcess.kill("SIGTERM");

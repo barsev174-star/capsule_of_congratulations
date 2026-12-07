@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import ExcelJS from "exceljs";
 import { isProductTemplateId, occasions } from "@/lib/cards/templates";
 import { listPersonalGiftTemplates } from "@/lib/personal-gifts/registry";
+import { isAdvertisingLanding } from "./attribution";
 import type { AdvertisingExportData } from "./export-data";
 import type { GiftAdvertisingExport } from "./export-gifts";
 import type { ExportRange } from "./export-range";
@@ -215,12 +216,13 @@ function addGiftSheets(workbook: ExcelJS.Workbook, data: GiftAdvertisingExport, 
     column("Подтверждена оплата", 22, timestampFormat), column("Оплачено заказов", 20),
     column("Выручка до возвратов, ₽", 25, moneyFormat), ...adColumns, column("Первая кампания", 22, "@"),
     column("Первый переход к оплате", 24, timestampFormat), column("Ошибка оплаты", 22, timestampFormat),
-    column("Категория ошибки оплаты", 25)
+    column("Категория ошибки оплаты", 25), column("Первая посадочная страница", 55, "@")
   ], data.gifts.map((g) => [exportKey("gift", g.id, secret), productName(g.product_type),
     localTime(g.created_at), ...sourceCells(g), g.has_facts ? "Да" : "Нет данных", localTime(g.started_at),
     localTime(g.ready_at), localTime(g.previewed_at), g.notes, localTime(g.checkout_at), localTime(g.paid_at),
     g.paid_orders, rub(g.gross), ...adCells(g), directId(g.first_campaign_id),
-    localTime(g.checkout_clicked_at), localTime(g.checkout_error_at), g.checkout_error_kind]), { freezeId: true });
+    localTime(g.checkout_clicked_at), localTime(g.checkout_error_at), g.checkout_error_kind,
+    g.first_landing_path && isAdvertisingLanding(g.first_landing_path) ? g.first_landing_path : null]), { freezeId: true });
 
   addSheet(workbook, "Полнота данных подарков", cohort("Период и правила учёта"), [
     column("Показатель", 38), column("Значение", 28, timestampFormat), column("Как читать результат", 110)
@@ -229,6 +231,7 @@ function addGiftSheets(workbook: ExcelJS.Workbook, data: GiftAdvertisingExport, 
     ["Конец периода", localTime(dates.end_at), "Исключая указанную дату и время."],
     ["Снимок данных", localTime(dates.as_of), "Стадии черновика и оплата учитываются к этому моменту."],
     ["Источники", null, "Используется последнее размеченное касание Директа, при его отсутствии — первый вход. Отсутствие ID кампании не позволяет разделить Поиск и РСЯ."],
+    ["Первая посадочная страница", null, "Публичный путь первого входа при наличии согласия. Пустая ячейка означает, что такой путь недоступен."],
     ["Визиты, демо и нажатия", null, "Визиты учитываются после согласия, по идентификатору сессии продукта. Демо и нажатия считаются максимум один раз на визит. Связь действий до создания с конкретным черновиком не сохраняется."],
     ["Коммерческие черновики", null, "Тестовые подарки, контрольные покупки и бесплатные выдачи исключены. Для визитов до создания принадлежность к исключённым подаркам неизвестна."],
     ["Пустые поля", null, "Устройство, источник, стадии заполнения и число посланий могут быть неизвестны. Время стадии не выводится, если событие не зарегистрировано."],
