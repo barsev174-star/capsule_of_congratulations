@@ -92,6 +92,7 @@ export const purgeSecondaryRetentionData = async (now = new Date()): Promise<Sec
     result.telemetry = telemetry.rowCount ?? 0;
 
     await client.query("DELETE FROM personal_gift_http_hourly WHERE hour_start < $1::timestamptz - interval '30 days'", [now]);
+    await client.query("DELETE FROM metrika_privacy_daily WHERE day < ($1::timestamptz AT TIME ZONE 'UTC')::date - 29", [now]);
 
     const criticalAlerts = await client.query(
       `DELETE FROM critical_alert_deliveries

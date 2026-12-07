@@ -29,7 +29,8 @@ describe("secondary retention repository", () => {
       ["UPDATE payment_attempts", 8],
       ["UPDATE payment_refunds", 9],
       ["UPDATE payment_events", 10],
-      ["DELETE FROM personal_gift_http_hourly", 11]
+      ["DELETE FROM personal_gift_http_hourly", 11],
+      ["DELETE FROM metrika_privacy_daily", 12]
     ]);
     mocks.query.mockImplementation(async (sql: string) => {
       if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rowCount: null, rows: [] };
@@ -89,6 +90,10 @@ describe("secondary retention repository", () => {
     ]));
     expect(mocks.query).toHaveBeenCalledWith(
       "DELETE FROM personal_gift_http_hourly WHERE hour_start < $1::timestamptz - interval '30 days'",
+      [now]
+    );
+    expect(mocks.query).toHaveBeenCalledWith(
+      "DELETE FROM metrika_privacy_daily WHERE day < ($1::timestamptz AT TIME ZONE 'UTC')::date - 29",
       [now]
     );
     expect(mocks.query).toHaveBeenCalledWith("COMMIT");

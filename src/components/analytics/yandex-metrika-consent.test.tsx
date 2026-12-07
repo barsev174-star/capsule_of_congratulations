@@ -25,6 +25,8 @@ type TestWindow = Window & {
 };
 
 const testWindow = () => window as TestWindow;
+const visitRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === METRIKA_VISIT_PATH);
+const privacyRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/analytics/metrika-privacy");
 const getCookie = (name: string) => document.cookie.split("; ").find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1);
 
 const storePreviousConsent = () => {
@@ -67,6 +69,22 @@ describe("YandexMetrikaConsent", () => {
     await waitFor(() => expect(testWindow().disableYaCounter111957811).toBe(true));
     expect(document.querySelector("script[data-yandex-metrika]")).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("reports only the privacy outcome once after consent and leaves the SDK blocked", async () => {
+    window.history.replaceState({}, "", "/?token=synthetic-secret");
+    const { rerender } = render(<YandexMetrikaConsent />);
+    const accept = await screen.findByRole("button", { name: "Разрешить" });
+    expect(privacyRequests()).toHaveLength(0);
+    await userEvent.click(accept);
+    await waitFor(() => expect(privacyRequests()).toEqual([["/api/analytics/metrika-privacy", {
+      method: "POST", body: "page_query", referrerPolicy: "no-referrer", keepalive: true
+    }]]));
+    expect(document.querySelector("script[data-yandex-metrika]")).toBeNull();
+    navigation.pathname = "/example";
+    window.history.replaceState({}, "", "/example");
+    rerender(<YandexMetrikaConsent />);
+    expect(privacyRequests()).toHaveLength(1);
   });
 
   it("asks again and reuses the previous first touch only after the new choice", async () => {
@@ -124,7 +142,7 @@ describe("YandexMetrikaConsent", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Разрешить" }));
     const binding = getCookie(METRIKA_VISIT_COOKIE)!;
     const [grant, visit] = binding.split(".");
-    const calls = () => vi.mocked(fetch).mock.calls.map(([url, options]) => ({
+    const calls = () => visitRequests().map(([url, options]) => ({
       url, body: JSON.parse(String(options?.body)), referrerPolicy: options?.referrerPolicy
     }));
     expect(calls()).toEqual([{
@@ -157,14 +175,15 @@ describe("YandexMetrikaConsent", () => {
   it("retries server withdrawal when connectivity is restored", async () => {
     saveAnalyticsConsent("accepted");
     render(<YandexMetrikaConsent />);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(visitRequests()).toHaveLength(1));
+    expect(privacyRequests()[0]?.[1]?.body).toBe("allowed");
     const token = getCookie(METRIKA_VISIT_COOKIE)!.split(".")[0];
     vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
     act(() => window.dispatchEvent(new Event(ANALYTICS_PREFERENCES_EVENT)));
     await userEvent.click(await screen.findByRole("button", { name: "Не использовать" }));
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(visitRequests()).toHaveLength(2);
     act(() => window.dispatchEvent(new Event("online")));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(visitRequests()).toHaveLength(3));
     expect(vi.mocked(fetch).mock.lastCall?.[1]?.body).toBe(JSON.stringify({ withdraw: token }));
   });
 

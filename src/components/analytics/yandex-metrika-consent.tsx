@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   ANALYTICS_CONSENT_STORAGE_KEY,
+  hasAcceptedAnalyticsConsent,
   readAnalyticsConsent,
   saveAnalyticsConsent,
   type AnalyticsConsent,
@@ -14,6 +15,7 @@ import {
   captureAdvertisingTouch, ensureCurrentLandingFirstTouch, removeAdvertisingTouchCookie, removeFirstTouchCookie, resetAdvertisingPage
 } from "@/lib/client-landing-attribution";
 import { isAdvertisingLanding, isMetrikaSafePageQuery, metrikaAdvertisingParams } from "@/lib/advertising/attribution";
+import type { MetrikaPrivacyOutcome } from "@/lib/advertising/metrika-privacy-outcome";
 import { captureMetrikaVisit, flushMetrikaWithdrawals, forgetMetrikaVisit, withdrawMetrikaVisit } from "@/lib/advertising/client-metrika-visit";
 import { getMetrikaCounterId } from "@/lib/advertising/metrika-visit";
 import { hasGiftAnalyticsTestCookie } from "@/lib/personal-gifts/analytics-test-cookie";
@@ -65,24 +67,37 @@ const safeReferrer = () => {
   }
 };
 
-const isSafeDocumentUrl = (value: string, origin: string) => {
-  const url = new URL(value);
-  if (url.origin !== origin || url.username || url.password || !isPublicAnalyticsPath(url.pathname) || url.hash) return false;
-  return isMetrikaSafePageQuery(url.search);
+const documentUrlOutcome = (value: string, origin: string, context: "page" | "entry"): MetrikaPrivacyOutcome => {
+  try {
+    const url = new URL(value);
+    if (url.origin !== origin || url.username || url.password || !isPublicAnalyticsPath(url.pathname)) return `${context}_context`;
+    if (url.hash) return `${context}_fragment`;
+    return isMetrikaSafePageQuery(url.search) ? "allowed" : `${context}_query`;
+  } catch {
+    return `${context}_context`;
+  }
 };
 
-const canRunMetrikaOnDocument = () => {
+const metrikaDocumentOutcome = (): MetrikaPrivacyOutcome => {
   const { href, origin } = window.location;
+  const pageOutcome = documentUrlOutcome(href, origin, "page");
+  if (pageOutcome !== "allowed") return pageOutcome;
   try {
-    if (!isSafeDocumentUrl(href, origin)) return false;
     const navigation = window.performance.getEntriesByType?.("navigation")[0];
-    if (navigation && !isSafeDocumentUrl(navigation.name, origin)) return false;
-    if (!document.referrer) return true;
+    if (navigation) {
+      const entryOutcome = documentUrlOutcome(navigation.name, origin, "entry");
+      if (entryOutcome !== "allowed") return entryOutcome;
+    }
+  } catch {
+    return "entry_context";
+  }
+  if (!document.referrer) return "allowed";
+  try {
     const referrer = new URL(document.referrer);
     const safe = safeReferrer();
-    return Boolean(safe && new URL(safe).href === referrer.href);
+    return safe && new URL(safe).href === referrer.href ? "allowed" : "referrer";
   } catch {
-    return false;
+    return "referrer";
   }
 };
 
@@ -207,6 +222,7 @@ export function YandexMetrikaConsent() {
   const [consent, setConsent] = useState<AnalyticsConsent | null>(null);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const trackedPath = useRef<string | null>(null);
+  const reportedPrivacyCheck = useRef(false);
 
   useEffect(() => {
     const consentFrame = window.requestAnimationFrame(() => setConsent(readAnalyticsConsent()));
@@ -215,7 +231,7 @@ export function YandexMetrikaConsent() {
     };
     const openPreferences = () => setPreferencesOpen(true);
     const stopOnUnsafeNavigation = () => {
-      if (trackedPath.current && !canRunMetrikaOnDocument()) {
+      if (trackedPath.current && metrikaDocumentOutcome() !== "allowed") {
         stopMetrika();
         trackedPath.current = null;
       }
@@ -253,7 +269,14 @@ export function YandexMetrikaConsent() {
       trackedPath.current = null;
       return;
     }
-    if (!canRunMetrikaOnDocument()) {
+    const outcome = metrikaDocumentOutcome();
+    if (!reportedPrivacyCheck.current && hasAcceptedAnalyticsConsent()) {
+      reportedPrivacyCheck.current = true;
+      void fetch("/api/analytics/metrika-privacy", {
+        method: "POST", body: outcome, referrerPolicy: "no-referrer", keepalive: true
+      }).catch(() => undefined);
+    }
+    if (outcome !== "allowed") {
       // The SDK can read the original address and referrer independently of the manual hit.
       stopMetrika();
       captureMetrikaVisit();
