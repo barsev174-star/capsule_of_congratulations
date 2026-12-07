@@ -63,9 +63,12 @@ describe.runIf(process.env.RUN_ADVERTISING_EXPORT_DB_TEST === "1")("XLSX from an
 
   beforeAll(() => {
     const url = new URL(process.env.DATABASE_URL ?? "");
-    if (url.hostname !== "127.0.0.1" || url.port !== "5442" || url.username !== "advertising_qa" ||
-        url.pathname !== "/advertising_export_qa") {
-      throw new Error("Use the isolated advertising_export_qa database on port 5442.");
+    const localFixture = url.port === "5442" && url.username === "advertising_qa" &&
+      url.pathname === "/advertising_export_qa";
+    const ciFixture = process.env.GITHUB_ACTIONS === "true" && url.port === "5432" &&
+      url.username === "capsule" && url.pathname === "/capsule_ci";
+    if (url.hostname !== "127.0.0.1" || (!localFixture && !ciFixture)) {
+      throw new Error("Use the isolated advertising_export_qa or GitHub Actions capsule_ci database.");
     }
     db = getPostgresPool();
     vi.stubEnv("ADVERTISING_EXPORT_ID_SECRET", "synthetic-export-key");

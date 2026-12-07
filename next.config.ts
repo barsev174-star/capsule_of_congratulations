@@ -5,6 +5,8 @@ const extraDevOrigins = process.env.ALLOWED_DEV_ORIGINS?.split(",").map((origin)
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // ExcelJS runs on Node. Its ZIP reader resolves optional cloud adapters on demand.
+  serverExternalPackages: ["exceljs"],
   images: {
     localPatterns: ["/assets/**", "/brand/**", "/templates/**", "/examples/**", "/_next/static/media/**"]
       .map((pathname) => ({ pathname }))

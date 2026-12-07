@@ -53,6 +53,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test:coverage
+        env:
+          RUN_ADVERTISING_EXPORT_DB_TEST: "1"
       - run: npm run build
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run smoke:ci
