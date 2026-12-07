@@ -55,6 +55,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       <label className={styles.filterField}>Личный подарок<select className={styles.statusSelect} name="product" defaultValue={product}>
         {productOptions.slice(2).map(([id,label])=><option key={id} value={id}>{id==="personal"?"Все личные подарки":label}</option>)}</select></label>
       <button className={styles.filterButton}>Выбрать продукт</button></form>}
+    {tab === "funnel" && direction === "personal" && <AdvertisingExportForm
+      key={`${product}:${range?.from ?? days ?? "all"}:${range?.to ?? ""}`}
+      days={days} product={product} range={range} currentPeriodOnly />}
     {product==="all" && tab==="funnel" && gifts && acquisition && collectiveCash && !source && <AdminDetailPanel title="Slovesto за выбранный период">
       <div className={styles.statsGrid}>
         <AdminStatCard label="Создано" value={acquisition.totals.created+gifts.counts.created}/>

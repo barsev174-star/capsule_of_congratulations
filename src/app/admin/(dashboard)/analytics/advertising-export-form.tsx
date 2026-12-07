@@ -6,9 +6,15 @@ import type { ReportRange } from "@/lib/admin/report-range";
 import { advertisingExportPath, maxExportDays } from "@/lib/advertising/export-range";
 import styles from "../../admin.module.css";
 
-export function AdvertisingExportForm({ days, product, range }: { days: AdminPeriod; product: string; range?: ReportRange }) {
+export function AdvertisingExportForm({ days, product, range, currentPeriodOnly = false }: {
+  days: AdminPeriod;
+  product: string;
+  range?: ReportRange;
+  currentPeriodOnly?: boolean;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const label = currentPeriodOnly ? "Скачать XLSX по личным подаркам" : "Скачать рекламную аналитику";
 
   async function download(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,6 +27,7 @@ export function AdvertisingExportForm({ days, product, range }: { days: AdminPer
       params.set("from", range.from);
       params.set("to", range.to);
     }
+    if (currentPeriodOnly) params.set("zone", "Asia/Yekaterinburg");
     setError("");
     setPending(true);
     try {
@@ -47,14 +54,17 @@ export function AdvertisingExportForm({ days, product, range }: { days: AdminPer
   }
 
   return (
-    <form className={styles.advertisingExport} onSubmit={download} aria-label="Выгрузка рекламной аналитики">
+    <form className={styles.advertisingExport} onSubmit={download}
+      aria-label={currentPeriodOnly ? "Выгрузка аналитики личных подарков" : "Выгрузка рекламной аналитики"}>
       <div className={styles.advertisingExportAction}>
-        <button type="submit" className={styles.filterButton} disabled={pending}>
-          {pending ? "Готовим XLSX…" : "Скачать рекламную аналитику"}
+        <button type="submit" className={currentPeriodOnly ? "slv-button slv-button--primary" : styles.filterButton} disabled={pending}>
+          {pending ? "Готовим XLSX…" : label}
         </button>
-        <p className={styles.analyticsNote}>По умолчанию · {range ? `${range.from} — ${range.to}` : days === null ? "всё время" : `${days} дней`}</p>
+        <p className={styles.analyticsNote}>
+          {currentPeriodOnly ? "Период отчёта" : "По умолчанию"} · {range ? `${range.from} — ${range.to}` : days === null ? "всё время" : `${days} дней`}
+        </p>
       </div>
-      <details className={styles.disclosure}>
+      {!currentPeriodOnly && <details className={styles.disclosure}>
         <summary>Диапазон и часовой пояс</summary>
         <div className={styles.advertisingExportFields}>
           <label className={styles.filterField}>Дата с<input type="date" name="from" /></label>
@@ -68,7 +78,7 @@ export function AdvertisingExportForm({ days, product, range }: { days: AdminPer
           </div>
         </div>
         <p className={styles.analyticsNote}>Оставьте даты пустыми для текущего периода. Свой диапазон — до {maxExportDays} дней.</p>
-      </details>
+      </details>}
       {error && <p role="alert" className={styles.advertisingExportError}>{error}</p>}
     </form>
   );
