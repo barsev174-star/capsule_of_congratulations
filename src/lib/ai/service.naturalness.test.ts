@@ -1,9 +1,10 @@
 import { generateParticipantMessage } from "@/lib/ai/service";
+import { withGreetingTestCard } from "./test-card.fixture";
 
 describe("AI draft naturalness", () => {
-  it("cleans aggressive punctuation from user fragments", async () => {
+  it("cleans aggressive punctuation from user fragments", () => withGreetingTestCard(async (cardId) => {
     const result = await generateParticipantMessage({
-      cardId: `card_test_punct_${Date.now()}`,
+      cardId,
       recipientName: "Анидовна",
       occasionText: "собираем открытку для любимого воспитателя группы",
       draftNotes:
@@ -15,11 +16,11 @@ describe("AI draft naturalness", () => {
     const text = result.variants.map((item) => item.text).join(" ");
     expect(text).not.toContain("!");
     expect(text).toContain("любви");
-  });
+  }));
 
-  it("does not insert negative personal detail into the final text", async () => {
+  it("does not insert negative personal detail into the final text", () => withGreetingTestCard(async (cardId) => {
     const result = await generateParticipantMessage({
-      cardId: `card_test_detail_${Date.now()}`,
+      cardId,
       recipientName: "Анидовна",
       occasionText: "собираем открытку в благодарность за заботу о детях",
       draftNotes: "Хочу пожелать спокойствия. Умеет очень громко кричать. Ценю доброту и заботу.",
@@ -29,11 +30,11 @@ describe("AI draft naturalness", () => {
 
     const text = result.variants.map((item) => item.text).join(" ").toLowerCase();
     expect(text).not.toContain("крич");
-  });
+  }));
 
-  it("does not produce broken wish constructions", async () => {
+  it("does not produce broken wish constructions", () => withGreetingTestCard(async (cardId) => {
     const result = await generateParticipantMessage({
-      cardId: `card_test_wish_${Date.now()}`,
+      cardId,
       recipientName: "Анидовна",
       occasionText: "за выпускной",
       draftNotes: "Будь такой же доброй, умной, справедливой. Ценю вашу поддержку и тепло.",
@@ -44,10 +45,9 @@ describe("AI draft naturalness", () => {
     const text = result.variants.map((item) => item.text).join(" ");
     expect(text).not.toContain("Пусть будь");
     expect(text).not.toContain("по поводу за выпускной");
-  });
+  }));
 
-  it("produces different drafts for repeated generations on the same card", async () => {
-    const cardId = `card_test_repeat_${Date.now()}`;
+  it("produces different drafts for repeated generations on the same card", () => withGreetingTestCard(async (cardId) => {
     const first = await generateParticipantMessage({
       cardId,
       recipientName: "Анна",
@@ -72,5 +72,5 @@ describe("AI draft naturalness", () => {
     const secondJoined = second.variants.map((item) => item.text).join(" ");
 
     expect(firstJoined).not.toBe(secondJoined);
-  });
+  }));
 });

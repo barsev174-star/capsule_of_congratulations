@@ -1,9 +1,10 @@
 import { generateParticipantMessage } from "@/lib/ai/service";
+import { withGreetingTestCard } from "./test-card.fixture";
 
 describe("generateParticipantMessage", () => {
-  it("returns three message variants", async () => {
+  it("returns three message variants", () => withGreetingTestCard(async (cardId) => {
     const result = await generateParticipantMessage({
-      cardId: `card_test_${Date.now()}`,
+      cardId,
       recipientName: "Анна",
       occasionText: "благодарим за выпускной год в садике",
       draftNotes:
@@ -15,5 +16,5 @@ describe("generateParticipantMessage", () => {
     expect(result.variants).toHaveLength(3);
     expect(result.variants[0].text).toContain("Анна");
     expect(result.variants.every((variant) => variant.text.length <= 220)).toBe(true);
-  });
+  }));
 });
