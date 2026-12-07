@@ -56,7 +56,7 @@ jobs:
         env:
           RUN_ADVERTISING_EXPORT_DB_TEST: "1"
       - run: npm run build
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node node_modules/playwright-core/cli.js install --with-deps chromium firefox webkit
       - run: npm run smoke:ci
       - if: always()
         uses: actions/upload-artifact@v4
