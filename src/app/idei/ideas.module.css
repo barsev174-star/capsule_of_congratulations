@@ -159,7 +159,7 @@
 }
 
 .stepImage { margin: 20px 0 0; }
-.stepImage img { display: block; max-width: 100%; width: min(100%, 390px); height: auto; border: 1px solid var(--slv-border); border-radius: var(--slv-card-radius); }
+.stepImage img { display: block; max-width: 100%; width: min(100%, 440px); height: auto; border: 1px solid var(--slv-border); border-radius: var(--slv-card-radius); }
 .wideStepImage img { width: 100%; }
 .stepImage figcaption { margin-top: 6px; color: var(--slv-muted); font-size: 0.875rem; line-height: 1.4; }
 

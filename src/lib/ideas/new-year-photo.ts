@@ -150,10 +150,15 @@ export const newYearPhotoArticle: IdeaArticle = {
         { kind: "paragraph", text: "Перед вручением проверьте фотографию, перечитайте пожелания и посмотрите, как они раскрываются внутри сцены." },
         {
           kind: "image",
-          image: recipient,
-          caption: "Снежный шар глазами получателя. В кадре готовый демонстрационный подарок Slovesto."
+          image: {
+            src: "/assets/podarki/snezhnyy-shar/v1/media/message.webp",
+            alt: "Открытое послание «Полярная звезда» в демонстрационном снежном шаре",
+            width: 960,
+            height: 600
+          },
+          caption: "Так получатель увидит послание, когда откроет ёлочную игрушку."
         },
-        { kind: "product", product }
+        { kind: "product", product, showGallery: false }
       ]
     },
     {

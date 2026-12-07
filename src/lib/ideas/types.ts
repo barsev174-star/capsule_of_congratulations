@@ -12,7 +12,8 @@ export type ArticleBlock =
   | { kind: "image"; image: EditorialImage; caption: string }
   | { kind: "articleLink"; slug: string; lead: string; label: string }
   | { kind: "productLink"; product: string; label: string }
-  | { kind: "product" | "demo"; product: string };
+  | { kind: "product"; product: string; showGallery?: boolean }
+  | { kind: "demo"; product: string };
 
 export type IdeaArticle = {
   slug: string;

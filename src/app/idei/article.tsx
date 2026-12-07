@@ -9,7 +9,7 @@ const site = "https://slovesto.ru";
 const siteUrl = (path: string) => new URL(path, site).href;
 const dateLabel = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeZone: "UTC" });
 
-function ProductBlock({ product, demoOnly }: { product: string; demoOnly: boolean }) {
+function ProductBlock({ product, demoOnly, showGallery = true }: { product: string; demoOnly: boolean; showGallery?: boolean }) {
   const gift = listPersonalGiftTemplates().find(({ type }) => type === product);
   if (!gift) return null;
 
@@ -27,7 +27,7 @@ function ProductBlock({ product, demoOnly }: { product: string; demoOnly: boolea
   ];
   return (
     <aside className={`slv-card ${styles.product}`} aria-labelledby={`gift-${gift.slug}`}>
-      <div className={styles.productMedia}>
+      {showGallery && <div className={styles.productMedia}>
         {gallery.map(({ image, caption }) => image && (
           <figure key={image.file}>
             <Image src={personalGiftPaths.marketingImage(gift, image.file)}
@@ -36,7 +36,7 @@ function ProductBlock({ product, demoOnly }: { product: string; demoOnly: boolea
             <figcaption>{caption}</figcaption>
           </figure>
         ))}
-      </div>
+      </div>}
       <div className={styles.productBody}>
         <h3 className="slv-heading-3" id={`gift-${gift.slug}`}>{gift.marketing.name} Slovesto</h3>
         <p>Создание и предпросмотр бесплатно. <span>Вручение — {formatPersonalGiftPrice(gift)}.</span></p>
@@ -63,7 +63,7 @@ function RenderBlock({ block, relatedProducts }: { block: ArticleBlock; relatedP
       return (
         <figure className={`${styles.stepImage} ${landscape ? styles.wideStepImage : ""}`}>
           <Image src={src} alt={alt} width={width} height={height}
-            sizes={`(max-width: ${landscape ? 780 : 422}px) calc(100vw - 32px), ${landscape ? 748 : 390}px`} />
+            sizes={`(max-width: ${landscape ? 780 : 480}px) calc(100vw - 40px), ${landscape ? 740 : 440}px`} />
           <figcaption>{block.caption}</figcaption>
         </figure>
       );
@@ -80,7 +80,10 @@ function RenderBlock({ block, relatedProducts }: { block: ArticleBlock; relatedP
     }
     case "product":
     case "demo":
-      return relatedProducts.includes(block.product) ? <ProductBlock product={block.product} demoOnly={block.kind === "demo"} /> : null;
+      return relatedProducts.includes(block.product) ? (
+        <ProductBlock product={block.product} demoOnly={block.kind === "demo"}
+          showGallery={block.kind === "product" ? block.showGallery : undefined} />
+      ) : null;
   }
 }
 
