@@ -111,7 +111,8 @@ try {
               const name = route === "/" ? "home" : "example";
               await page.screenshot({
                 path: join(outputDir, `${browserName}-${profile.name}-${name}.png`),
-                fullPage: true
+                fullPage: true,
+                scale: "css"
               });
             }
             await page.close();
