@@ -2,7 +2,8 @@ export const IDEAS_PATH = "/idei";
 export const ideaPath = (slug: string) => `${IDEAS_PATH}/${slug}`;
 
 export const publishedIdeaSlugs = {
-  newYear: "kak-originalno-pozdravit-s-novym-godom"
+  newYear: "kak-originalno-pozdravit-s-novym-godom",
+  newYearPhoto: "novogodnyaya-otkrytka-s-foto"
 } as const;
 
 export type PublishedIdeaSlug = typeof publishedIdeaSlugs[keyof typeof publishedIdeaSlugs];

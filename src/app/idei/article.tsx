@@ -56,6 +56,28 @@ function RenderBlock({ block, relatedProducts }: { block: ArticleBlock; relatedP
     case "subheading": return <h3 className="slv-heading-3">{block.text}</h3>;
     case "quote": return <blockquote>{block.text}</blockquote>;
     case "list": return <ul>{block.items.map((item) => <li key={item}>{item}</li>)}</ul>;
+    case "orderedList": return <ol>{block.items.map((item) => <li key={item}>{item}</li>)}</ol>;
+    case "image": {
+      const { src, alt, width, height } = block.image;
+      const landscape = width > height;
+      return (
+        <figure className={`${styles.stepImage} ${landscape ? styles.wideStepImage : ""}`}>
+          <Image src={src} alt={alt} width={width} height={height}
+            sizes={`(max-width: ${landscape ? 780 : 422}px) calc(100vw - 32px), ${landscape ? 748 : 390}px`} />
+          <figcaption>{block.caption}</figcaption>
+        </figure>
+      );
+    }
+    case "articleLink": {
+      const target = findArticle(block.slug);
+      return target && <p>{block.lead} <Link className={styles.proseLink} href={ideaPath(target.slug)} prefetch={false}>{block.label}</Link>.</p>;
+    }
+    case "productLink": {
+      const gift = listPersonalGiftTemplates().find(({ type }) => type === block.product);
+      return gift && relatedProducts.includes(block.product) && (
+        <p><Link className={styles.inlineLink} href={personalGiftPaths.product(gift.slug)} prefetch={false}>{block.label}</Link></p>
+      );
+    }
     case "product":
     case "demo":
       return relatedProducts.includes(block.product) ? <ProductBlock product={block.product} demoOnly={block.kind === "demo"} /> : null;
@@ -133,6 +155,7 @@ export function IdeaArticlePage({ article }: { article: IdeaArticle }) {
               </table>
             </div>
             <p>{comparison.note}</p>
+            {comparison.after?.map((block, index) => <RenderBlock key={index} block={block} relatedProducts={article.relatedProducts} />)}
           </section>
         )}
 

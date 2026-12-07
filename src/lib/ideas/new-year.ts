@@ -457,6 +457,12 @@ export const newYearArticle: IdeaArticle = {
         {
           "kind": "paragraph",
           "text": "Создайте свой подарок, бесплатно оцените результат и решите, хотите ли вы его вручить."
+        },
+        {
+          "kind": "articleLink",
+          "slug": publishedIdeaSlugs.newYearPhoto,
+          "lead": "Если хочется сделать открытку с личными пожеланиями, загляните в",
+          "label": "пошаговую инструкцию по созданию новогодней открытки с фото"
         }
       ]
     }

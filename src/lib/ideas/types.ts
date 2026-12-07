@@ -8,6 +8,10 @@ export type EditorialImage = {
 export type ArticleBlock =
   | { kind: "paragraph" | "quote" | "strong" | "subheading"; text: string }
   | { kind: "list"; items: readonly string[] }
+  | { kind: "orderedList"; items: readonly string[] }
+  | { kind: "image"; image: EditorialImage; caption: string }
+  | { kind: "articleLink"; slug: string; lead: string; label: string }
+  | { kind: "productLink"; product: string; label: string }
   | { kind: "product" | "demo"; product: string };
 
 export type IdeaArticle = {
@@ -26,6 +30,7 @@ export type IdeaArticle = {
     columns: readonly string[];
     rows: readonly (readonly string[])[];
     note: string;
+    after?: readonly ArticleBlock[];
   };
   sections: readonly {
     id: string;

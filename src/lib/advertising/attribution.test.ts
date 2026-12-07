@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { LEGAL_VERSIONS } from "@/lib/legal/versions";
 import { ideaPath, IDEAS_PATH, publishedIdeaSlugs } from "@/lib/ideas/published";
 import {
@@ -6,14 +6,7 @@ import {
   isMetrikaSafePageQuery, metrikaAdvertisingParams, readLandingTouch, readLegacyFirstTouch, updateBrowserAttribution, type BrowserAttribution
 } from "./attribution";
 
-const secondArticle = vi.hoisted(() => "/idei/second-published-article");
-vi.mock("@/lib/ideas/published", async (importOriginal) => {
-  const published = await importOriginal<typeof import("@/lib/ideas/published")>();
-  return {
-    ...published,
-    ideaLandingType: (path: string) => path === secondArticle ? "ideaArticle" : published.ideaLandingType(path)
-  };
-});
+const secondArticle = ideaPath(publishedIdeaSlugs.newYearPhoto);
 
 const format = (attribution: BrowserAttribution) => encodeURIComponent(JSON.stringify({
   ...attribution, privacyVersion: LEGAL_VERSIONS.privacy
@@ -63,11 +56,13 @@ describe("advertising attribution", () => {
     expect(readLandingTouch(`${article}/private-path`, "", "", "https://slovesto.ru", now)).toBeNull();
   });
 
-  it("keeps the original source and article after opening a second published article", () => {
-    const article = ideaPath(publishedIdeaSlugs.newYear);
+  it.each([
+    [ideaPath(publishedIdeaSlugs.newYear), secondArticle],
+    [secondArticle, ideaPath(publishedIdeaSlugs.newYear)]
+  ])("keeps the original source and landing %s across both published articles", (article, nextArticle) => {
     let state = updateBrowserAttribution(null, touch(article, "", 2, "https://google.com/"), consentTill);
-    state = updateBrowserAttribution(state, touch(secondArticle, "", 1, `https://slovesto.ru${article}`), consentTill);
-    state = updateBrowserAttribution(state, touch(advertisingLandings.snowGlobe, "", 0, `https://slovesto.ru${secondArticle}`), consentTill);
+    state = updateBrowserAttribution(state, touch(nextArticle, "", 1, `https://slovesto.ru${article}`), consentTill);
+    state = updateBrowserAttribution(state, touch(advertisingLandings.snowGlobe, "", 0, `https://slovesto.ru${nextArticle}`), consentTill);
     expect(buildAdvertisingSnapshot(format(state))).toMatchObject({
       firstTouch: { landing_path: article, landing_type: "ideaArticle", utm_medium: "organic", utm_source: "google" },
       lastNonDirectTouch: { landing_path: article, utm_source: "google" }
