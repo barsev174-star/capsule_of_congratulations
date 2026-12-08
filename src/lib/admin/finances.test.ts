@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 const mocks = vi.hoisted(() => ({ pool: null as unknown as pg.Pool }));
 vi.mock("@/lib/db/postgres", () => ({ isPostgresConfigured: () => true, getPostgresPool: () => mocks.pool }));
 import { requestAdminRefundOnce, reviewAdminRefund } from "./finances";
+import { RobokassaRefundRequestError } from "@/lib/payments/robokassa";
 import { cancelAdminReminder } from "./reminders";
 
 const databaseTests = process.env.RUN_ADMIN_DB_TEST === "1" ? describe : describe.skip;
@@ -31,6 +32,16 @@ databaseTests("administrative refund protection", () => {
     const events = (await mocks.pool.query("SELECT actor_id,action,result FROM admin_action_events WHERE object_id=$1", [id])).rows;
     expect(events.some((row) => row.action === "refund.request_unknown" && row.result === "failed")).toBe(true);
     expect(JSON.stringify(events)).not.toContain("qa@example.com");
+  });
+  it("records an HTTP 415 refusal and blocks repeat dispatch without a review", async () => {
+    const id = await order();
+    const provider = vi.fn().mockRejectedValue(new RobokassaRefundRequestError(true, 415));
+    await expect(requestAdminRefundOnce(id, "qa", "qa@example.com", provider)).rejects.toMatchObject({ httpStatus: 415 });
+    await requestAdminRefundOnce(id, "qa", "qa@example.com", provider);
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect((await mocks.pool.query(
+      "SELECT count(*)::int AS count FROM admin_action_events WHERE object_id=$1 AND action='refund.request_rejected'", [id]
+    )).rows[0].count).toBe(1);
   });
   it("allows one retry only after recording the provider review", async () => {
     const id = await order();

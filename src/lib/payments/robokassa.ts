@@ -109,15 +109,19 @@ export const createRobokassaRefund = async (input: { opKey: string; refundSum?: 
   if (!password3?.trim()) throw new RobokassaRefundRequestError(true, null, "RefundPasswordMissing");
   const response = await fetch("https://services.robokassa.ru/RefundService/Refund/Create", {
     method: "POST",
-    headers: { "content-type": "text/plain; charset=utf-8" },
+    headers: { "content-type": "application/json" },
+    redirect: "error",
     signal: AbortSignal.timeout(15000),
-    body: createRobokassaRefundJwt(input.opKey, password3, input.refundSum, input.items)
+    body: JSON.stringify(createRobokassaRefundJwt(input.opKey, password3, input.refundSum, input.items))
+  }).catch(() => {
+    throw new RobokassaRefundRequestError(false, null);
   });
   const body = await response.json().catch(() => null) as { success?: boolean; requestId?: string | null; message?: string | null } | null;
   const requestId = body?.requestId;
   if (!response.ok || body?.success !== true || typeof requestId !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(requestId)) {
     const code = typeof body?.message === "string" && /^[A-Z][A-Za-z]{2,48}$/.test(body.message) ? body.message : undefined;
-    throw new RobokassaRefundRequestError(response.status < 500 && body?.success === false && !requestId, response.status, code);
+    const rejected = !requestId && (response.status === 415 || (response.status < 500 && body?.success === false));
+    throw new RobokassaRefundRequestError(rejected, response.status, code);
   }
   return requestId;
 };

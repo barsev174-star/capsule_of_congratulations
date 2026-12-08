@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { buildRobokassaCheckoutUrl, createRobokassaRefund, createRobokassaRefundJwt, formatRobokassaAmount, getRobokassaOperationKey, getRobokassaOperationState, verifyRobokassaResult } from "./robokassa";
 
 const config = { merchantLogin: "shop", password1: "p1", password2: "p2", isTest: true, hashAlgorithm: "md5" as const };
@@ -79,18 +79,94 @@ it("distinguishes the query result from payment state and requires confirmed sta
   } finally { request.mockRestore(); }
 });
 
-it("keeps an explicit refund refusal distinct from an unverified response", async () => {
-  vi.stubEnv("ROBOKASSA_MODE","test");
-  vi.stubEnv("ROBOKASSA_TEST_PASSWORD_3","test-only-refund-key");
-  const request = vi.spyOn(globalThis,"fetch").mockResolvedValueOnce(Response.json({
-    success:false,requestId:null,message:"NotEnoughOperationFunds"
-  })).mockResolvedValueOnce(new Response("not JSON",{status:502}));
-  try {
-    await expect(createRobokassaRefund({opKey:"fixture"})).rejects.toMatchObject({
-      rejected:true,httpStatus:200,providerCode:"NotEnoughOperationFunds"
+describe("Robokassa Refund/Create", () => {
+  const requestId = "68cd7fa6-1338-4745-ba5c-28d16cbcdb3d";
+  const refundUrl = "https://services.robokassa.ru/RefundService/Refund/Create";
+  const refundKey = "fixture-refund-password-3";
+  const items = [{
+    Name: "Снежный шар", Quantity: 1, Cost: 349, Tax: "none",
+    PaymentMethod: "full_payment", PaymentObject: "service"
+  }];
+  const mockFetch = () => vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected request"));
+
+  beforeEach(() => {
+    vi.stubEnv("ROBOKASSA_MODE", "live");
+    vi.stubEnv("ROBOKASSA_LIVE_PASSWORD_3", refundKey);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("submits a signed JWT as a JSON string and returns the request ID", async () => {
+    const fetch = mockFetch().mockResolvedValueOnce(Response.json({ success: true, requestId, message: null }));
+    await expect(createRobokassaRefund({ opKey: "fixture-operation", items })).resolves.toBe(requestId);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(refundUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      redirect: "error",
+      signal: expect.any(AbortSignal),
+      body: expect.stringMatching(/^"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"$/)
     });
-    const body = request.mock.calls[0][1]?.body as string;
-    expect(JSON.parse(Buffer.from(body.split(".")[1],"base64url").toString())).toEqual({OpKey:"fixture"});
-    await expect(createRobokassaRefund({opKey:"fixture"})).rejects.toMatchObject({rejected:false,httpStatus:502});
-  } finally { request.mockRestore(); vi.unstubAllEnvs(); }
+    const body = fetch.mock.calls[0][1]?.body as string;
+    const token = JSON.parse(body);
+    expect(typeof token).toBe("string");
+    expect(body).toBe(JSON.stringify(token));
+    const [header, payload, signature] = token.split(".");
+    const decode = (part: string) => Buffer.from(part, "base64url").toString("utf8");
+    expect(decode(header)).toBe(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+    expect(decode(payload)).toBe(JSON.stringify({ OpKey: "fixture-operation", InvoiceItems: items }));
+    expect(signature).toBe(createHmac("sha256", refundKey).update(header + "." + payload).digest("base64url"));
+  });
+
+  it("retains a numeric RefundSum for a partial refund", async () => {
+    const fetch = mockFetch().mockResolvedValueOnce(Response.json({ success: true, requestId }));
+    await createRobokassaRefund({ opKey: "fixture-operation", refundSum: 12.34 });
+    const token = JSON.parse(fetch.mock.calls[0][1]?.body as string);
+    expect(JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString())).toEqual({
+      OpKey: "fixture-operation", RefundSum: 12.34
+    });
+  });
+
+  it("records HTTP 415 as a rejection even if the body is not JSON", async () => {
+    const fetch = mockFetch().mockResolvedValueOnce(new Response("Unsupported Media Type", { status: 415 }));
+    await expect(createRobokassaRefund({ opKey: "fixture-operation" })).rejects.toMatchObject({
+      rejected: true, httpStatus: 415
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves an explicit business rejection", async () => {
+    mockFetch().mockResolvedValueOnce(Response.json({
+      success: false, requestId: null, message: "NotEnoughOperationFunds"
+    }));
+    await expect(createRobokassaRefund({ opKey: "fixture-operation" })).rejects.toMatchObject({
+      rejected: true, httpStatus: 200, providerCode: "NotEnoughOperationFunds"
+    });
+  });
+
+  it.each([
+    ["network failure", new TypeError("fetch failed")],
+    ["timeout", new DOMException("timeout", "TimeoutError")]
+  ])("keeps the result unknown on %s and does not retry", async (_label, error) => {
+    const fetch = mockFetch().mockRejectedValueOnce(error);
+    await expect(createRobokassaRefund({ opKey: "fixture-operation" })).rejects.toMatchObject({
+      rejected: false, httpStatus: null
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["an invalid response", 200, "not JSON"],
+    ["a successful flag without an ID", 200, '{"success":true}'],
+    ["a malformed ID", 200, '{"success":true,"requestId":"invalid"}'],
+    ["a gateway error with an ambiguous payload", 502, '{"success":false}']
+  ])("keeps the result unknown for %s and does not retry", async (_label, status, body) => {
+    const fetch = mockFetch().mockResolvedValueOnce(new Response(body, { status }));
+    await expect(createRobokassaRefund({ opKey: "fixture-operation" })).rejects.toMatchObject({
+      rejected: false, httpStatus: status
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

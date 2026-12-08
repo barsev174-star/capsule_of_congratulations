@@ -194,7 +194,7 @@ export const syncRobokassaRefund = async (requestId: string) => {
     }
     const total = refund.total_refunded_amount + refund.amount;
     const fullyRefunded = total >= refund.payable_amount;
-    if (refund.personal_gift_reference && (state.requestId !== requestId || !robokassaAmountMatches(String(state.amount), refund.amount))) {
+    if (refund.personal_gift_reference && (state.requestId?.toLowerCase() !== requestId.toLowerCase() || !robokassaAmountMatches(String(state.amount), refund.amount))) {
       throw new CardLifecycleConflictError("Подтверждённая сумма возврата не совпадает с заявкой.");
     }
     await client.query("UPDATE payment_refunds SET status = 'SUCCEEDED', completed_at = now(), provider_payload = provider_payload || $2::jsonb WHERE id = $1", [refund.refund_id, JSON.stringify(state)]);
