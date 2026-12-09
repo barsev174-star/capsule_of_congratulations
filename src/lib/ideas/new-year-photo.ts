@@ -18,7 +18,7 @@ export const newYearPhotoArticle: IdeaArticle = {
   summary: "Как выбрать фотографию, написать личные пожелания и собрать интерактивный снежный шар. С примерами для близких и скриншотами редактора.",
   category: "Новый год",
   // При согласовании релиза сверить с фактической датой публикации.
-  publishedAt: "2026-12-07",
+  publishedAt: "2026-12-09",
   updatedAt: null,
   cover: recipient,
   intro: [
