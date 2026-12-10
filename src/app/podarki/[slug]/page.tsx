@@ -98,7 +98,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
           </ul>}
         </div>
         {media && <div className={styles.heroArt}>
-          <GiftProductImage product={product} eager sizes="(max-width: 900px) calc(100vw - 32px), (max-width: 1240px) 49vw, 600px" />
+          <GiftProductImage product={product} image={marketing.heroImage} eager sizes="(max-width: 900px) calc(100vw - 32px), (max-width: 1240px) 49vw, 600px" />
         </div>}
       </section>
 

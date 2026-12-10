@@ -22,6 +22,7 @@ export type PersonalGiftProduct = {
     intro: string;
     headline: string;
     image: GiftArtwork;
+    heroImage?: GiftArtwork;
     video: { file: string; poster: string; width: number; height: number };
     moments: readonly GiftStoryBlock[];
     features: readonly (GiftStoryBlock & { images: readonly GiftArtwork[] })[];

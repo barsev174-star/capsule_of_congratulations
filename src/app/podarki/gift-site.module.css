@@ -182,11 +182,11 @@
 }
 
 @media (max-width: 640px) {
-  .hero { gap: 22px; }
+  .hero { gap: 16px; padding-block-start: 20px; }
   .heroBody > p { margin-top: 12px; }
-  .heroPrice { margin-top: 12px; }
-  .hero .actions { display: grid; margin-top: 16px; }
-  .chips { gap: 5px; margin-top: 12px; }
+  .heroPrice { margin-top: 8px; }
+  .hero .actions { display: grid; margin-top: 12px; }
+  .chips { gap: 5px; margin-top: 10px; }
   .chips li { padding: 5px 8px; font-size: .72rem; }
   .story, .featureGrid, .steps ol, .catalogGrid { grid-template-columns: minmax(0, 1fr); }
   .story > div { grid-row: 1; }

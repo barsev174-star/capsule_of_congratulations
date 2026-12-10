@@ -1,5 +1,12 @@
 export const snowGlobeContentDescription = "До семи посланий в ёлочных игрушках и главное письмо под ёлкой. Вы сами выбираете, чем наполнить подарок";
 
+const personalizationImage = {
+  file: "media/personalization.webp",
+  alt: "Портрет Маши в рамке и надпись «Тепло этой зимы» на основании шара",
+  width: 960,
+  height: 600
+};
+
 export const snowGlobeMarketing = {
   name: "Снежный шар",
   title: "Интерактивная новогодняя открытка с фото — снежный шар | Slovesto",
@@ -13,6 +20,7 @@ export const snowGlobeMarketing = {
     width: 1280,
     height: 980
   },
+  heroImage: personalizationImage,
   video: {
     file: "media/story-promo.mp4",
     poster: "media/story-promo-poster.webp",
@@ -33,7 +41,7 @@ export const snowGlobeMarketing = {
     {
       title: "Ваше фото и надпись",
       text: "Поставьте любимую фотографию в рамку и оставьте короткую надпись на основании шара.",
-      images: [{ file: "media/personalization.webp", alt: "Портрет Маши в рамке и надпись «Тепло этой зимы» на основании шара", width: 960, height: 600 }]
+      images: [personalizationImage]
     },
     {
       title: "Ваша атмосфера",
