@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   // ExcelJS runs on Node. Its ZIP reader resolves optional cloud adapters on demand.
   serverExternalPackages: ["exceljs"],
   images: {
-    localPatterns: ["/assets/**", "/brand/**", "/templates/**", "/examples/**", "/_next/static/media/**"]
+    localPatterns: ["/assets/**", "/brand/**", "/templates/**", "/examples/**", "/landing/new-year/**", "/_next/static/media/**"]
       .map((pathname) => ({ pathname }))
   },
   allowedDevOrigins: ["localhost", "127.0.0.1", "192.168.31.225", ...extraDevOrigins],

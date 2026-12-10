@@ -5,6 +5,7 @@ import { FaqSection, HomeFooter, HomeHeader } from "@/app/_home";
 import { WinterGiftPreview } from "@/components/gift-intro/winter-gift-scene";
 import { CARD_CONTRIBUTION_LIMIT } from "@/lib/contributions/limits";
 import { BIRTHDAY_LANDING_PATH, COLLEAGUE_LANDING_PATH, NEW_YEAR_LANDING_PATH, TEACHER_LANDING_PATH } from "@/lib/landing-attribution";
+import { getPersonalGiftProduct, personalGiftPaths } from "@/lib/personal-gifts/registry";
 import { newYearThemeCatalog } from "@/templates/new-year/catalog";
 import shared from "../uchitelyu/page.module.css";
 import { NewYearCreateForm, NewYearDemoLink, NewYearLandingTracker } from "./new-year-landing-client";
@@ -68,6 +69,7 @@ function FirSprig({ className }: { className: string }) {
 }
 
 export default function NewYearLandingPage() {
+  const snowGlobe = getPersonalGiftProduct("snezhnyy-shar");
   return (
     <div className={`${shared.page} ${styles.page}`}>
       <NewYearLandingTracker />
@@ -239,6 +241,11 @@ export default function NewYearLandingPage() {
             <NewYearCreateForm placement="final" buttonClassName={primaryButton}>{createLabel}</NewYearCreateForm>
             <span>Начните бесплатно. Оплатить можно перед вручением.</span>
           </div>
+          {snowGlobe && (
+            <p className={`${shared.shell} ${styles.personalGift}`}>
+              Хотите поздравить от себя? <Link href={personalGiftPaths.product(snowGlobe.slug)} prefetch={false}>Подарите интерактивный снежный шар</Link>.
+            </p>
+          )}
           <nav className={`${shared.shell} ${styles.related}`} aria-label="Открытки для других поводов">
             <Link href={BIRTHDAY_LANDING_PATH}>На день рождения</Link>
             <Link href={COLLEAGUE_LANDING_PATH}>Коллеге</Link>

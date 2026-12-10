@@ -7,6 +7,7 @@ import { FaqSection } from "../../_home/faq-section";
 import { PricingSection } from "../../_home/pricing-section";
 import { createGiftLabel, GiftProductActions, GiftProductImage, GiftSite } from "../gift-site";
 import { giftInsightsEnabled } from "@/lib/personal-gifts/insights";
+import { ideaPath, publishedIdeaSlugs } from "@/lib/ideas/published";
 import { GiftProductInsights } from "../gift-product-insights";
 import { GiftVideo } from "../gift-video";
 import { snowGlobeContentDescription } from "@/lib/personal-gifts/snow-globe-marketing";
@@ -67,13 +68,13 @@ export default async function PersonalGiftProduct({ params }: Props) {
       answer: "Да. Можно написать только главное письмо, дополнить его любым количеством посланий в игрушках или заполнить от трёх до семи игрушек без главного письма. Цена во всех случаях одинакова."
     },
     {
-      question: "Можно ли сначала посмотреть готовый подарок?",
-      answer: `Оформление и полный предпросмотр бесплатны. ${salesOpen ? "Оплата нужна перед вручением." : launchStatus}`
+      question: "Что можно сделать бесплатно?",
+      answer: `Можно создать снежный шар и пройти весь подарок в предпросмотре, включая письма и снегопад. ${salesOpen ? `Вручение стоит ${price}, это разовый платёж.` : launchStatus}`
     },
     {
-      question: "Как вручить подарок?",
+      question: "Как подарить снежный шар человеку в другом городе?",
       answer: salesOpen && personalGiftCommercialHandoffEnabled(product)
-        ? "После оплаты подготовьте подарок к вручению. Отправьте получателю личную ссылку или скачайте подарочную QR-карточку."
+        ? "После оплаты подготовьте подарок к вручению и пришлите личную ссылку в мессенджере. Близкий человек откроет шар прямо в браузере в удобное время. Также можно скачать подарочную QR-карточку."
         : "Оплата и вручение пока недоступны."
     },
     { question: "Как долго хранится подарок?", answer: `Доступ к оплаченному подарку действует ${retention}.` },
@@ -91,9 +92,9 @@ export default async function PersonalGiftProduct({ params }: Props) {
           <div className={styles.heroPrice}><strong className="slv-price">{price}</strong><span>за вручение</span></div>
           <GiftProductActions product={product} />
           {create && <ul className={styles.chips} aria-label="Условия создания подарка">
-            {["Без регистрации", "Создание и предпросмотр бесплатно", salesOpen ? "Оплата перед вручением" : "Вручение пока недоступно"].map((item) => (
-              <li key={item} className="slv-chip">{item}</li>
-            ))}
+            <li className="slv-chip">Создание и полный предпросмотр бесплатны</li>
+            <li className="slv-chip">Без регистрации</li>
+            {!salesOpen && <li className="slv-chip">Вручение пока недоступно</li>}
           </ul>}
         </div>
         {media && <div className={styles.heroArt}>
@@ -102,11 +103,11 @@ export default async function PersonalGiftProduct({ params }: Props) {
       </section>
 
       <section id="how-it-works" className={`slv-container ${styles.section} ${styles.story} ${!media ? styles.withoutMedia : ""}`}>
-        {media && <GiftVideo src={`${personalGiftPaths.runtime(product, marketing.video.file)}?v=b-g4`}
+        {media && <GiftVideo src={personalGiftPaths.runtime(product, marketing.video.file)}
           poster={personalGiftPaths.marketingImage(product, marketing.video.poster)}
           width={marketing.video.width} height={marketing.video.height} label="Как оживает снежный шар" />}
         <div>
-          <h2 className="slv-heading-2">Как оживает подарок</h2>
+          <h2 className="slv-heading-2">Что ждёт близкого внутри снежного шара</h2>
           <ol className={styles.moments}>
             {marketing.moments.map(({ title, text }) => <li key={title}><h3 className="slv-heading-3">{title}</h3><p>{text}</p></li>)}
           </ol>
@@ -115,7 +116,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
       </section>
 
       <section className={`slv-container ${styles.section}`}>
-        <h2 className="slv-heading-2">Сделайте его личным</h2>
+        <h2 className="slv-heading-2">Фото и слова, в которых узнают вас</h2>
         <div className={styles.featureGrid}>
           {marketing.features.map(({ title, text, images }) => (
             <article key={title} className={`slv-card ${styles.feature}`}>
@@ -131,11 +132,14 @@ export default async function PersonalGiftProduct({ params }: Props) {
             </article>
           ))}
         </div>
+        <p className={styles.guide}>
+          <Link href={ideaPath(publishedIdeaSlugs.newYearPhoto)} prefetch={false}>Как сделать новогоднюю открытку с фото и своими пожеланиями</Link>
+        </p>
       </section>
 
       <PricingSection compact content={{
-        title: "Создать подарок можно бесплатно",
-        description: "Оплата нужна только перед вручением готового подарка",
+        title: "Сначала посмотрите, каким получился подарок",
+        description: "Создание и полный предпросмотр бесплатны. Оплата нужна только перед вручением.",
         price,
         before: {
           description: snowGlobeContentDescription,
@@ -159,7 +163,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
       }} />
 
       <section className={`slv-container ${styles.section} ${styles.steps}`}>
-        <h2 className="slv-heading-2">Создать и подарить — просто</h2>
+        <h2 className="slv-heading-2">Как создать и отправить снежный шар</h2>
         <ol>
           <li className="slv-card"><h3 className="slv-heading-3">Оформите подарок</h3><p>Напишите, для кого шар, и выберите атмосферу.</p></li>
           <li className="slv-card"><h3 className="slv-heading-3">Наполните подарок</h3><p>Напишите главное письмо, спрячьте послания в игрушках или сделайте и то и другое.</p></li>
@@ -170,7 +174,7 @@ export default async function PersonalGiftProduct({ params }: Props) {
         </ol>
       </section>
 
-      <FaqSection compact items={questions.map(({ question, answer }) => [question, answer])} />
+      <FaqSection compact title="Частые вопросы о снежном шаре" items={questions.map(({ question, answer }) => [question, answer])} />
 
       <section className={`slv-container ${styles.section} ${styles.closing}`}>
         <h2 className="slv-heading-2 text-balance">Подарите близкому человеку немного волшебства</h2>

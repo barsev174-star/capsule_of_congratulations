@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { articles, ideaPath, IDEAS_HEADING, IDEAS_PATH } from "@/lib/ideas/registry";
+import { getPersonalGiftProduct, personalGiftPaths } from "@/lib/personal-gifts/registry";
 import styles from "./ideas.module.css";
 
 const title = "Идеи необычных подарков и поздравлений — Slovesto";
@@ -20,6 +21,7 @@ export const metadata: Metadata = {
 };
 
 export default function IdeasIndex() {
+  const snowGlobe = getPersonalGiftProduct("snezhnyy-shar");
   return (
     <main className={`slv-container ${styles.catalog}`}>
       <header className={styles.catalogIntro}>
@@ -59,6 +61,9 @@ export default function IdeasIndex() {
           <div><dt>Где откроют подарок?</dt><dd>Для встречи подойдёт сюрприз, который можно вручить лично. Если вы далеко, выберите то, что легко открыть по ссылке или в мессенджере.</dd></div>
           <div><dt>Сколько есть времени?</dt><dd>Если праздник уже сегодня, возьмите одну фотографию и добавьте пару личных строк. Если время есть, подготовьте несколько посланий и придумайте, как их открывать.</dd></div>
         </dl>
+        {snowGlobe && (
+          <p className={styles.catalogProduct}>Если хотите поздравить по ссылке, <Link className={styles.proseLink} href={personalGiftPaths.product(snowGlobe.slug)} prefetch={false}>посмотрите интерактивный снежный шар</Link>.</p>
+        )}
       </section>
     </main>
   );

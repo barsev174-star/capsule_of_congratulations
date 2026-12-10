@@ -38,13 +38,13 @@ export default async function PersonalGiftCatalog() {
       <section id="catalog" aria-label="Каталог личных подарков" className={`slv-container ${styles.catalogGrid}`}>
         {products.map((product, index) => (
           <article className="slv-card" key={product.type}>
-            <Link className={styles.catalogCard} href={personalGiftPaths.product(product.slug)} aria-label={`О подарке «${product.marketing.name}»`}>
+            <Link className={styles.catalogCard} href={personalGiftPaths.product(product.slug)} aria-label={`Открыть страницу подарка «${product.marketing.name}»`}>
               {personalGiftMarketingMediaEnabled(product) && <GiftProductImage product={product} eager={index === 0} sizes="(max-width: 640px) calc(100vw - 32px), (max-width: 900px) 48vw, (max-width: 1240px) 32vw, 400px" />}
               <div className={styles.cardBody}>
               <h2 className="slv-heading-3">{product.marketing.name}</h2>
               <p>{product.marketing.description}</p>
               <strong className={styles.cardPrice}>{formatPersonalGiftPrice(product)}</strong>
-              <span className={styles.cardMore}>О подарке <span aria-hidden="true">→</span></span>
+              <span className={styles.cardMore}>Посмотреть снежный шар <span aria-hidden="true">→</span></span>
               </div>
             </Link>
           </article>

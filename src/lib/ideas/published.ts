@@ -3,7 +3,8 @@ export const ideaPath = (slug: string) => `${IDEAS_PATH}/${slug}`;
 
 export const publishedIdeaSlugs = {
   newYear: "kak-originalno-pozdravit-s-novym-godom",
-  newYearPhoto: "novogodnyaya-otkrytka-s-foto"
+  newYearPhoto: "novogodnyaya-otkrytka-s-foto",
+  newYearDistance: "podarok-na-novyy-god-na-rasstoyanii"
 } as const;
 
 export type PublishedIdeaSlug = typeof publishedIdeaSlugs[keyof typeof publishedIdeaSlugs];

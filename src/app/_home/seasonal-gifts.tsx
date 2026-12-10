@@ -20,7 +20,7 @@ export function SeasonalGifts({ products }: { products: readonly PersonalGiftPro
                   <span>Создание и предпросмотр бесплатны</span>
                 </p>
                 <div className={styles.actions}>
-                  <Link className="slv-button slv-button--primary" href={personalGiftPaths.product(product.slug)}>О подарке</Link>
+                  <Link className="slv-button slv-button--primary" href={personalGiftPaths.product(product.slug)}>Интерактивный снежный шар</Link>
                   <Link className="slv-button slv-button--secondary" href={personalGiftPaths.catalog}>Все личные подарки</Link>
                 </div>
               </div>

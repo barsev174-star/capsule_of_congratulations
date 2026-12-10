@@ -46,7 +46,7 @@ export function GiftProductImage({ product, image = product.marketing.image, eag
 }
 
 export const createGiftLabel = "Создать подарок бесплатно";
-export const demoGiftLabel = "Посмотреть, как это выглядит";
+const demoGiftLabel = "Открыть интерактивный пример";
 
 export function GiftProductActions({ product }: { product: Product }) {
   const actions = getPersonalGiftActions(product);

@@ -344,6 +344,12 @@ export const newYearArticle: IdeaArticle = {
         {
           "kind": "paragraph",
           "text": "Если вас разделяют часовые пояса, можно поздравить друг друга дважды — в полночь каждого из вас."
+        },
+        {
+          "kind": "articleLink",
+          "slug": publishedIdeaSlugs.newYearDistance,
+          "lead": "Если созвониться не получится или доставка уже не успевает, воспользуйтесь",
+          "label": "планом отправки подарка в другой город"
         }
       ]
     },

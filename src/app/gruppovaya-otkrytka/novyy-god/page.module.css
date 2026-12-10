@@ -406,6 +406,19 @@
   max-width: 28ch;
 }
 
+.personalGift {
+  margin-block: 18px 0;
+  color: var(--slv-muted);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.personalGift a {
+  color: var(--slv-text);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
 .related {
   display: flex;
   flex-wrap: wrap;

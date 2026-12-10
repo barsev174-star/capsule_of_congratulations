@@ -31,6 +31,7 @@
 }
 
 .catalogSection + .catalogSection { margin-top: clamp(48px, 7vw, 88px); }
+.catalogProduct { margin: 20px 0 0; color: var(--slv-muted); line-height: 1.65; }
 .page .sectionHeading { font-size: clamp(1.65rem, 3.8vw, 2.45rem); line-height: 1.14; }
 .category { color: var(--slv-muted); font-weight: 700; font-size: 0.875rem; }
 
