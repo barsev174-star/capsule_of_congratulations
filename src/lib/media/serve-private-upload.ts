@@ -41,7 +41,8 @@ export function servePrivateUpload(kind: PrivateUploadKind) {
     if (kind === "cards") {
       if (!card) return notFound();
       const assets = await listCardMediaAssetsByCardId(cardId);
-      const asset = assets.find((item) => item.fileName === fileName && item.publicUrl === url);
+      // fileName is the original client name. The URL identifies the stored upload.
+      const asset = assets.find((item) => item.publicUrl === url);
       if (!asset) return notFound();
       if (!manager) {
         if (!grant || (await getGiftMediaCardIdByFinalSlug(grant.slug)) !== cardId) return notFound();
