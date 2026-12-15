@@ -452,6 +452,7 @@ describe("UniversalTemplateCard", () => {
       scenario: "landscape-trio",
       photoCount: 3
     });
+    model.messagePhotos[0].src = "/uploads/cards/example/memory-a.jpg";
     const { container } = render(<UniversalTemplateCard profile={motionProfile} model={model} viewport="mobile" />);
     const page = container.querySelector("[data-template-family=\"universal-v1\"]");
     const hero = container.querySelector("[data-universal-block=\"hero\"]");
@@ -465,6 +466,7 @@ describe("UniversalTemplateCard", () => {
     await user.click(trigger);
     const dialog = screen.getByRole("dialog", { name: model.messagePhotos[0].caption });
     expect(dialog).toHaveAttribute("data-photo-viewer");
+    expect(dialog.querySelector("img")).toHaveAttribute("src", model.messagePhotos[0].src);
     expect(dialog.parentElement).toHaveAttribute("data-viewport", "mobile");
     expect(within(dialog).getByText(`1 из ${uniquePhotoCount}`)).toBeInTheDocument();
 

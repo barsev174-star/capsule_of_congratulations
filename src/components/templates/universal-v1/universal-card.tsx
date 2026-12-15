@@ -202,6 +202,8 @@ function PageSceneMiddle({ scene }: { scene: NonNullable<TemplateProfile["assets
     } as CSSProperties} />;
 }
 
+const directPhotoPath = /^\/(?:uploads\/cards|share|gift)\//;
+
 function UniversalPhoto({
   photo,
   frame,
@@ -229,7 +231,7 @@ function UniversalPhoto({
   const apertureStyle = normalizedRectStyle(framePreset.aperture);
   const photoImage = <Image
     src={cardPhotoViewUrl(photo.src)}
-    unoptimized={/^\/(?:uploads\/cards|share|gift)\//.test(photo.src)}
+    unoptimized={directPhotoPath.test(photo.src)}
     alt={photo.alt}
     fill
     priority={priority}
@@ -492,7 +494,7 @@ function PhotoViewerDialog({
             if (Math.abs(distance) >= 48) selectOffset(distance < 0 ? 1 : -1);
           }}
         >
-          <Image src={activePhoto.src} alt={activePhoto.alt} fill sizes="(max-width: 640px) 100vw, 88vw" priority style={{ objectFit: "contain" }} />
+          <Image src={activePhoto.src} unoptimized={directPhotoPath.test(activePhoto.src)} alt={activePhoto.alt} fill sizes="(max-width: 640px) 100vw, 88vw" priority style={{ objectFit: "contain" }} />
         </div>
         <footer>
           <span>{activeIndex + 1} из {photos.length}</span>
