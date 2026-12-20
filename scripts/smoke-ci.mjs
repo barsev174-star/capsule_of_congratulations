@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, devices, firefox, webkit } from "playwright-core";
+import { checkGiftMetadata } from "./check-gift-metadata.mjs";
 
 const port = Number.parseInt(process.env.CI_SMOKE_PORT ?? "3100", 10);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -36,7 +37,7 @@ const waitUntilReady = async () => {
 const nextProcess = spawn(
   process.execPath,
   [join(process.cwd(), "node_modules", "next", "dist", "bin", "next"), "start", "-p", String(port)],
-  { cwd: process.cwd(), env: { ...process.env, NODE_ENV: "production" }, stdio: ["ignore", "pipe", "pipe"] }
+  { cwd: process.cwd(), env: { ...process.env, NODE_ENV: "production", SLOVESTO_GIFTS_PUBLIC: "1" }, stdio: ["ignore", "pipe", "pipe"] }
 );
 let serverLog = "";
 for (const stream of [nextProcess.stdout, nextProcess.stderr]) {
@@ -77,6 +78,7 @@ try {
       : {};
     const browser = await browserType.launch({ headless: true, ...launchOptions });
     try {
+      if (browserName === "chromium") await checkGiftMetadata(browser, baseUrl);
       for (const profile of [
         { name: "desktop", options: { viewport: { width: 1440, height: 1000 } } },
         { name: "mobile", options: { ...devices["iPhone 14"], viewport: { width: 390, height: 844 } } }

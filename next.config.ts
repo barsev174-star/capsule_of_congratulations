@@ -5,6 +5,8 @@ const extraDevOrigins = process.env.ALLOWED_DEV_ORIGINS?.split(",").map((origin)
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Keep dynamic metadata in <head> for every client, including all default preview bots.
+  htmlLimitedBots: /.*/,
   // ExcelJS runs on Node. Its ZIP reader resolves optional cloud adapters on demand.
   serverExternalPackages: ["exceljs"],
   images: {
